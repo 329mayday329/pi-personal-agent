@@ -84,7 +84,7 @@
 - 暂存时明确列出路径（`git add <path1> <path2>`），禁止使用 `git add -A` 或 `git add .`。
 - 提交前运行 `git status`，确认暂存区只有你修改的文件。
 - `packages/ai/src/models.generated.ts` 始终可以随本次修改一起提交。
-- 提交消息格式为 `{feat,fix,docs}[(ai,tui,agent,coding-agent)]: <commit message>`，可以有多行。消息要简洁并说清变更内容。
+- 提交消息格式为 `{feat,fix,docs}[(ai,tui,agent,coding-agent)]: <中文说明>`。保留类型、作用域和代码标识符，有正文时同样使用中文。每个独立需求验证后单独提交。
 
 禁止执行以下命令，以免破坏其他代理的工作或跳过检查。
 

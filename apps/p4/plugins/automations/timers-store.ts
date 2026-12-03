@@ -8,6 +8,7 @@ import {
 	invalid,
 	lte,
 	opt,
+	or,
 	query,
 	str,
 	type FacetHost,
@@ -114,7 +115,12 @@ export function serveAutomationTimers(host: FacetHost<P4Principal>): void {
 					if (currentLease !== undefined && currentLease.workerId !== workerId && currentLease.until > now)
 						return null;
 					const due = query(Timers)
-						.where((timer) => and(eq(timer.status, "pending"), lte(timer.dueAt, now)))
+						.where((timer) =>
+							or(
+								and(eq(timer.status, "pending"), lte(timer.dueAt, now)),
+								and(eq(timer.status, "processing"), lte(timer.claimedAt, now - leaseMs)),
+							),
+						)
 						.orderBy((timer) => timer.dueAt, "asc");
 					const next = (await tx.page(timers, due, 1)).items[0];
 					if (next === undefined) return null;

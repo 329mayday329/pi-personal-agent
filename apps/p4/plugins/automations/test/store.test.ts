@@ -60,4 +60,23 @@ describe("the always-on event inbox", () => {
 			await running.close(context);
 		}
 	});
+
+	it("reclaims an event after its consumer lease expires", async () => {
+		const running = await world(context, [{ name: "@earendil-works/p4-automations", facet: automationsServer }]);
+		try {
+			const inbox = await running.host.get(AutomationInbox, {}, context);
+			const event = await inbox.enqueue(
+				{ source: "test", sourceId: "lease-1", kind: "repo.commit", payload: "lease", availableAt: 100 },
+				context,
+			);
+			await inbox.claim({ workerId: "worker-a", now: 100, leaseMs: 10 }, context);
+			assert.equal(await inbox.claim({ workerId: "worker-b", now: 105, leaseMs: 10 }, context), null);
+			const reclaimed = await inbox.claim({ workerId: "worker-b", now: 111, leaseMs: 10 }, context);
+			assert.equal(reclaimed?.id, event.id);
+			assert.equal(reclaimed?.claimedBy, "worker-b");
+			assert.equal(reclaimed?.attempts, 2);
+		} finally {
+			await running.close(context);
+		}
+	});
 });

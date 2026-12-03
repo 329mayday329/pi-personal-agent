@@ -39,4 +39,23 @@ describe("the always-on notification outbox", () => {
 			await running.close(context);
 		}
 	});
+
+	it("reclaims a delivery after its lease expires", async () => {
+		const running = await world(context, [{ name: "@earendil-works/p4-automations", facet: automationsServer }]);
+		try {
+			const outbox = await running.host.get(AutomationOutbox, {}, context);
+			const item = await outbox.enqueue(
+				{ destination: "webhook:test", dedupeKey: "lease-1", payload: "lease", availableAt: 100 },
+				context,
+			);
+			await outbox.claim({ workerId: "delivery-a", now: 100, leaseMs: 10 }, context);
+			assert.equal(await outbox.claim({ workerId: "delivery-b", now: 105, leaseMs: 10 }, context), null);
+			const reclaimed = await outbox.claim({ workerId: "delivery-b", now: 111, leaseMs: 10 }, context);
+			assert.equal(reclaimed?.id, item.id);
+			assert.equal(reclaimed?.claimedBy, "delivery-b");
+			assert.equal(reclaimed?.attempts, 2);
+		} finally {
+			await running.close(context);
+		}
+	});
 });

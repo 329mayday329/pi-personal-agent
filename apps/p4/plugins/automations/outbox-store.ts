@@ -8,6 +8,7 @@ import {
 	invalid,
 	lte,
 	opt,
+	or,
 	query,
 	str,
 	type FacetHost,
@@ -111,7 +112,12 @@ export function serveAutomationOutbox(host: FacetHost<P4Principal>): void {
 					if (currentLease !== undefined && currentLease.workerId !== workerId && currentLease.until > now)
 						return null;
 					const ready = query(Items)
-						.where((item) => and(eq(item.status, "pending"), lte(item.availableAt, now)))
+						.where((item) =>
+							or(
+								and(eq(item.status, "pending"), lte(item.availableAt, now)),
+								and(eq(item.status, "processing"), lte(item.claimedAt, now - leaseMs)),
+							),
+						)
 						.orderBy((item) => item.availableAt, "asc");
 					const next = (await tx.page(items, ready, 1)).items[0];
 					if (next === undefined) return null;

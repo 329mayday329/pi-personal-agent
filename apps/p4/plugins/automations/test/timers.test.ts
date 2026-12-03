@@ -66,4 +66,23 @@ describe("the always-on timer store", () => {
 			await running.close(context);
 		}
 	});
+
+	it("reclaims a timer after its scheduler lease expires", async () => {
+		const running = await world(context, [{ name: "@earendil-works/p4-automations", facet: automationsServer }]);
+		try {
+			const timers = await running.host.get(AutomationTimers, {}, context);
+			const timer = await timers.schedule(
+				{ source: "test", timerId: "lease-1", kind: "wake", payload: "lease", dueAt: 100 },
+				context,
+			);
+			await timers.claimDue({ workerId: "scheduler-a", now: 100, leaseMs: 10 }, context);
+			assert.equal(await timers.claimDue({ workerId: "scheduler-b", now: 105, leaseMs: 10 }, context), null);
+			const reclaimed = await timers.claimDue({ workerId: "scheduler-b", now: 111, leaseMs: 10 }, context);
+			assert.equal(reclaimed?.id, timer.id);
+			assert.equal(reclaimed?.claimedBy, "scheduler-b");
+			assert.equal(reclaimed?.attempts, 2);
+		} finally {
+			await running.close(context);
+		}
+	});
 });

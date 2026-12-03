@@ -12,7 +12,7 @@ test("reclaims a durable event only after expiration and fences stale completion
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-inbox-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));
 	const database = join(dir, "inbox.sqlite");
-	const turn: TurnInput = { message: "first", taskKind: "conversation", sourcePaths: [] };
+	const turn: TurnInput = { message: "first", taskKind: "conversation", sourcePaths: [], notify: true };
 	const first = new EventInbox(database);
 	const event = first.enqueue("source-first", "session", turn, 100);
 	const beforeRestart = first.claim(100, 10);
@@ -28,9 +28,18 @@ test("reclaims a durable event only after expiration and fences stale completion
 		assert.equal(recovered.attempts, 2);
 		second.complete(beforeRestart, "stale");
 		assert.equal(second.get(event.id)?.status, "running");
+		assert.deepEqual(second.notifications.pending(10), []);
 		second.complete(recovered, "recovered");
 		assert.equal(second.get(event.id)?.reply, "recovered");
-		assert.equal(second.claim(111, 10)?.turn.message, "second");
+		assert.equal(second.notifications.pending(10)[0]?.message, "recovered");
+		assert.equal(second.notifications.acknowledge(event.id, 111), true);
+		assert.equal(second.notifications.acknowledge(event.id, 112), true);
+		assert.deepEqual(second.notifications.pending(10), []);
+		const quiet = second.claim(113, 10);
+		assert.ok(quiet);
+		assert.equal(quiet.turn.message, "second");
+		second.complete(quiet, " ");
+		assert.deepEqual(second.notifications.pending(10), []);
 	} finally {
 		second.close();
 	}

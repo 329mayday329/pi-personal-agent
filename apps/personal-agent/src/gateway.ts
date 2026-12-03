@@ -60,6 +60,15 @@ export function createGateway(services: GatewayServices, token: string): Server 
 				const event = inbox.get(eventId);
 				return event === undefined ? json(response, 404, { error: "event_not_found" }) : json(response, 200, event);
 			}
+			if (request.method === "GET" && request.url === "/v1/notifications") {
+				return json(response, 200, { notifications: inbox.notifications.pending(100) });
+			}
+			const [, noticeId] = /^\/v1\/notifications\/([^/]+)\/acknowledge$/.exec(request.url ?? "") ?? [];
+			if (request.method === "POST" && noticeId !== undefined) {
+				return inbox.notifications.acknowledge(noticeId, Date.now())
+					? json(response, 200, { acknowledged: true })
+					: json(response, 404, { error: "notification_not_found" });
+			}
 			if (request.method === "POST" && request.url === "/v1/timers") {
 				return await scheduleTimer(request, response, sessions, scheduler);
 			}
@@ -251,7 +260,9 @@ function messageOf(value: unknown): TurnInput | undefined {
 	) {
 		return undefined;
 	}
-	return { message: value.message, taskKind, sourcePaths };
+	const notify = "notify" in value ? value.notify : false;
+	if (typeof notify !== "boolean") return undefined;
+	return { message: value.message, taskKind, sourcePaths, notify };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

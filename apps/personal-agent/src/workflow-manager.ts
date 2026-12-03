@@ -7,7 +7,7 @@ import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
-export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[] };
+export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; notify?: boolean };
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
 type TurnResult = SessionTurn | SourceFailure;
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) => Promise<TurnResult & { traceId: string }>;

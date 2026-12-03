@@ -40,6 +40,8 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 `POST /v1/timers` 可提交 `sessionId`、`message` 和 `dueAt`（Unix 毫秒）。省略 `repeatMs` 时仅执行一次，指定周期时恢复后将错过的多次触发合并成一次。`GET /v1/timers/<id>` 的 `lastEventId` 可用于查询最近一轮，`DELETE` 停止尚未入队的后续触发。
 
+对于异步事件和定时任务，可加 `"notify":true`。非空结果和事件完成状态会在一个事务中保存。`GET /v1/notifications` 读取待确认通知，`POST /v1/notifications/<eventId>/acknowledge` 确认已读。默认只保留可查询的事件结果。外部渠道仍待接入。
+
 ## 轨迹与反馈
 
 同步消息响应包含 `traceId`。`GET /v1/trajectories` 返回最近 100 条执行轨迹，异步运行可通过 `eventId` 关联。记录任务类型、实际读取的偏好快照、请求的源码文件数、耗时和结果状态。提示词和回答由 Pi 会话保存。

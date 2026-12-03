@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { NotificationOutbox } from "./notification-outbox.ts";
 import type { TurnInput } from "./workflow-manager.ts";
 
 export type PersonalEvent = {
@@ -15,6 +16,7 @@ export type EventClaim = { id: string; sessionId: string; turn: TurnInput; lease
 
 export class EventInbox {
 	readonly #db: DatabaseSync;
+	readonly notifications: NotificationOutbox;
 
 	constructor(databasePath: string) {
 		this.#db = new DatabaseSync(databasePath);
@@ -27,6 +29,7 @@ export class EventInbox {
 			);
 			CREATE INDEX IF NOT EXISTS events_ready ON events(status, available_at);
 		`);
+		this.notifications = new NotificationOutbox(this.#db);
 	}
 
 	enqueue(sourceId: string, sessionId: string, turn: TurnInput, now: number): PersonalEvent {
@@ -63,10 +66,21 @@ export class EventInbox {
 	}
 
 	complete(claim: EventClaim, reply: string): void {
-		this.#db.prepare(`
-			UPDATE events SET status = 'completed', reply = ?, lease = NULL, expires_at = NULL
-			WHERE id = ? AND lease = ?
-		`).run(reply, claim.id, claim.lease);
+		// Keep the result and notification in the same commit, including when the worker is interrupted.
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const result = this.#db.prepare(`
+				UPDATE events SET status = 'completed', reply = ?, lease = NULL, expires_at = NULL
+				WHERE id = ? AND lease = ?
+			`).run(reply, claim.id, claim.lease);
+			if (result.changes !== 0 && claim.turn.notify && reply.trim() !== "") {
+				this.notifications.enqueue(claim.id, reply, Date.now());
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	fail(claim: EventClaim, error: string): void {

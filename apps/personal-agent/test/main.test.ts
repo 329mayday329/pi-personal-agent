@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { PersonalEvent } from "../src/event-inbox.ts";
+import type { Notification } from "../src/notification-outbox.ts";
 import type { Schedule } from "../src/scheduler.ts";
 
 test("starts on loopback and delivers the result of a due timer through the event API", async (context) => {
@@ -44,7 +45,7 @@ test("starts on loopback and delivers the result of a due timer through the even
 	const scheduled = await fetch(`${base}/v1/timers`, {
 		method: "POST",
 		headers,
-		body: JSON.stringify({ sessionId, dueAt: Date.now(), message: "scheduled check" }),
+		body: JSON.stringify({ sessionId, dueAt: Date.now(), message: "scheduled check", notify: true }),
 	});
 	assert.equal(scheduled.status, 201);
 	const { id } = await scheduled.json() as Schedule;
@@ -56,6 +57,16 @@ test("starts on loopback and delivers the result of a due timer through the even
 			const status = await event.json() as PersonalEvent;
 			if (status.status === "completed") {
 				assert.equal(status.reply, "scheduled check");
+				const outbox = await fetch(`${base}/v1/notifications`, { headers });
+				const { notifications } = await outbox.json() as { notifications: Notification[] };
+				assert.equal(notifications.length, 1);
+				assert.deepEqual(notifications.map(({ eventId, message }) => ({ eventId, message })), [
+					{ eventId: lastEventId, message: "scheduled check" },
+				]);
+				const acknowledged = await fetch(`${base}/v1/notifications/${lastEventId}/acknowledge`, { method: "POST", headers });
+				assert.equal(acknowledged.status, 200);
+				const pending = await fetch(`${base}/v1/notifications`, { headers });
+				assert.deepEqual(await pending.json(), { notifications: [] });
 				return;
 			}
 			assert.notEqual(status.status, "failed", status.error ?? "timer failed");

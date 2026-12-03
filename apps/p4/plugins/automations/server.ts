@@ -2,6 +2,7 @@
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { serveAutomationMemory } from "./memory-store.ts";
+import { serveAutomationPermissions } from "./permissions-store.ts";
 import { serveAutomationScheduler } from "./scheduler.ts";
 import { serveAutomationInbox } from "./store.ts";
 import { serveAutomationTimers } from "./timers-store.ts";
@@ -12,4 +13,5 @@ export default defineFacet((host) => {
 	serveAutomationTimers(host);
 	serveAutomationScheduler(host);
 	serveAutomationMemory(host);
+	serveAutomationPermissions(host);
 });

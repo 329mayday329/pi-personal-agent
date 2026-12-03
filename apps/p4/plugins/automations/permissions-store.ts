@@ -114,6 +114,11 @@ export function serveAutomationPermissions(host: FacetHost<P4Principal>): void {
 					tx.put(approvals, row);
 					return approvalOf(row);
 				}, context),
+			getApproval: ({ scope, requestId }, context) =>
+				self.tx(async (tx) => {
+					const approval = await existingApproval(tx, approvals, scope, requestId);
+					return approval === undefined ? null : approvalOf(approval);
+				}, context),
 			resolveApproval: ({ approvalId, status, resolvedAt }, context) =>
 				self.tx(async (tx) => {
 					const approval = await tx.get(approvals, { id: approvalId });

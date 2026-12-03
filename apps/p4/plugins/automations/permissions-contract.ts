@@ -57,6 +57,7 @@ export const AutomationPermissions = local("automations.permissions", {
 			obj({ scope: str(), requestId: str(), action: str(), request: str(), requestedAt: int() }),
 			AutomationApproval,
 		),
+		getApproval: method(obj({ scope: str(), requestId: str() }), union([AutomationApproval, nul()])),
 		resolveApproval: method(
 			obj({ approvalId: str(), status: oneOf("approved", "denied"), resolvedAt: int() }),
 			AutomationApproval,

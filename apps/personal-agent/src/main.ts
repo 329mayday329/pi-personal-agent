@@ -1,14 +1,17 @@
 // Starts the single-process Personal Agent gateway on loopback.
 
-import { mkdir, realpath, stat } from "node:fs/promises";
 import { once } from "node:events";
+import { mkdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { EventInbox } from "./event-inbox.ts";
 import { createGateway } from "./gateway.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
 import { SessionManager } from "./session-manager.ts";
 import { ToolRouter } from "./tool-router.ts";
+import { startWorker } from "./worker.ts";
+import { createWorkflow } from "./workflow-manager.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -37,13 +40,25 @@ const sessions = new SessionManager(
 	createPiRuntime(resolve(values["pi-entry"]), sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
-const server = createGateway(sessions, memory, token, repository === undefined ? undefined : new ToolRouter(repository));
-server.on("close", () => {
-	sessions.close();
-	memory.close();
-});
+const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
+const execute = createWorkflow(sessions, memory, repository === undefined ? undefined : new ToolRouter(repository));
+const server = createGateway({ sessions, memory, inbox, execute }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
+const closed = once(server, "close");
+const worker = startWorker(inbox, execute);
 console.log("Personal Agent gateway listening", server.address());
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => server.close());
+try {
+	await Promise.race([closed, worker.done]);
+} finally {
+	if (server.listening) server.close();
+	try {
+		await Promise.all([closed, worker.close()]);
+	} finally {
+		inbox.close();
+		sessions.close();
+		memory.close();
+	}
+}

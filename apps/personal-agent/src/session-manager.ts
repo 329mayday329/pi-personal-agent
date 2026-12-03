@@ -24,10 +24,12 @@ export class SessionManager {
 		return id;
 	}
 
+	has(sessionId: string): boolean {
+		return this.#db.prepare("SELECT id FROM sessions WHERE id = ?").get(sessionId) !== undefined;
+	}
+
 	async run(sessionId: string, message: string, systemContext?: string): Promise<SessionTurn> {
-		if (this.#db.prepare("SELECT id FROM sessions WHERE id = ?").get(sessionId) === undefined) {
-			return { kind: "missing" };
-		}
+		if (!this.has(sessionId)) return { kind: "missing" };
 		if (this.#active.has(sessionId)) return { kind: "busy" };
 		this.#active.add(sessionId);
 		try {

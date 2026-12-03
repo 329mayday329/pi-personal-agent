@@ -3,16 +3,19 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { contextFor, type TaskKind } from "./context-engine.ts";
+import type { EventInbox } from "./event-inbox.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { SessionManager } from "./session-manager.ts";
-import { MAX_JAVA_SOURCES, type ToolRouter } from "./tool-router.ts";
+import { MAX_JAVA_SOURCES } from "./tool-router.ts";
+import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
 const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
 
-export function createGateway(sessions: SessionManager, memory: MemoryEngine, token: string, tools?: ToolRouter): Server {
+type GatewayServices = { sessions: SessionManager; memory: MemoryEngine; inbox: EventInbox; execute: ExecuteTurn };
+
+export function createGateway({ sessions, memory, inbox, execute }: GatewayServices, token: string): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -36,21 +39,21 @@ export function createGateway(sessions: SessionManager, memory: MemoryEngine, to
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);
 			}
+			if (request.method === "POST" && request.url === "/v1/events") {
+				return await enqueueEvent(request, response, sessions, inbox);
+			}
+			const [, eventId] = /^\/v1\/events\/([^/]+)$/.exec(request.url ?? "") ?? [];
+			if (request.method === "GET" && eventId !== undefined) {
+				const event = inbox.get(eventId);
+				return event === undefined ? json(response, 404, { error: "event_not_found" }) : json(response, 200, event);
+			}
 			const [, sessionId] = /^\/v1\/sessions\/([^/]+)\/messages$/.exec(request.url ?? "") ?? [];
 			if (request.method !== "POST" || sessionId === undefined) return json(response, 404, { error: "not_found" });
 			const input = await readJson(request);
 			if (input.kind === "too_large") return json(response, 413, { error: "message_too_large" });
 			const turn = input.kind === "json" ? messageOf(input.value) : undefined;
 			if (turn === undefined) return json(response, 400, { error: "invalid_message" });
-			const preferences = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-			let message = turn.message;
-			if (turn.sourcePaths.length > 0) {
-				if (tools === undefined) return json(response, 400, { error: "repository_not_configured" });
-				const sources = await tools.readJavaSources(turn.sourcePaths);
-				if (sources.kind !== "read") return json(response, 400, { error: sources.kind });
-				message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
-			}
-			const result = await sessions.run(sessionId, message, contextFor(turn.taskKind, preferences));
+			const result = await execute(sessionId, turn);
 			switch (result.kind) {
 				case "completed":
 					return json(response, 200, { reply: result.reply });
@@ -58,11 +61,39 @@ export function createGateway(sessions: SessionManager, memory: MemoryEngine, to
 					return json(response, 404, { error: "session_not_found" });
 				case "busy":
 					return json(response, 409, { error: "session_busy" });
+				default:
+					return json(response, 400, { error: result.kind });
 			}
 		} catch {
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+async function enqueueEvent(
+	request: IncomingMessage,
+	response: ServerResponse,
+	sessions: SessionManager,
+	inbox: EventInbox,
+): Promise<void> {
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "event_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	if (
+		value === null ||
+		typeof value !== "object" ||
+		!("sourceId" in value) ||
+		typeof value.sourceId !== "string" ||
+		!/^[\w:.-]{1,128}$/.test(value.sourceId) ||
+		!("sessionId" in value) ||
+		typeof value.sessionId !== "string"
+	) {
+		return json(response, 400, { error: "invalid_event" });
+	}
+	const turn = messageOf(value);
+	if (turn === undefined) return json(response, 400, { error: "invalid_message" });
+	if (!sessions.has(value.sessionId)) return json(response, 404, { error: "session_not_found" });
+	return json(response, 202, inbox.enqueue(`gateway:${value.sourceId}`, value.sessionId, turn, Date.now()));
 }
 
 async function javaPreferences(request: IncomingMessage, response: ServerResponse, memory: MemoryEngine): Promise<void> {
@@ -100,8 +131,6 @@ function isJavaPreferences(value: unknown): value is JavaResearchPreferences {
 		typeof value.interviewSummary === "boolean"
 	);
 }
-
-type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[] };
 
 function messageOf(value: unknown): TurnInput | undefined {
 	if (

@@ -6,12 +6,16 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
+import { startWorker } from "../src/worker.ts";
+import { createWorkflow } from "../src/workflow-manager.ts";
 
 const TOKEN = "gateway-test-token-with-enough-characters";
 
@@ -152,23 +156,63 @@ test("routes only selected repository sources into the Java turn", async (contex
 });
 
 async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
-	const server = createGateway(sessions, memory, TOKEN, tools).listen(0, "127.0.0.1");
+	const inbox = new EventInbox(":memory:");
+	const execute = createWorkflow(sessions, memory, tools);
+	const server = createGateway({ sessions, memory, inbox, execute }, TOKEN).listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
 	return {
 		base: `http://127.0.0.1:${address.port}`,
+		inbox,
+		execute,
 		close: async () => {
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			inbox.close();
 			sessions.close();
 			memory.close();
 		},
 	};
 }
 
-function post(base: string, path: string, value?: { message: string; taskKind?: string; sourcePaths?: string[] }): Promise<Response> {
+test("acknowledges an event before execution and deduplicates a repeated source event", async () => {
+	const messages: string[] = [];
+	const sessions = new SessionManager(":memory:", async (_sessionId, message) => {
+		messages.push(message);
+		return "answer";
+	});
+	const running = await start(sessions);
+	let worker: ReturnType<typeof startWorker> | undefined;
+	try {
+		const sessionId = sessions.create();
+		const input = { sessionId, sourceId: "manual-01", message: "analyse" };
+		const accepted = await post(running.base, "/v1/events", input);
+		assert.equal(accepted.status, 202);
+		const initial = (await accepted.json()) as PersonalEvent;
+		assert.equal(initial.status, "queued");
+		assert.deepEqual(messages, []);
+		const duplicate = await post(running.base, "/v1/events", { ...input, message: "duplicate" });
+		assert.deepEqual(await duplicate.json(), initial);
+		worker = startWorker(running.inbox, running.execute);
+		const uri = `${running.base}/v1/events/${initial.id}`;
+		let result = initial;
+		for (let attempt = 0; result.status !== "completed" && attempt < 20; attempt++) {
+			const response = await fetch(uri, { headers: { authorization: `Bearer ${TOKEN}` } });
+			assert.equal(response.status, 200);
+			result = (await response.json()) as PersonalEvent;
+			if (result.status !== "completed") await sleep(50);
+		}
+		assert.deepEqual(result, { id: initial.id, status: "completed", attempts: 1, reply: "answer", error: null });
+		assert.deepEqual(messages, ["analyse"]);
+	} finally {
+		await worker?.close();
+		await running.close();
+	}
+});
+
+function post(base: string, path: string, value?: object): Promise<Response> {
 	return fetch(`${base}${path}`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },

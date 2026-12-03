@@ -32,10 +32,16 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 用 `--repository <目录>` 启动后，可以在 Java 分析的 `sourcePaths` 字段或网页的文件框里指定相对路径。每轮最多读取 8 个仓库内 `.java` 文件，单个上限 32 KiB。所选文件的路径和正文会随本轮消息进入 Pi 会话，并交给配置的模型。请只选择允许发送给该模型的文件。
 
+## 异步事件
+
+`POST /v1/events` 接收 `{"sourceId":"manual-1","sessionId":"<已有会话>","message":"分析"}`，可附带相同的 `taskKind` 和 `sourcePaths`。持久化完成后返回 `202` 和内部事件 ID，从 `GET /v1/events/<id>` 查询进度和结果。重复 `sourceId` 返回首次提交的记录。
+
+本地 Worker 每次认领一条事件。空闲时不调用模型，进程重启后可继续处理排队项或超期认领项。当前投递为至少一次，若进程在 Pi 写入会话之后、事件结果落库之前中止，重试可能再执行一次文本轮次。
+
 ## 验证
 
 ```powershell
-node --test apps/personal-agent/test/gateway.test.ts apps/personal-agent/test/memory-engine.test.ts
+node --test apps/personal-agent/test/*.test.ts
 ```
 
 测试用模拟 Pi 子进程覆盖持久化续接、会话隔离、并发限制与运行失败后的恢复，无需模型凭证。

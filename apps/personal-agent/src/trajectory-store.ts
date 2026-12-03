@@ -12,6 +12,7 @@ export type TraceInput = {
 	eventId?: string;
 	taskKind: TaskKind;
 	preferences: JavaResearchPreferences | null;
+	profileVersion?: number;
 	sourceCount: number;
 	startedAt: number;
 	elapsedMs: number;
@@ -44,6 +45,14 @@ export class TrajectoryStore {
 		const rows = this.#db.prepare("SELECT id, trace, feedback FROM trajectories ORDER BY rowid DESC LIMIT ?")
 			.all(limit) as TraceRow[];
 		return rows.map(trajectoryOf);
+	}
+
+	researchLabels(limit: number): { id: string; feedback: ResearchFeedback }[] {
+		const rows = this.#db.prepare(`
+			SELECT id, feedback FROM trajectories WHERE task_kind = 'java-research' AND feedback IS NOT NULL
+			ORDER BY rowid DESC LIMIT ?
+		`).all(limit) as { id: string; feedback: string }[];
+		return rows.map(({ id, feedback }) => ({ id, feedback: JSON.parse(feedback) as ResearchFeedback }));
 	}
 
 	feedback(id: string, feedback: ResearchFeedback): Trajectory | undefined {

@@ -3,7 +3,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
+import type { EvolutionEngine } from "./evolution-engine.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
@@ -21,10 +23,12 @@ type GatewayServices = {
 	inbox: EventInbox;
 	scheduler: Scheduler;
 	trajectories: TrajectoryStore;
+	evolution: EvolutionEngine;
 	execute: ExecuteTurn;
 };
 
-export function createGateway({ sessions, memory, inbox, scheduler, trajectories, execute }: GatewayServices, token: string): Server {
+export function createGateway(services: GatewayServices, token: string): Server {
+	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -67,6 +71,13 @@ export function createGateway({ sessions, memory, inbox, scheduler, trajectories
 			if (request.method === "GET" && request.url === "/v1/trajectories") {
 				return json(response, 200, { trajectories: trajectories.recent(100) });
 			}
+			if (request.url === "/v1/evolution/java-research") {
+				if (request.method === "GET") return json(response, 200, { active: evolution.active(), candidates: evolution.history() });
+				if (request.method === "POST") return json(response, 200, evolution.evolve(Date.now()));
+			}
+			if (request.method === "PUT" && request.url === "/v1/evolution/java-research/active") {
+				return await changeProfile(request, response, evolution);
+			}
 			const [, traceId] = /^\/v1\/trajectories\/([^/]+)\/feedback$/.exec(request.url ?? "") ?? [];
 			if (request.method === "PUT" && traceId !== undefined) {
 				const input = await readJson(request);
@@ -99,11 +110,27 @@ export function createGateway({ sessions, memory, inbox, scheduler, trajectories
 	});
 }
 
+async function changeProfile(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {
+	const input = await readJson(request);
+	const value = input.kind === "json" ? input.value : undefined;
+	if (
+		value === null ||
+		typeof value !== "object" ||
+		!("version" in value) ||
+		(value.version !== null &&
+			(typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1))
+	) {
+		return json(response, 400, { error: "invalid_profile_version" });
+	}
+	if (!evolution.activate(value.version)) return json(response, 409, { error: "profile_not_approved" });
+	return json(response, 200, { active: evolution.active() });
+}
+
 function feedbackOf(value: unknown): ResearchFeedback | undefined {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
 	const entries = Object.entries(value);
 	if (entries.length === 0 || !entries.every(([key, flag]) =>
-		["architectureFirst", "traceCalls", "conciseCode", "interviewSummary"].includes(key) && typeof flag === "boolean"
+		RESEARCH_KEYS.some((researchKey) => researchKey === key) && typeof flag === "boolean"
 	)) return undefined;
 	return Object.fromEntries(entries);
 }

@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
+import { EvolutionEngine } from "../src/evolution-engine.ts";
 import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
@@ -161,8 +162,10 @@ async function start(sessions: SessionManager, memory = new MemoryEngine(":memor
 	const inbox = new EventInbox(":memory:");
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
-	const execute = createWorkflow(sessions, memory, trajectories, tools);
-	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, execute }, TOKEN).listen(0, "127.0.0.1");
+	const evolution = new EvolutionEngine(":memory:", trajectories);
+	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools);
+	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, TOKEN)
+		.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
@@ -170,11 +173,13 @@ async function start(sessions: SessionManager, memory = new MemoryEngine(":memor
 		base: `http://127.0.0.1:${address.port}`,
 		inbox,
 		scheduler,
+		trajectories,
 		execute,
 		close: async () => {
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			evolution.close();
 			trajectories.close();
 			scheduler.close();
 			inbox.close();
@@ -265,6 +270,55 @@ test("stores metadata and explicit feedback without storing the prompt or answer
 		assert.equal(trajectories[0].taskKind, "java-research");
 		assert.deepEqual(trajectories[0].feedback, feedback);
 	} finally {
+		await running.close();
+	}
+});
+
+test("publishes a validated profile only for later Java turns and can deactivate it", async () => {
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const contexts: (string | undefined)[] = [];
+	const sessions = new SessionManager(":memory:", async (_sessionId, message, policy) => {
+		contexts.push(policy);
+		if (message === "in progress") {
+			started.resolve();
+			await release.promise;
+		}
+		return "done";
+	});
+	const running = await start(sessions);
+	try {
+		for (let index = 0; index < 30; index++) {
+			const id = running.trajectories.record({
+				sessionId: `training-${index}`, taskKind: "java-research", preferences: null, sourceCount: 3,
+				startedAt: index, elapsedMs: 10, outcome: "completed",
+			});
+			running.trajectories.feedback(id, { architectureFirst: true, traceCalls: true, conciseCode: true, interviewSummary: true });
+		}
+		const route = `/v1/sessions/${sessions.create()}/messages`;
+		const prompt = (message: string) => post(running.base, route, { message, taskKind: "java-research" });
+		const pending = prompt("in progress");
+		await started.promise;
+		const profileRoute = "/v1/evolution/java-research";
+		const published = await post(running.base, profileRoute);
+		const result = await published.json() as { kind: string; candidate: { version: number } };
+		assert.equal(result.kind, "published");
+		release.resolve();
+		assert.equal((await pending).status, 200);
+		assert.doesNotMatch(contexts[0] ?? "", /先用简短架构图/);
+		assert.equal((await prompt("second")).status, 200);
+		assert.match(contexts[1] ?? "", /先用简短架构图.*真实调用链.*短代码片段.*面试总结/s);
+		assert.equal(running.trajectories.recent(1)[0].profileVersion, result.candidate.version);
+		const deactivated = await fetch(`${running.base}${profileRoute}/active`, {
+			method: "PUT",
+			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+			body: JSON.stringify({ version: null }),
+		});
+		assert.deepEqual(await deactivated.json(), { active: null });
+		assert.equal((await prompt("third")).status, 200);
+		assert.doesNotMatch(contexts[2] ?? "", /先用简短架构图/);
+	} finally {
+		release.resolve();
 		await running.close();
 	}
 });

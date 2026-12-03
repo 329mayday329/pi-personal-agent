@@ -5,6 +5,7 @@ import { mkdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { EventInbox } from "./event-inbox.ts";
+import { EvolutionEngine } from "./evolution-engine.ts";
 import { createGateway } from "./gateway.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
@@ -45,8 +46,15 @@ const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
-const execute = createWorkflow(sessions, memory, trajectories, repository === undefined ? undefined : new ToolRouter(repository));
-const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, execute }, token);
+const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
+const execute = createWorkflow(
+	sessions,
+	memory,
+	trajectories,
+	evolution,
+	repository === undefined ? undefined : new ToolRouter(repository),
+);
+const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
@@ -63,6 +71,7 @@ try {
 	try {
 		await Promise.all([closed, worker.close()]);
 	} finally {
+		evolution.close();
 		trajectories.close();
 		scheduler.close();
 		inbox.close();

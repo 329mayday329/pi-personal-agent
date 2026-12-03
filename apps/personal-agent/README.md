@@ -46,6 +46,14 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
 
+## Java 策略进化
+
+`POST /v1/evolution/java-research` 读取最近 30 条带明确反馈的成功 Java 运行。较早的 20 条生成候选，最近的 10 条只做验证。每项学习须至少有 5 条训练标签且达到 75% 共识。每项候选变更须有至少 3 条留出标签，匹配率至少 70%，并高于现行策略。候选通过时在同一事务内发布。
+
+`GET /v1/evolution/java-research` 可查看当前版本、候选审核以及训练和验证轨迹编号。`PUT /v1/evolution/java-research/active` 可选择以前通过验证的 `{"version":1}`，或用 `{"version":null}` 停用。新任务才加载新版本，手工保存的偏好随时优先。
+
+当前评估比较策略字段和历史偏好标签。固定真实仓库、同预算的模型输出和成本对照属于路线图中的实验阶段。
+
 ## 验证
 
 ```powershell

@@ -1,6 +1,7 @@
 // Builds a turn's context and runs it through the session manager.
 
 import { contextFor, type TaskKind } from "./context-engine.ts";
+import type { EvolutionEngine } from "./evolution-engine.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
@@ -15,15 +16,26 @@ export function createWorkflow(
 	sessions: SessionManager,
 	memory: MemoryEngine,
 	trajectories: TrajectoryStore,
+	evolution: EvolutionEngine,
 	tools?: ToolRouter,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
-		const preferences = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-		const record = (outcome: string) => trajectories.record({
-			sessionId, eventId, taskKind: turn.taskKind, preferences, sourceCount: turn.sourcePaths.length,
-			startedAt, elapsedMs: Date.now() - startedAt, outcome,
-		});
+		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
+		const active = turn.taskKind === "java-research" && explicit === null ? evolution.active() : null;
+		const preferences = explicit ?? active?.profile ?? null;
+		const record = (outcome: string) =>
+			trajectories.record({
+				sessionId,
+				eventId,
+				taskKind: turn.taskKind,
+				preferences,
+				profileVersion: active?.version,
+				sourceCount: turn.sourcePaths.length,
+				startedAt,
+				elapsedMs: Date.now() - startedAt,
+				outcome,
+			});
 		let result: TurnResult;
 		try {
 			result = await executeTurn(sessions, tools, preferences, sessionId, turn);

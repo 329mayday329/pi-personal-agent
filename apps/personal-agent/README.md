@@ -40,6 +40,12 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 `POST /v1/timers` 可提交 `sessionId`、`message` 和 `dueAt`（Unix 毫秒）。省略 `repeatMs` 时仅执行一次，指定周期时恢复后将错过的多次触发合并成一次。`GET /v1/timers/<id>` 的 `lastEventId` 可用于查询最近一轮，`DELETE` 停止尚未入队的后续触发。
 
+## 轨迹与反馈
+
+同步消息响应包含 `traceId`。`GET /v1/trajectories` 返回最近 100 条执行轨迹，异步运行可通过 `eventId` 关联。记录任务类型、实际读取的偏好快照、请求的源码文件数、耗时和结果状态。提示词和回答由 Pi 会话保存。
+
+在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
+
 ## 验证
 
 ```powershell

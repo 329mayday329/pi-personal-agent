@@ -15,6 +15,7 @@ import { createPiRuntime } from "../src/pi-runtime.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
+import { type Trajectory, TrajectoryStore } from "../src/trajectory-store.ts";
 import { startWorker } from "../src/worker.ts";
 import { createWorkflow } from "../src/workflow-manager.ts";
 
@@ -39,7 +40,7 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 		assert.equal(created.status, 201);
 		({ sessionId } = (await created.json()) as { sessionId: string });
 		const reply = await post(first.base, `/v1/sessions/${sessionId}/messages`, { message: "@first" });
-		assert.deepEqual(await reply.json(), { reply: "@first" });
+		assert.equal((await reply.json() as { reply: string }).reply, "@first");
 	} finally {
 		await first.close();
 	}
@@ -49,12 +50,12 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 		assert.equal((await post(second.base, path, { message: " " })).status, 400);
 		assert.equal((await post(second.base, path, { message: "x".repeat(65_536) })).status, 413);
 		const reply = await post(second.base, path, { message: "second" });
-		assert.deepEqual(await reply.json(), { reply: "@first → second" });
+		assert.equal((await reply.json() as { reply: string }).reply, "@first → second");
 		assert.equal((await post(second.base, "/v1/sessions/missing/messages", { message: "hello" })).status, 404);
 		const created = await post(second.base, "/v1/sessions");
 		const other = (await created.json()) as { sessionId: string };
 		const otherReply = await post(second.base, `/v1/sessions/${other.sessionId}/messages`, { message: "other" });
-		assert.deepEqual(await otherReply.json(), { reply: "other" });
+		assert.equal((await otherReply.json() as { reply: string }).reply, "other");
 	} finally {
 		await second.close();
 	}
@@ -77,7 +78,7 @@ test("rejects overlapping turns for one session and lets a failed turn release i
 		gate.reject(new Error("provider unavailable"));
 		assert.equal((await first).status, 502);
 		const next = await post(running.base, path, { message: "next" });
-		assert.deepEqual(await next.json(), { reply: "ready" });
+		assert.equal((await next.json() as { reply: string }).reply, "ready");
 	} finally {
 		gate.resolve("");
 		await running.close();
@@ -107,7 +108,7 @@ test("uses persisted Java preferences only for Java research and stops loading t
 		assert.equal(configured.status, 200);
 		const route = `/v1/sessions/${sessions.create()}/messages`;
 		const ordinary = await post(running.base, route, { message: "普通对话" });
-		assert.deepEqual(await ordinary.json(), { reply: "普通对话" });
+		assert.equal((await ordinary.json() as { reply: string }).reply, "普通对话");
 		const research = await post(running.base, route, { message: "分析项目", taskKind: "java-research" });
 		const { reply } = (await research.json()) as { reply: string };
 		assert.match(reply, /用户本轮的明确要求优先/);
@@ -159,8 +160,9 @@ test("routes only selected repository sources into the Java turn", async (contex
 async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
 	const inbox = new EventInbox(":memory:");
 	const scheduler = new Scheduler(":memory:", inbox);
-	const execute = createWorkflow(sessions, memory, tools);
-	const server = createGateway({ sessions, memory, inbox, scheduler, execute }, TOKEN).listen(0, "127.0.0.1");
+	const trajectories = new TrajectoryStore(":memory:");
+	const execute = createWorkflow(sessions, memory, trajectories, tools);
+	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, execute }, TOKEN).listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
@@ -173,6 +175,7 @@ async function start(sessions: SessionManager, memory = new MemoryEngine(":memor
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			trajectories.close();
 			scheduler.close();
 			inbox.close();
 			sessions.close();
@@ -233,6 +236,34 @@ test("schedules an authenticated timer and exposes its event after firing", asyn
 		assert.equal(scheduled.status, "fired");
 		assert.ok(scheduled.lastEventId);
 		assert.equal(running.inbox.get(scheduled.lastEventId)?.status, "queued");
+	} finally {
+		await running.close();
+	}
+});
+
+test("stores metadata and explicit feedback without storing the prompt or answer", async () => {
+	const sessions = new SessionManager(":memory:", async () => "private answer");
+	const running = await start(sessions);
+	try {
+		const sessionId = sessions.create();
+		const result = await post(running.base, `/v1/sessions/${sessionId}/messages`, { message: "private prompt", taskKind: "java-research" });
+		const { traceId } = (await result.json()) as { traceId: string };
+		const feedbackUri = `${running.base}/v1/trajectories/${traceId}/feedback`;
+		const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+		const invalid = await fetch(feedbackUri, { method: "PUT", headers, body: JSON.stringify({ unexpected: true }) });
+		assert.equal(invalid.status, 400);
+		const feedback = { architectureFirst: true, conciseCode: false };
+		const accepted = await fetch(feedbackUri, { method: "PUT", headers, body: JSON.stringify(feedback) });
+		assert.equal(accepted.status, 200);
+		const resultList = await fetch(`${running.base}/v1/trajectories`, { headers });
+		const contents = await resultList.text();
+		assert.doesNotMatch(contents, /private prompt|private answer/);
+		const { trajectories } = JSON.parse(contents) as { trajectories: Trajectory[] };
+		assert.equal(trajectories[0].id, traceId);
+		assert.equal(trajectories[0].outcome, "completed");
+		assert.equal(trajectories[0].sessionId, sessionId);
+		assert.equal(trajectories[0].taskKind, "java-research");
+		assert.deepEqual(trajectories[0].feedback, feedback);
 	} finally {
 		await running.close();
 	}

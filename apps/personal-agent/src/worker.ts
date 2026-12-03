@@ -38,7 +38,7 @@ async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal
 		}
 		let result: Awaited<ReturnType<ExecuteTurn>>;
 		try {
-			result = await execute(claim.sessionId, claim.turn);
+			result = await execute(claim.sessionId, claim.turn, claim.id);
 		} catch {
 			if (claim.attempts < MAX_ATTEMPTS) inbox.retry(claim, "turn_failed", Date.now() + RETRY_MS);
 			else inbox.fail(claim, "turn_failed");

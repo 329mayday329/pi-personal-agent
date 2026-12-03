@@ -8,6 +8,7 @@ import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
+import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
@@ -19,10 +20,11 @@ type GatewayServices = {
 	memory: MemoryEngine;
 	inbox: EventInbox;
 	scheduler: Scheduler;
+	trajectories: TrajectoryStore;
 	execute: ExecuteTurn;
 };
 
-export function createGateway({ sessions, memory, inbox, scheduler, execute }: GatewayServices, token: string): Server {
+export function createGateway({ sessions, memory, inbox, scheduler, trajectories, execute }: GatewayServices, token: string): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -62,6 +64,18 @@ export function createGateway({ sessions, memory, inbox, scheduler, execute }: G
 				const timer = request.method === "GET" ? scheduler.get(timerId) : scheduler.cancel(timerId);
 				return timer === undefined ? json(response, 404, { error: "timer_not_found" }) : json(response, 200, timer);
 			}
+			if (request.method === "GET" && request.url === "/v1/trajectories") {
+				return json(response, 200, { trajectories: trajectories.recent(100) });
+			}
+			const [, traceId] = /^\/v1\/trajectories\/([^/]+)\/feedback$/.exec(request.url ?? "") ?? [];
+			if (request.method === "PUT" && traceId !== undefined) {
+				const input = await readJson(request);
+				if (input.kind === "too_large") return json(response, 413, { error: "feedback_too_large" });
+				const feedback = input.kind === "json" ? feedbackOf(input.value) : undefined;
+				if (feedback === undefined) return json(response, 400, { error: "invalid_feedback" });
+				const trace = trajectories.feedback(traceId, feedback);
+				return trace === undefined ? json(response, 404, { error: "trace_not_found" }) : json(response, 200, trace);
+			}
 			const [, sessionId] = /^\/v1\/sessions\/([^/]+)\/messages$/.exec(request.url ?? "") ?? [];
 			if (request.method !== "POST" || sessionId === undefined) return json(response, 404, { error: "not_found" });
 			const input = await readJson(request);
@@ -71,7 +85,7 @@ export function createGateway({ sessions, memory, inbox, scheduler, execute }: G
 			const result = await execute(sessionId, turn);
 			switch (result.kind) {
 				case "completed":
-					return json(response, 200, { reply: result.reply });
+					return json(response, 200, { reply: result.reply, traceId: result.traceId });
 				case "missing":
 					return json(response, 404, { error: "session_not_found" });
 				case "busy":
@@ -83,6 +97,15 @@ export function createGateway({ sessions, memory, inbox, scheduler, execute }: G
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+function feedbackOf(value: unknown): ResearchFeedback | undefined {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+	const entries = Object.entries(value);
+	if (entries.length === 0 || !entries.every(([key, flag]) =>
+		["architectureFirst", "traceCalls", "conciseCode", "interviewSummary"].includes(key) && typeof flag === "boolean"
+	)) return undefined;
+	return Object.fromEntries(entries);
 }
 
 async function scheduleTimer(

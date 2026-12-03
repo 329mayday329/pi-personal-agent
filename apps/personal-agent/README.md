@@ -14,7 +14,9 @@ $piEntry = Join-Path $piRoot $piPackage.bin.pi
 node apps/personal-agent/src/main.ts --pi-entry $piEntry
 ```
 
-默认监听 `127.0.0.1:8795`。在 HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST /v1/sessions` 返回 `sessionId`，`POST /v1/sessions/<sessionId>/messages` 接收 `{"message":"你好"}` 并返回 `reply`。同一会话并行提交会返回 `409`。
+默认监听 `127.0.0.1:8795`。打开 [本地 Web 入口](http://127.0.0.1:8795/) 并填写网关令牌。会话 ID 留空时创建新会话，填写已有 ID 可续接。
+
+HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST /v1/sessions` 返回 `sessionId`，`POST /v1/sessions/<sessionId>/messages` 接收 `{"message":"你好"}` 并返回 `reply`。同一会话并行提交会返回 `409`。
 
 默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。此切片为单用户、单进程服务，执行文本轮次时关闭了工具、扩展和 MCP 接入。
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Pi 个人代理</title>
+		<style>
+			:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+			body { margin: 0; }
+			main { max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; }
+			form, label { display: grid; gap: .45rem; }
+			form, section { margin-block: 1.25rem; }
+			input, textarea, button { font: inherit; padding: .55rem .7rem; }
+			button { justify-self: start; }
+			textarea { resize: vertical; }
+			ol { list-style: none; padding: 0; }
+			li { border-bottom: 1px solid GrayText; padding: .8rem 0; }
+			li p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0 0; }
+		</style>
+		<script src="/chat.js" defer></script>
+	</head>
+	<body>
+		<main>
+			<h1>Pi 个人代理</h1>
+			<form id="chat">
+				<label>网关令牌 <input name="token" type="password" autocomplete="off" required></label>
+				<label>会话 ID <input name="session" placeholder="留空时创建会话" autocomplete="off"></label>
+				<label>消息 <textarea name="message" rows="4" required></textarea></label>
+				<button type="submit">发送</button>
+			</form>
+			<p id="status" role="status"></p>
+			<section aria-label="本页对话"><ol id="history" aria-live="polite"></ol></section>
+		</main>
+	</body>
+</html>

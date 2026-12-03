@@ -1,14 +1,29 @@
 // Authenticated loopback HTTP routes for creating sessions and sending a text turn.
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { SessionManager } from "./session-manager.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
+const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
+const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
 
 export function createGateway(sessions: SessionManager, token: string): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
+		if (request.method === "GET" && request.url === "/") {
+			response.writeHead(200, {
+				"content-type": "text/html; charset=utf-8",
+				"content-security-policy":
+					"default-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+			});
+			return response.end(CHAT_PAGE);
+		}
+		if (request.method === "GET" && request.url === "/chat.js") {
+			response.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+			return response.end(CHAT_SCRIPT);
+		}
 		const supplied = createHash("sha256").update(request.headers.authorization ?? "").digest();
 		if (!timingSafeEqual(supplied, expected)) return json(response, 401, { error: "unauthorized" });
 		try {

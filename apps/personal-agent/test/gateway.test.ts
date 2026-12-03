@@ -21,6 +21,10 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 	const first = await open();
 	let sessionId: string;
 	try {
+		const page = await fetch(first.base);
+		assert.equal(page.status, 200);
+		assert.match(await page.text(), /<form id="chat">/);
+		assert.equal((await fetch(`${first.base}/chat.js`)).status, 200);
 		const unauthorized = await fetch(`${first.base}/v1/sessions`, { method: "POST" });
 		assert.equal(unauthorized.status, 401);
 		const created = await post(first.base, "/v1/sessions");

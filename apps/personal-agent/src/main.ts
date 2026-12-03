@@ -8,6 +8,7 @@ import { EventInbox } from "./event-inbox.ts";
 import { createGateway } from "./gateway.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
+import { Scheduler } from "./scheduler.ts";
 import { SessionManager } from "./session-manager.ts";
 import { ToolRouter } from "./tool-router.ts";
 import { startWorker } from "./worker.ts";
@@ -41,22 +42,26 @@ const sessions = new SessionManager(
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
+const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const execute = createWorkflow(sessions, memory, repository === undefined ? undefined : new ToolRouter(repository));
-const server = createGateway({ sessions, memory, inbox, execute }, token);
+const server = createGateway({ sessions, memory, inbox, scheduler, execute }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
 const worker = startWorker(inbox, execute);
+const timer = setInterval(() => scheduler.tick(Date.now()), 1000);
 console.log("Personal Agent gateway listening", server.address());
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => server.close());
 try {
 	await Promise.race([closed, worker.done]);
 } finally {
+	clearInterval(timer);
 	if (server.listening) server.close();
 	try {
 		await Promise.all([closed, worker.close()]);
 	} finally {
+		scheduler.close();
 		inbox.close();
 		sessions.close();
 		memory.close();

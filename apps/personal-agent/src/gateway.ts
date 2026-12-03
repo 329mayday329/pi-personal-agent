@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { EventInbox } from "./event-inbox.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
+import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
@@ -13,9 +14,15 @@ const MAX_REQUEST_BYTES = 64 * 1024;
 const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
 const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
 
-type GatewayServices = { sessions: SessionManager; memory: MemoryEngine; inbox: EventInbox; execute: ExecuteTurn };
+type GatewayServices = {
+	sessions: SessionManager;
+	memory: MemoryEngine;
+	inbox: EventInbox;
+	scheduler: Scheduler;
+	execute: ExecuteTurn;
+};
 
-export function createGateway({ sessions, memory, inbox, execute }: GatewayServices, token: string): Server {
+export function createGateway({ sessions, memory, inbox, scheduler, execute }: GatewayServices, token: string): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -47,6 +54,14 @@ export function createGateway({ sessions, memory, inbox, execute }: GatewayServi
 				const event = inbox.get(eventId);
 				return event === undefined ? json(response, 404, { error: "event_not_found" }) : json(response, 200, event);
 			}
+			if (request.method === "POST" && request.url === "/v1/timers") {
+				return await scheduleTimer(request, response, sessions, scheduler);
+			}
+			const [, timerId] = /^\/v1\/timers\/([^/]+)$/.exec(request.url ?? "") ?? [];
+			if (timerId !== undefined && (request.method === "GET" || request.method === "DELETE")) {
+				const timer = request.method === "GET" ? scheduler.get(timerId) : scheduler.cancel(timerId);
+				return timer === undefined ? json(response, 404, { error: "timer_not_found" }) : json(response, 200, timer);
+			}
 			const [, sessionId] = /^\/v1\/sessions\/([^/]+)\/messages$/.exec(request.url ?? "") ?? [];
 			if (request.method !== "POST" || sessionId === undefined) return json(response, 404, { error: "not_found" });
 			const input = await readJson(request);
@@ -68,6 +83,41 @@ export function createGateway({ sessions, memory, inbox, execute }: GatewayServi
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+async function scheduleTimer(
+	request: IncomingMessage,
+	response: ServerResponse,
+	sessions: SessionManager,
+	scheduler: Scheduler,
+): Promise<void> {
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "timer_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	if (
+		value === null ||
+		typeof value !== "object" ||
+		!("sessionId" in value) ||
+		typeof value.sessionId !== "string" ||
+		!("dueAt" in value) ||
+		typeof value.dueAt !== "number" ||
+		!Number.isSafeInteger(value.dueAt) ||
+		value.dueAt < 0 ||
+		value.dueAt > 8_640_000_000_000_000
+	) {
+		return json(response, 400, { error: "invalid_timer" });
+	}
+	const repeatMs = "repeatMs" in value ? value.repeatMs : null;
+	if (
+		repeatMs !== null &&
+		(typeof repeatMs !== "number" || !Number.isSafeInteger(repeatMs) || repeatMs < 1000 || repeatMs > 31_536_000_000)
+	) {
+		return json(response, 400, { error: "invalid_recurrence" });
+	}
+	const turn = messageOf(value);
+	if (turn === undefined) return json(response, 400, { error: "invalid_message" });
+	if (!sessions.has(value.sessionId)) return json(response, 404, { error: "session_not_found" });
+	return json(response, 201, scheduler.schedule(value.sessionId, turn, value.dueAt, repeatMs));
 }
 
 async function enqueueEvent(

@@ -12,6 +12,7 @@ import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
+import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
 import { startWorker } from "../src/worker.ts";
@@ -157,19 +158,22 @@ test("routes only selected repository sources into the Java turn", async (contex
 
 async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
 	const inbox = new EventInbox(":memory:");
+	const scheduler = new Scheduler(":memory:", inbox);
 	const execute = createWorkflow(sessions, memory, tools);
-	const server = createGateway({ sessions, memory, inbox, execute }, TOKEN).listen(0, "127.0.0.1");
+	const server = createGateway({ sessions, memory, inbox, scheduler, execute }, TOKEN).listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
 	return {
 		base: `http://127.0.0.1:${address.port}`,
 		inbox,
+		scheduler,
 		execute,
 		close: async () => {
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			scheduler.close();
 			inbox.close();
 			sessions.close();
 			memory.close();
@@ -208,6 +212,28 @@ test("acknowledges an event before execution and deduplicates a repeated source 
 		assert.deepEqual(messages, ["analyse"]);
 	} finally {
 		await worker?.close();
+		await running.close();
+	}
+});
+
+test("schedules an authenticated timer and exposes its event after firing", async () => {
+	const sessions = new SessionManager(":memory:", async () => "answer");
+	const running = await start(sessions);
+	try {
+		const input = { sessionId: sessions.create(), dueAt: 400, message: "reminder" };
+		const accepted = await post(running.base, "/v1/timers", input);
+		assert.equal(accepted.status, 201);
+		const timer = (await accepted.json()) as Schedule;
+		assert.equal(timer.status, "scheduled");
+		assert.equal((await post(running.base, "/v1/timers", { ...input, repeatMs: 0 })).status, 400);
+		assert.equal(running.scheduler.tick(399), 0);
+		assert.equal(running.scheduler.tick(400), 1);
+		const response = await fetch(`${running.base}/v1/timers/${timer.id}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+		const scheduled = (await response.json()) as Schedule;
+		assert.equal(scheduled.status, "fired");
+		assert.ok(scheduled.lastEventId);
+		assert.equal(running.inbox.get(scheduled.lastEventId)?.status, "queued");
+	} finally {
 		await running.close();
 	}
 });

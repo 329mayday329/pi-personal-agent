@@ -38,6 +38,8 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 本地 Worker 每次认领一条事件。空闲时不调用模型，进程重启后可继续处理排队项或超期认领项。当前投递为至少一次，若进程在 Pi 写入会话之后、事件结果落库之前中止，重试可能再执行一次文本轮次。
 
+`POST /v1/timers` 可提交 `sessionId`、`message` 和 `dueAt`（Unix 毫秒）。省略 `repeatMs` 时仅执行一次，指定周期时恢复后将错过的多次触发合并成一次。`GET /v1/timers/<id>` 的 `lastEventId` 可用于查询最近一轮，`DELETE` 停止尚未入队的后续触发。
+
 ## 验证
 
 ```powershell

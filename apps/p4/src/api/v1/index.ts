@@ -64,6 +64,47 @@ export {
 	ModelChoice,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
+// The always-on automation contracts: event ingress, timers, durable state, permissions, handlers, and delivery.
+export {
+	AutomationEvent,
+	AutomationEventStatus,
+	AutomationInbox,
+	type AutomationEvent as AutomationEventValue,
+} from "../../../plugins/automations/contract.ts";
+export {
+	AutomationTimer,
+	AutomationTimerStatus,
+	AutomationTimers,
+	type AutomationTimer as AutomationTimerValue,
+} from "../../../plugins/automations/timers-contract.ts";
+export {
+	AutomationMemory,
+	AutomationMemoryEntry,
+	type AutomationMemoryEntry as AutomationMemoryEntryValue,
+} from "../../../plugins/automations/memory-contract.ts";
+export {
+	AutomationPermission,
+	AutomationPermissionDecision,
+	AutomationPermissions,
+	AutomationApproval,
+	AutomationApprovalStatus,
+	type AutomationPermission as AutomationPermissionValue,
+	type AutomationApproval as AutomationApprovalValue,
+} from "../../../plugins/automations/permissions-contract.ts";
+export {
+	AutomationHandlers,
+	AutomationRun,
+	AutomationRunner,
+	type AutomationHandler,
+	type AutomationRunServices,
+} from "../../../plugins/automations/runner-contract.ts";
+export {
+	AutomationDeliverers,
+	AutomationDelivery,
+	AutomationDeliveryRunner,
+	type AutomationDeliverer,
+} from "../../../plugins/automations/delivery-contract.ts";
+export { AutomationPump, AutomationPumpResult } from "../../../plugins/automations/pump-contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins

@@ -20,6 +20,8 @@ Pi 提供功能完善的默认配置。子代理和计划模式等功能可按�
 
 你可以[交互式使用 Pi](packages/coding-agent/docs/usage.md)，通过[打印或 JSON 模式](packages/coding-agent/docs/cli.md)实现自动化，通过 [RPC](packages/coding-agent/docs/rpc.md) 控制 Pi，或使用 [Pi TypeScript SDK](packages/coding-agent/docs/sdk.md) 构建应用。[OpenClaw](https://github.com/OpenClaw/OpenClaw) 是一个实际集成案例。
 
+[Pi Adaptive Personal Agent](apps/personal-agent/README.md) 是本仓库的个人代理应用，提供本地 Web 会话、持久化事件与定时、Java 分析偏好和可回滚的策略进化。实现状态与验收标准见[路线图](apps/personal-agent/ROADMAP.md)。
+
 ## 快速开始
 
 安装命令行工具：

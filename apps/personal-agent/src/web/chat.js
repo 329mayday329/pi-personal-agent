@@ -4,6 +4,7 @@ const form = document.getElementById("chat");
 const token = form.elements.namedItem("token");
 const session = form.elements.namedItem("session");
 const message = form.elements.namedItem("message");
+const taskKind = form.elements.namedItem("taskKind");
 const send = form.querySelector("button");
 const status = document.getElementById("status");
 const history = document.getElementById("history");
@@ -25,13 +26,17 @@ form.addEventListener("submit", async (event) => {
 		return;
 	}
 	send.disabled = true;
+	taskKind.disabled = true;
 	token.readOnly = session.readOnly = message.readOnly = true;
 	status.textContent = "正在处理…";
 	try {
 		if (!session.value.trim()) {
 			session.value = (await post("/v1/sessions")).sessionId;
 		}
-		const { reply } = await post(`/v1/sessions/${encodeURIComponent(session.value.trim())}/messages`, { message: prompt });
+		const { reply } = await post(`/v1/sessions/${encodeURIComponent(session.value.trim())}/messages`, {
+			message: prompt,
+			taskKind: taskKind.value,
+		});
 		append("你", prompt);
 		append("Pi", reply);
 		message.value = "";
@@ -40,6 +45,7 @@ form.addEventListener("submit", async (event) => {
 		status.textContent = error.message;
 	} finally {
 		token.readOnly = session.readOnly = message.readOnly = false;
+		taskKind.disabled = false;
 		send.disabled = false;
 	}
 });

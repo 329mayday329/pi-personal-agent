@@ -20,10 +20,20 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。此切片为单用户、单进程服务，执行文本轮次时关闭了工具、扩展和 MCP 接入。
 
+## Java 研究偏好
+
+通过 `PUT /v1/preferences/java-research` 保存明确偏好。接口接收四个布尔字段。
+
+```json
+{"architectureFirst":true,"traceCalls":true,"conciseCode":true,"interviewSummary":true}
+```
+
+`GET` 可查看当前偏好，`DELETE` 可撤销。发送消息时设 `"taskKind":"java-research"`，网关将在本轮开始时读取一次偏好，将计划交给 Pi。普通对话不会加载这份配置。当前分析使用用户随消息提供的材料，仓库工具在持续执行阶段接入。
+
 ## 验证
 
 ```powershell
-node --test apps/personal-agent/test/gateway.test.ts
+node --test apps/personal-agent/test/gateway.test.ts apps/personal-agent/test/memory-engine.test.ts
 ```
 
 测试用模拟 Pi 子进程覆盖持久化续接、会话隔离、并发限制与运行失败后的恢复，无需模型凭证。

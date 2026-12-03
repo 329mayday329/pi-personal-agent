@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createGateway } from "./gateway.ts";
+import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
 import { SessionManager } from "./session-manager.ts";
 
@@ -31,8 +32,12 @@ const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
 	createPiRuntime(resolve(values["pi-entry"]), sessionDir, process.cwd()),
 );
-const server = createGateway(sessions, token);
-server.on("close", () => sessions.close());
+const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
+const server = createGateway(sessions, memory, token);
+server.on("close", () => {
+	sessions.close();
+	memory.close();
+});
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;

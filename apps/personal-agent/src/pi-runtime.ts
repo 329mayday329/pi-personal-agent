@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import type { AgentRuntime } from "./session-manager.ts";
 
 export function createPiRuntime(piEntry: string, sessionDir: string, cwd: string): AgentRuntime {
-	return (sessionId, message) =>
+	return (sessionId, message, systemContext) =>
 		new Promise((resolve, reject) => {
 			const env = { ...process.env };
 			delete env.PERSONAL_AGENT_TOKEN;
@@ -23,6 +23,7 @@ export function createPiRuntime(piEntry: string, sessionDir: string, cwd: string
 					"--no-skills",
 					"--no-prompt-templates",
 					"--no-context-files",
+					...(systemContext === undefined ? [] : ["--append-system-prompt", systemContext]),
 				],
 				{ cwd, env, timeout: 120_000 },
 				(error, stdout) => {

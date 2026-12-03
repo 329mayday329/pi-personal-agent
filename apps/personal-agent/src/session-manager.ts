@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-export type AgentRuntime = (sessionId: string, message: string) => Promise<string>;
+export type AgentRuntime = (sessionId: string, message: string, systemContext?: string) => Promise<string>;
 
 export type SessionTurn = { kind: "completed"; reply: string } | { kind: "missing" } | { kind: "busy" };
 
@@ -24,14 +24,14 @@ export class SessionManager {
 		return id;
 	}
 
-	async run(sessionId: string, message: string): Promise<SessionTurn> {
+	async run(sessionId: string, message: string, systemContext?: string): Promise<SessionTurn> {
 		if (this.#db.prepare("SELECT id FROM sessions WHERE id = ?").get(sessionId) === undefined) {
 			return { kind: "missing" };
 		}
 		if (this.#active.has(sessionId)) return { kind: "busy" };
 		this.#active.add(sessionId);
 		try {
-			return { kind: "completed", reply: await this.#runtime(sessionId, message) };
+			return { kind: "completed", reply: await this.#runtime(sessionId, message, systemContext) };
 		} finally {
 			this.#active.delete(sessionId);
 		}

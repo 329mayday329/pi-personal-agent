@@ -16,6 +16,7 @@ const { values } = parseArgs({
 		"no-skills": { type: "boolean" },
 		"no-prompt-templates": { type: "boolean" },
 		"no-context-files": { type: "boolean" },
+		"append-system-prompt": { type: "string" },
 	},
 });
 
@@ -24,3 +25,4 @@ const log = join(values["session-dir"], `${values["session-id"]}.jsonl`);
 await appendFile(log, `${JSON.stringify(await text(process.stdin))}\n`);
 const history = (await readFile(log, "utf8")).trimEnd().split("\n").map(JSON.parse);
 console.log(history.join(" → "));
+if (values["append-system-prompt"]) console.log(values["append-system-prompt"]);

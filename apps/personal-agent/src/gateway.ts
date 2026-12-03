@@ -3,13 +3,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { contextFor, type TaskKind } from "./context-engine.ts";
+import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { SessionManager } from "./session-manager.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
 const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
 
-export function createGateway(sessions: SessionManager, token: string): Server {
+export function createGateway(sessions: SessionManager, memory: MemoryEngine, token: string): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -30,12 +32,17 @@ export function createGateway(sessions: SessionManager, token: string): Server {
 			if (request.method === "POST" && request.url === "/v1/sessions") {
 				return json(response, 201, { sessionId: sessions.create() });
 			}
+			if (request.url === "/v1/preferences/java-research") {
+				return await javaPreferences(request, response, memory);
+			}
 			const [, sessionId] = /^\/v1\/sessions\/([^/]+)\/messages$/.exec(request.url ?? "") ?? [];
 			if (request.method !== "POST" || sessionId === undefined) return json(response, 404, { error: "not_found" });
-			const input = await messageOf(request);
+			const input = await readJson(request);
 			if (input.kind === "too_large") return json(response, 413, { error: "message_too_large" });
-			if (input.kind === "invalid") return json(response, 400, { error: "invalid_message" });
-			const result = await sessions.run(sessionId, input.message);
+			const turn = input.kind === "json" ? messageOf(input.value) : undefined;
+			if (turn === undefined) return json(response, 400, { error: "invalid_message" });
+			const preferences = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
+			const result = await sessions.run(sessionId, turn.message, contextFor(turn.taskKind, preferences));
 			switch (result.kind) {
 				case "completed":
 					return json(response, 200, { reply: result.reply });
@@ -50,9 +57,58 @@ export function createGateway(sessions: SessionManager, token: string): Server {
 	});
 }
 
-type MessageInput = { kind: "message"; message: string } | { kind: "invalid" } | { kind: "too_large" };
+async function javaPreferences(request: IncomingMessage, response: ServerResponse, memory: MemoryEngine): Promise<void> {
+	switch (request.method) {
+		case "GET":
+			return json(response, 200, { preferences: memory.getJavaResearch() });
+		case "DELETE":
+			memory.clearJavaResearch();
+			return json(response, 200, { preferences: null });
+		case "PUT": {
+			const input = await readJson(request);
+			if (input.kind === "too_large") return json(response, 413, { error: "preferences_too_large" });
+			if (input.kind !== "json" || !isJavaPreferences(input.value)) {
+				return json(response, 400, { error: "invalid_preferences" });
+			}
+			memory.setJavaResearch(input.value);
+			return json(response, 200, { preferences: input.value });
+		}
+		default:
+			return json(response, 405, { error: "method_not_allowed" });
+	}
+}
 
-async function messageOf(request: IncomingMessage): Promise<MessageInput> {
+function isJavaPreferences(value: unknown): value is JavaResearchPreferences {
+	return (
+		value !== null &&
+		typeof value === "object" &&
+		"architectureFirst" in value &&
+		typeof value.architectureFirst === "boolean" &&
+		"traceCalls" in value &&
+		typeof value.traceCalls === "boolean" &&
+		"conciseCode" in value &&
+		typeof value.conciseCode === "boolean" &&
+		"interviewSummary" in value &&
+		typeof value.interviewSummary === "boolean"
+	);
+}
+
+function messageOf(value: unknown): { message: string; taskKind: TaskKind } | undefined {
+	if (
+		value === null ||
+		typeof value !== "object" ||
+		!("message" in value) ||
+		typeof value.message !== "string" ||
+		value.message.trim() === ""
+	) return undefined;
+	const taskKind = "taskKind" in value ? value.taskKind : "conversation";
+	if (taskKind !== "conversation" && taskKind !== "java-research") return undefined;
+	return { message: value.message, taskKind };
+}
+
+type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };
+
+async function readJson(request: IncomingMessage): Promise<Input> {
 	const chunks: Buffer[] = [];
 	let size = 0;
 	for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -64,20 +120,11 @@ async function messageOf(request: IncomingMessage): Promise<MessageInput> {
 		chunks.push(chunk);
 	}
 	try {
-		const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-		if (
-			value !== null &&
-			typeof value === "object" &&
-			"message" in value &&
-			typeof value.message === "string" &&
-			value.message.trim() !== ""
-		) {
-			return { kind: "message", message: value.message };
-		}
+		return { kind: "json", value: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
 	} catch (error) {
 		if (!(error instanceof SyntaxError)) throw error;
+		return { kind: "invalid" };
 	}
-	return { kind: "invalid" };
 }
 
 function json(response: ServerResponse, status: number, value: object): void {

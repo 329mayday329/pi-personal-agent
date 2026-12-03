@@ -9,6 +9,7 @@
 			body { margin: 0; }
 			main { max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; }
 			form, label { display: grid; gap: .45rem; }
+			[hidden] { display: none; }
 			form, section { margin-block: 1.25rem; }
 			input, select, textarea, button { font: inherit; padding: .55rem .7rem; }
 			button { justify-self: start; }
@@ -30,6 +31,9 @@
 						<option value="conversation">普通对话</option>
 						<option value="java-research">Java 仓库分析</option>
 					</select>
+				</label>
+				<label id="source-picker" hidden>Java 文件（相对路径，每行一个，最多八个）
+					<textarea name="sources" rows="3" placeholder="src/main/java/example/Service.java"></textarea>
 				</label>
 				<label>消息 <textarea name="message" rows="4" required></textarea></label>
 				<button type="submit">发送</button>

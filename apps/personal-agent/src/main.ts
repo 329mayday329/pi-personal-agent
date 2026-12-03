@@ -1,6 +1,6 @@
 // Starts the single-process Personal Agent gateway on loopback.
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, realpath, stat } from "node:fs/promises";
 import { once } from "node:events";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -8,12 +8,14 @@ import { createGateway } from "./gateway.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
 import { SessionManager } from "./session-manager.ts";
+import { ToolRouter } from "./tool-router.ts";
 
 const { values } = parseArgs({
 	options: {
 		"pi-entry": { type: "string" },
 		"data-dir": { type: "string", default: ".artifacts/personal-agent" },
 		port: { type: "string", default: "8795" },
+		repository: { type: "string" },
 	},
 });
 
@@ -27,13 +29,15 @@ if (!token || token.length < 32 || !values["pi-entry"] || !/^\d{1,5}$/.test(valu
 
 const dataDir = resolve(values["data-dir"]);
 const sessionDir = join(dataDir, "pi-sessions");
+const repository = values.repository === undefined ? undefined : await realpath(values.repository);
+if (repository !== undefined && !(await stat(repository)).isDirectory()) throw new Error("--repository requires a directory");
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
 	createPiRuntime(resolve(values["pi-entry"]), sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
-const server = createGateway(sessions, memory, token);
+const server = createGateway(sessions, memory, token, repository === undefined ? undefined : new ToolRouter(repository));
 server.on("close", () => {
 	sessions.close();
 	memory.close();

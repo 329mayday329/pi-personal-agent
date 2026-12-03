@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +11,7 @@ import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
 import { SessionManager } from "../src/session-manager.ts";
+import { ToolRouter } from "../src/tool-router.ts";
 
 const TOKEN = "gateway-test-token-with-enough-characters";
 
@@ -117,8 +118,41 @@ test("uses persisted Java preferences only for Java research and stops loading t
 	}
 });
 
-async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:")) {
-	const server = createGateway(sessions, memory, TOKEN).listen(0, "127.0.0.1");
+test("routes only selected repository sources into the Java turn", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-sources-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const repo = join(dir, "repo");
+	const outside = join(dir, "outside");
+	await mkdir(repo);
+	await mkdir(outside);
+	await writeFile(join(repo, "Service.java"), "class Service { }");
+	await writeFile(join(repo, "Large.java"), "x".repeat(32 * 1024 + 1));
+	await writeFile(join(outside, "Private.java"), "class Private { }");
+	await symlink(outside, join(repo, "jump"), process.platform === "win32" ? "junction" : "dir");
+	const messages: string[] = [];
+	const sessions = new SessionManager(":memory:", async (_sessionId, message) => {
+		messages.push(message);
+		return "done";
+	});
+	const running = await start(sessions, new MemoryEngine(":memory:"), new ToolRouter(await realpath(repo)));
+	try {
+		const route = `/v1/sessions/${sessions.create()}/messages`;
+		const send = (sourcePaths: string[]) =>
+			post(running.base, route, { message: "分析", taskKind: "java-research", sourcePaths });
+		assert.deepEqual(await (await send(["../outside/Private.java"])).json(), { error: "invalid_source" });
+		assert.deepEqual(await (await send(["jump/Private.java"])).json(), { error: "invalid_source" });
+		assert.deepEqual(await (await send(["Large.java"])).json(), { error: "source_too_large" });
+		assert.deepEqual(await (await send(["Missing.java"])).json(), { error: "source_unavailable" });
+		assert.deepEqual(messages, []);
+		assert.equal((await send(["Service.java"])).status, 200);
+		assert.match(messages[0], /"path":"Service\.java","content":"class Service \{ \}"/);
+	} finally {
+		await running.close();
+	}
+});
+
+async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
+	const server = createGateway(sessions, memory, TOKEN, tools).listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
@@ -134,7 +168,7 @@ async function start(sessions: SessionManager, memory = new MemoryEngine(":memor
 	};
 }
 
-function post(base: string, path: string, value?: { message: string; taskKind?: string }): Promise<Response> {
+function post(base: string, path: string, value?: { message: string; taskKind?: string; sourcePaths?: string[] }): Promise<Response> {
 	return fetch(`${base}${path}`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },

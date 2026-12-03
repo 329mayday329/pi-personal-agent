@@ -28,7 +28,9 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 {"architectureFirst":true,"traceCalls":true,"conciseCode":true,"interviewSummary":true}
 ```
 
-`GET` 可查看当前偏好，`DELETE` 可撤销。发送消息时设 `"taskKind":"java-research"`，网关将在本轮开始时读取一次偏好，将计划交给 Pi。普通对话不会加载这份配置。当前分析使用用户随消息提供的材料，仓库工具在持续执行阶段接入。
+`GET` 可查看当前偏好，`DELETE` 可撤销。发送消息时设 `"taskKind":"java-research"`，网关将在本轮开始时读取一次偏好，将计划交给 Pi。普通对话不会加载这份配置。
+
+用 `--repository <目录>` 启动后，可以在 Java 分析的 `sourcePaths` 字段或网页的文件框里指定相对路径。每轮最多读取 8 个仓库内 `.java` 文件，单个上限 32 KiB。所选文件的路径和正文会随本轮消息进入 Pi 会话，并交给配置的模型。请只选择允许发送给该模型的文件。
 
 ## 验证
 

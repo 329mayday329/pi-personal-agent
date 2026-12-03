@@ -6,12 +6,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { contextFor, type TaskKind } from "./context-engine.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { SessionManager } from "./session-manager.ts";
+import { MAX_JAVA_SOURCES, type ToolRouter } from "./tool-router.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
 const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
 
-export function createGateway(sessions: SessionManager, memory: MemoryEngine, token: string): Server {
+export function createGateway(sessions: SessionManager, memory: MemoryEngine, token: string, tools?: ToolRouter): Server {
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -42,7 +43,14 @@ export function createGateway(sessions: SessionManager, memory: MemoryEngine, to
 			const turn = input.kind === "json" ? messageOf(input.value) : undefined;
 			if (turn === undefined) return json(response, 400, { error: "invalid_message" });
 			const preferences = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-			const result = await sessions.run(sessionId, turn.message, contextFor(turn.taskKind, preferences));
+			let message = turn.message;
+			if (turn.sourcePaths.length > 0) {
+				if (tools === undefined) return json(response, 400, { error: "repository_not_configured" });
+				const sources = await tools.readJavaSources(turn.sourcePaths);
+				if (sources.kind !== "read") return json(response, 400, { error: sources.kind });
+				message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
+			}
+			const result = await sessions.run(sessionId, message, contextFor(turn.taskKind, preferences));
 			switch (result.kind) {
 				case "completed":
 					return json(response, 200, { reply: result.reply });
@@ -93,7 +101,9 @@ function isJavaPreferences(value: unknown): value is JavaResearchPreferences {
 	);
 }
 
-function messageOf(value: unknown): { message: string; taskKind: TaskKind } | undefined {
+type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[] };
+
+function messageOf(value: unknown): TurnInput | undefined {
 	if (
 		value === null ||
 		typeof value !== "object" ||
@@ -103,7 +113,16 @@ function messageOf(value: unknown): { message: string; taskKind: TaskKind } | un
 	) return undefined;
 	const taskKind = "taskKind" in value ? value.taskKind : "conversation";
 	if (taskKind !== "conversation" && taskKind !== "java-research") return undefined;
-	return { message: value.message, taskKind };
+	const sourcePaths: unknown = "sourcePaths" in value ? value.sourcePaths : [];
+	if (
+		!Array.isArray(sourcePaths) ||
+		sourcePaths.length > MAX_JAVA_SOURCES ||
+		!sourcePaths.every((path: unknown): path is string => typeof path === "string" && path.length > 0) ||
+		(taskKind !== "java-research" && sourcePaths.length > 0)
+	) {
+		return undefined;
+	}
+	return { message: value.message, taskKind, sourcePaths };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

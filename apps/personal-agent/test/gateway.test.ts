@@ -384,6 +384,58 @@ test("stores metadata and explicit feedback without storing the prompt or answer
 	}
 });
 
+test("uses project memories across sessions and records only their IDs and versions", async () => {
+	const contexts: (string | undefined)[] = [];
+	const sessions = new SessionManager(":memory:", async (_id, _message, prompt) => {
+		contexts.push(prompt);
+		return "done";
+	});
+	const running = await start(sessions);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	try {
+		const draft = {
+			kind: "task_progress", projectId: "store-backend", taskKind: "java-research",
+			title: "订单", content: "已读入口，下一步看库存。", source: "OrderController.java @ 4ce42",
+		};
+		assert.equal((await post(running.base, "/v1/memories", { ...draft, projectId: null })).status, 400);
+		const created = await post(running.base, "/v1/memories", draft);
+		assert.equal(created.status, 201);
+		const { id, version } = await created.json() as { id: string; version: number };
+		const prompt = (projectId: string, taskKind = "java-research") => post(
+			running.base, `/v1/sessions/${sessions.create()}/messages`, { projectId, taskKind, message: "继续看订单" },
+		);
+		assert.equal((await prompt("store-backend")).status, 200);
+		assert.match(contexts.at(-1) ?? "", /已读入口，下一步看库存/);
+		assert.match(contexts.at(-1) ?? "", /OrderController\.java @ 4ce42/);
+		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, [{ id, version }]);
+		const linked = `/v1/sessions/${sessions.create()}/messages`;
+		assert.equal((await post(running.base, linked, { projectId: "store-backend", message: "这就是当前项目" })).status, 200);
+		assert.equal((await post(running.base, linked, { projectId: "other-project", message: "换项目" })).status, 409);
+		assert.equal((await post(running.base, linked, { taskKind: "java-research", message: "续接项目" })).status, 200);
+		assert.match(contexts.at(-1) ?? "", /已读入口/);
+		assert.equal((await prompt("another-project")).status, 200);
+		assert.doesNotMatch(contexts.at(-1) ?? "", /已读入口/);
+		assert.equal((await prompt("store-backend", "conversation")).status, 200);
+		assert.equal(contexts.at(-1), undefined);
+
+		const route = `${running.base}/v1/memories/${id}`;
+		const update = () => fetch(route, {
+			method: "PUT", headers, body: JSON.stringify({ ...draft, version, content: "库存已分析完毕。" }),
+		});
+		assert.equal((await update()).status, 200);
+		assert.equal((await update()).status, 409);
+		assert.equal((await prompt("store-backend")).status, 200);
+		assert.match(contexts.at(-1) ?? "", /库存已分析完毕/);
+		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, [{ id, version: version + 1 }]);
+		assert.equal((await fetch(route, { method: "DELETE", headers })).status, 200);
+		assert.equal((await prompt("store-backend")).status, 200);
+		assert.doesNotMatch(contexts.at(-1) ?? "", /库存/);
+		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, []);
+	} finally {
+		await running.close();
+	}
+});
+
 test("requires approval before a validated profile affects later Java turns", async () => {
 	const started = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();
@@ -432,6 +484,14 @@ test("requires approval before a validated profile affects later Java turns", as
 		assert.equal(secondTrace.profileVersion, result.candidate.profile.version);
 		assert.equal(secondTrace.profileSnapshot?.profileVersions[0].version, result.candidate.profile.version);
 		assert.equal(secondTrace.profileSnapshot?.config.planning?.javaResearch?.architectureFirst, true);
+		const saved = await fetch(`${running.base}/v1/preferences/java-research`, {
+			method: "PUT",
+			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+			body: JSON.stringify({ architectureFirst: false, traceCalls: true, conciseCode: true, interviewSummary: true }),
+		});
+		assert.equal(saved.status, 200);
+		assert.equal((await prompt("explicit override")).status, 200);
+		assert.doesNotMatch(contexts.at(-1) ?? "", /先用简短架构图/);
 		const deactivated = await fetch(`${running.base}${profileRoute}/active`, {
 			method: "PUT",
 			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
@@ -439,7 +499,7 @@ test("requires approval before a validated profile affects later Java turns", as
 		});
 		assert.deepEqual(await deactivated.json(), { active: null });
 		assert.equal((await prompt("third")).status, 200);
-		assert.doesNotMatch(contexts[2] ?? "", /先用简短架构图/);
+		assert.doesNotMatch(contexts.at(-1) ?? "", /先用简短架构图/);
 	} finally {
 		release.resolve();
 		await running.close();

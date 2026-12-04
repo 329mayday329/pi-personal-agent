@@ -76,13 +76,19 @@ API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`�
 
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
 
+## 跨会话长期记忆
+
+在 Web 的「长期记忆」面板保存偏好、项目知识、任务进度和已交付结果，可附上文件路径、仓库版本或其他来源。使用相同项目 ID 的新会话会检索该项目与任务类型的记忆，空项目 ID 的偏好可跨项目使用。会话首次填写项目 ID 后会绑定该项目，换项目时请新建会话。每轮最多加入六条相关记忆，只在轨迹里记录记忆编号与版本。编辑或删除会影响后续轮次。
+
+API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。条目由用户通过界面或 API 保存。
+
 ## Java 策略进化
 
 `POST /v1/evolution/java-research` 读取最近 30 条带明确反馈的成功 Java 运行。较早的 20 条生成候选，最近的 10 条只做验证。每项学习须至少有 5 条训练标签且达到 75% 共识。每项候选变更须有至少 3 条留出标签，匹配率至少 70%，并高于现行策略。验证通过的候选进入待审批状态，不会自动影响任务。
 
 `GET /v1/evolution/java-research` 可查看当前部署版本、候选状态以及训练和验证轨迹编号。对通过验证的候选执行 `PUT /v1/evolution/java-research/candidates/<version>/approve` 后才会部署。`PUT /v1/evolution/java-research/active` 可回滚到以前已批准的 `{"version":1}`，或用 `{"version":null}` 停用。已开始的任务继续使用原快照。
 
-Profile 数据模型支持全局、用户、任务类型和项目四种作用域，并为 Context、Planning、Tool Routing、Workflow、Interaction、Memory 预留结构化策略字段。当前只有 Java 研究任务的 Planning 和 Interaction 偏好接入进化；其余维度和通用作用域的管理接口尚未接入运行时。合并顺序为全局、用户、已保存的明确用户偏好、任务类型、项目；用户本轮的明确指令仍由任务提示优先处理。
+Profile 数据模型支持全局、用户、任务类型和项目四种作用域，并为 Context、Planning、Tool Routing、Workflow、Interaction、Memory 预留结构化策略字段。当前只有 Java 研究任务的 Planning 和 Interaction 偏好接入进化；其余维度和通用作用域的管理接口尚未接入运行时。合并顺序为全局、用户、任务类型、项目、已保存的明确 Java 偏好。用户本轮的明确指令由任务提示优先处理。
 
 当前评估比较策略字段和历史偏好标签。固定真实仓库、同预算的模型输出和成本对照属于路线图中的实验阶段。
 

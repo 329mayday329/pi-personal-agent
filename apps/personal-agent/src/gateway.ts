@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
+import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
@@ -52,6 +53,8 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);
 			}
+			const memoryRoute = /^\/v1\/memories(?:\/([^/]+))?$/.exec(request.url ?? "");
+			if (memoryRoute !== null) return await memories(request, response, memory.longTerm, memoryRoute[1]);
 			if (request.method === "POST" && request.url === "/v1/events") {
 				return await enqueueEvent(request, response, sessions, inbox);
 			}
@@ -136,6 +139,8 @@ export function createGateway(services: GatewayServices, token: string): Server 
 					return json(response, 404, { error: "session_not_found" });
 				case "busy":
 					return json(response, 409, { error: "session_busy" });
+				case "project_mismatch":
+					return json(response, 409, { error: "project_mismatch" });
 				default:
 					return json(response, 400, { error: result.kind });
 			}
@@ -143,6 +148,30 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+async function memories(request: IncomingMessage, response: ServerResponse, memory: LongTermMemory, id?: string): Promise<void> {
+	if (id === undefined && request.method === "GET") return json(response, 200, { memories: memory.recent() });
+	if (id !== undefined && request.method === "DELETE") {
+		return memory.delete(id)
+			? json(response, 200, { deleted: true })
+			: json(response, 404, { error: "memory_not_found" });
+	}
+	if ((id === undefined && request.method !== "POST") || (id !== undefined && request.method !== "PUT")) {
+		return json(response, 405, { error: "method_not_allowed" });
+	}
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "memory_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	const draft = memoryDraftOf(value);
+	if (draft === undefined) return json(response, 400, { error: "invalid_memory" });
+	if (id === undefined) return json(response, 201, memory.add(draft, Date.now()));
+	if (value === null || typeof value !== "object" || !("version" in value) ||
+		typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1) {
+		return json(response, 400, { error: "invalid_memory_version" });
+	}
+	const updated = memory.update(id, value.version, draft, Date.now());
+	return updated === undefined ? json(response, 409, { error: "memory_version_conflict" }) : json(response, 200, updated);
 }
 
 async function changeProfile(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {
@@ -292,7 +321,7 @@ function messageOf(value: unknown): TurnInput | undefined {
 	}
 	const notify = "notify" in value ? value.notify : false;
 	if (typeof notify !== "boolean") return undefined;
-	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId }), notify };
+	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), notify };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

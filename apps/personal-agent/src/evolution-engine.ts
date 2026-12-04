@@ -85,9 +85,9 @@ export class EvolutionEngine {
 		const configs = [
 			...(global === null ? [] : [global.profile.config]),
 			...(user === null ? [] : [user.profile.config]),
-			...(explicitPreferences === null ? [] : [configForJavaResearch(explicitPreferences)]),
 			...(task === null ? [] : [task.profile.config]),
 			...(project === null ? [] : [project.profile.config]),
+			...(explicitPreferences === null ? [] : [configForJavaResearch(explicitPreferences)]),
 		];
 		const profileVersions: ProfileReference[] = records.map(({ profile }) => ({
 			profileId: profile.profileId,

@@ -63,6 +63,21 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "GET" && request.url === "/v1/notifications") {
 				return json(response, 200, { notifications: inbox.notifications.pending(100) });
 			}
+			if (request.method === "GET" && request.url === "/v1/approvals") {
+				return json(response, 200, { approvals: inbox.approvals.recent() });
+			}
+			const [, approvalId] = /^\/v1\/approvals\/([^/]+)$/.exec(request.url ?? "") ?? [];
+			if (request.method === "PUT" && approvalId !== undefined) {
+				const input = await readJson(request);
+				if (input.kind === "too_large") return json(response, 413, { error: "approval_too_large" });
+				const value = input.kind === "json" ? input.value : undefined;
+				if (value === null || typeof value !== "object" || !("decision" in value) ||
+					(value.decision !== "approve" && value.decision !== "reject")) {
+					return json(response, 400, { error: "invalid_approval_decision" });
+				}
+				const approval = inbox.approvals.decide(approvalId, value.decision, Date.now());
+				return approval === undefined ? json(response, 404, { error: "approval_not_found" }) : json(response, 200, approval);
+			}
 			const [, noticeId] = /^\/v1\/notifications\/([^/]+)\/acknowledge$/.exec(request.url ?? "") ?? [];
 			if (request.method === "POST" && noticeId !== undefined) {
 				return inbox.notifications.acknowledge(noticeId, Date.now())
@@ -113,6 +128,10 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			switch (result.kind) {
 				case "completed":
 					return json(response, 200, { reply: result.reply, traceId: result.traceId });
+				case "approval_required": {
+					const approval = inbox.approvals.request(sessionId, result.traceId, result.action, Date.now());
+					return json(response, 202, { approval, traceId: result.traceId });
+				}
 				case "missing":
 					return json(response, 404, { error: "session_not_found" });
 				case "busy":
@@ -257,7 +276,7 @@ function messageOf(value: unknown): TurnInput | undefined {
 		value.message.trim() === ""
 	) return undefined;
 	const taskKind = "taskKind" in value ? value.taskKind : "conversation";
-	if (taskKind !== "conversation" && taskKind !== "java-research") return undefined;
+	if (taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "calendar") return undefined;
 	const sourcePaths: unknown = "sourcePaths" in value ? value.sourcePaths : [];
 	if (
 		!Array.isArray(sourcePaths) ||

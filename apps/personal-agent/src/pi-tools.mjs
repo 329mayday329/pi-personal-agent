@@ -1,6 +1,7 @@
 // Registers only the tools explicitly enabled by the parent gateway.
 
 import { JAVA_READ, JAVA_SEARCH } from "./runtime-tools.ts";
+import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
 export default function registerTools(pi) {
 	let nextId = 0;
@@ -46,4 +47,9 @@ export default function registerTools(pi) {
 		startLine: { type: "integer", minimum: 1 },
 		endLine: { type: "integer", minimum: 1 },
 	}, ["path", "startLine", "endLine"]);
+	register(CALENDAR_REQUEST, "预览一个新日程并申请用户审批。输入为北京时间，格式 YYYY-MM-DDTHH:mm。", {
+		title: { type: "string", minLength: 1, maxLength: 120 },
+		start: { type: "string" },
+		end: { type: "string" },
+	}, ["title", "start", "end"]);
 }

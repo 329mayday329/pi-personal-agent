@@ -39,18 +39,13 @@ if (!token || token.length < 32 || !values["pi-entry"] || !/^\d{1,5}$/.test(valu
 const qqAddress = process.env.QQ_MAIL_ADDRESS;
 const qqAppPassword = process.env.QQ_MAIL_APP_PASSWORD;
 const outlookClientId = process.env.OUTLOOK_CLIENT_ID;
-const mailSettings = [qqAddress, qqAppPassword, outlookClientId];
-if (mailSettings.some((value) => value !== undefined) && mailSettings.some((value) => value === undefined)) {
+if ((qqAddress !== undefined || qqAppPassword !== undefined) &&
+	(qqAddress === undefined || qqAppPassword === undefined || outlookClientId === undefined)) {
 	throw new Error("Set QQ_MAIL_ADDRESS, QQ_MAIL_APP_PASSWORD, and OUTLOOK_CLIENT_ID together to enable recruiting mail automation.");
 }
-const mailIntegration = qqAddress !== undefined && qqAppPassword !== undefined && outlookClientId !== undefined
-	? {
-		kind: "enabled" as const,
-		address: qqAddress,
-		appPassword: qqAppPassword,
-		addCalendarEvent: await createOutlookCalendarWriter(outlookClientId, process.env.OUTLOOK_TENANT_ID ?? "common"),
-	}
-	: { kind: "disabled" as const };
+const calendar = outlookClientId === undefined
+	? undefined
+	: await createOutlookCalendarWriter(outlookClientId, process.env.OUTLOOK_TENANT_ID ?? "common");
 
 const dataDir = resolve(values["data-dir"]);
 const sessionDir = join(dataDir, "pi-sessions");
@@ -72,18 +67,22 @@ const execute = createWorkflow(
 	trajectories,
 	evolution,
 	repository === undefined ? undefined : new ToolRouter(repository),
+	calendar === undefined ? undefined : {
+		target: calendar.target,
+		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
+	},
 );
 const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
-const worker = startWorker(inbox, execute);
+const worker = startWorker(inbox, execute, calendar);
 let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
-if (mailIntegration.kind === "enabled") {
+if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undefined) {
 	const classifyEmail = createRecruitingEmailClassifier(resolve(values["pi-entry"]!), process.cwd());
 	mailWatcher = startQqMailWatcher(
-		{ address: mailIntegration.address, appPassword: mailIntegration.appPassword },
+		{ address: qqAddress, appPassword: qqAppPassword },
 		join(dataDir, "mail-cursor.sqlite"),
 		inbox.notifications,
 		async (email) => {
@@ -99,7 +98,7 @@ if (mailIntegration.kind === "enabled") {
 				assessment: "测评",
 				deadline: "测评截止",
 			} as const;
-			await mailIntegration.addCalendarEvent(email, decision.event);
+			await calendar.addRecruitingEvent(email, decision.event);
 			const time = decision.event.time === null ? "全天" : decision.event.time;
 			inbox.notifications.enqueue(
 				email.sourceId,

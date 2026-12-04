@@ -64,6 +64,10 @@ QQ 接入使用 `imap.qq.com:993` TLS 和 IMAP IDLE。它不会定时轮询邮�
 
 邮件与日历功能需要此进程持续运行。QQ IMAP 服务器实际是否发送 IDLE 新邮件通知、Microsoft 账户授权和日历写入，都需在设置凭据后验证。
 
+只使用手动日历时，设置 `OUTLOOK_CLIENT_ID` 即可，`OUTLOOK_TENANT_ID` 可选。Web 中选「Outlook 日程」并描述明确日期和时段。Agent 先生成包含日历、标题和北京时间的预览，在「查看日历审批」中批准后，由 Worker 写入。等待期间可以继续处理其他任务，审批记录跨网关重启保留，有效期为 24 小时。
+
+API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`。可用 `GET /v1/approvals` 查看记录，用 `PUT /v1/approvals/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。批准只适用于该记录中的标题、时间和目标日历。结果待确认时应先查看 Outlook。
+
 ## 轨迹与反馈
 
 同步消息响应包含 `traceId`。`GET /v1/trajectories` 返回最近 100 条执行轨迹，异步运行可通过 `eventId` 关联。记录任务类型、实际读取的偏好快照、请求的源码文件数、耗时和结果状态。提示词和回答由 Pi 会话保存。

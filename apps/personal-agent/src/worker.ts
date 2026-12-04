@@ -1,6 +1,7 @@
 // Processes inbox rows in order and returns idle between ready events.
 
 import { setTimeout as sleep } from "node:timers/promises";
+import type { CalendarConnector } from "./calendar-action.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { ExecuteTurn } from "./workflow-manager.ts";
 
@@ -9,9 +10,9 @@ const LEASE_MS = 180_000;
 const RETRY_MS = 2_000;
 const MAX_ATTEMPTS = 3;
 
-export function startWorker(inbox: EventInbox, execute: ExecuteTurn): { close(): Promise<void>; done: Promise<void> } {
+export function startWorker(inbox: EventInbox, execute: ExecuteTurn, calendar?: CalendarConnector): { close(): Promise<void>; done: Promise<void> } {
 	const stop = new AbortController();
-	const done = work(inbox, execute, stop.signal);
+	const done = work(inbox, execute, stop.signal, calendar);
 	return {
 		done,
 		close: () => {
@@ -21,8 +22,23 @@ export function startWorker(inbox: EventInbox, execute: ExecuteTurn): { close():
 	};
 }
 
-async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal): Promise<void> {
+async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal, calendar?: CalendarConnector): Promise<void> {
 	while (!signal.aborted) {
+		const action = inbox.approvals.claim(Date.now());
+		if (action !== undefined) {
+			if (calendar === undefined || action.approval.action.target.id !== calendar.target.id) {
+				inbox.approvals.finish(action, "revoked", Date.now());
+			} else {
+				let outcome: "completed" | "uncertain" = "completed";
+				try {
+					await calendar.execute(action.approval.action, action.approval.id);
+				} catch {
+					outcome = "uncertain";
+				}
+				inbox.approvals.finish(action, outcome, Date.now());
+			}
+			continue;
+		}
 		const claim = inbox.claim(Date.now(), LEASE_MS);
 		if (claim === undefined) {
 			try {
@@ -45,7 +61,9 @@ async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal
 			continue;
 		}
 		if (result.kind === "completed") inbox.complete(claim, result.reply);
-		else if (result.kind === "busy" && claim.attempts < MAX_ATTEMPTS) {
+		else if (result.kind === "approval_required") {
+			inbox.approvals.request(claim.sessionId, result.traceId, result.action, Date.now(), claim);
+		} else if (result.kind === "busy" && claim.attempts < MAX_ATTEMPTS) {
 			inbox.retry(claim, "session_busy", Date.now() + RETRY_MS);
 		} else inbox.fail(claim, result.kind);
 	}

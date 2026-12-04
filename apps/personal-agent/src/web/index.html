@@ -30,6 +30,7 @@
 					<select name="taskKind">
 						<option value="conversation">普通对话</option>
 						<option value="java-research">Java 仓库分析</option>
+						<option value="calendar">Outlook 日程</option>
 					</select>
 				</label>
 				<label id="source-picker" hidden>Java 文件（相对路径，每行一个，最多八个）
@@ -40,6 +41,10 @@
 			</form>
 			<p id="status" role="status"></p>
 			<section aria-label="本页对话"><ol id="history" aria-live="polite"></ol></section>
+			<section aria-label="日历审批">
+				<button id="refresh-approvals" type="button">查看日历审批</button>
+				<ol id="approvals" aria-live="polite"></ol>
+			</section>
 		</main>
 	</body>
 </html>

@@ -2,12 +2,13 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { ApprovalStore } from "./approval-store.ts";
 import { NotificationOutbox } from "./notification-outbox.ts";
 import type { TurnInput } from "./workflow-manager.ts";
 
 export type PersonalEvent = {
 	id: string;
-	status: "queued" | "running" | "completed" | "failed";
+	status: "queued" | "running" | "awaiting_approval" | "completed" | "failed";
 	attempts: number;
 	reply: string | null;
 	error: string | null;
@@ -17,6 +18,7 @@ export type EventClaim = { id: string; sessionId: string; turn: TurnInput; lease
 export class EventInbox {
 	readonly #db: DatabaseSync;
 	readonly notifications: NotificationOutbox;
+	readonly approvals: ApprovalStore;
 
 	constructor(databasePath: string) {
 		this.#db = new DatabaseSync(databasePath);
@@ -30,6 +32,7 @@ export class EventInbox {
 			CREATE INDEX IF NOT EXISTS events_ready ON events(status, available_at);
 		`);
 		this.notifications = new NotificationOutbox(this.#db);
+		this.approvals = new ApprovalStore(this.#db, this.notifications);
 	}
 
 	enqueue(sourceId: string, sessionId: string, turn: TurnInput, now: number): PersonalEvent {

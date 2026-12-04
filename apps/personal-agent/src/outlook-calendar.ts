@@ -1,44 +1,74 @@
 // Adds confirmed recruiting dates to the signed-in Outlook calendar through Microsoft Graph.
 
 import { DeviceCodeCredential } from "@azure/identity";
+import { CALENDAR_TIME_ZONE as TIME_ZONE, type CalendarConnector } from "./calendar-action.ts";
 import { calendarTransactionId, type RecruitingEmail, type RecruitingEvent } from "./recruiting-email.ts";
 
 const GRAPH_SCOPE = ["User.Read", "Calendars.ReadWrite"];
 const GRAPH_EVENTS_URL = "https://graph.microsoft.com/v1.0/me/calendar/events";
-const TIME_ZONE = "China Standard Time";
+const GRAPH_CALENDAR_URL = "https://graph.microsoft.com/v1.0/me/calendar";
 
-export async function createOutlookCalendarWriter(clientId: string, tenantId: string): Promise<(email: RecruitingEmail, event: RecruitingEvent) => Promise<void>> {
+export async function createOutlookCalendarWriter(clientId: string, tenantId: string): Promise<CalendarConnector & {
+	addRecruitingEvent(email: RecruitingEmail, event: RecruitingEvent): Promise<void>;
+}> {
 	const credential = new DeviceCodeCredential({
 		clientId,
 		tenantId,
 		userPromptCallback: ({ message }) => console.log(message),
 	});
-	const initialToken = await credential.getToken(GRAPH_SCOPE);
-	if (initialToken === null) throw new Error("outlook_token_unavailable");
-	return async (email, event) => {
+	const getToken = async () => {
 		const accessToken = await credential.getToken(GRAPH_SCOPE);
 		if (accessToken === null) throw new Error("outlook_token_unavailable");
-		const { start, end, isAllDay } = calendarTimes(event);
-		const response = await fetch(GRAPH_EVENTS_URL, {
+		return accessToken.token;
+	};
+	const initialToken = await getToken();
+	const calendar = await fetch(`${GRAPH_CALENDAR_URL}?$select=id,name,owner`, {
+		headers: { authorization: `Bearer ${initialToken}` },
+		signal: AbortSignal.timeout(20_000),
+	});
+	if (!calendar.ok) throw new Error("outlook_calendar_unavailable");
+	const value: unknown = await calendar.json();
+	if (value === null || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" ||
+		!("name" in value) || typeof value.name !== "string") throw new Error("invalid_outlook_calendar");
+	const target = { id: value.id, label: value.name };
+	if ("owner" in value && value.owner !== null && typeof value.owner === "object" &&
+		"address" in value.owner && typeof value.owner.address === "string") {
+		target.label += `（${value.owner.address}）`;
+	}
+	const postEvent = async (url: string, event: object) => {
+		const response = await fetch(url, {
 			method: "POST",
 			headers: {
-				authorization: `Bearer ${accessToken.token}`,
+				authorization: `Bearer ${await getToken()}`,
 				"content-type": "application/json",
 			},
-			body: JSON.stringify({
+			body: JSON.stringify(event),
+			signal: AbortSignal.timeout(20_000),
+		});
+		if (!response.ok) throw new Error("outlook_event_create_failed");
+	};
+	return {
+		target,
+		execute: async ({ draft, target: approved }, transactionId) => {
+			await postEvent(`https://graph.microsoft.com/v1.0/me/calendars/${encodeURIComponent(approved.id)}/events`, {
+				subject: draft.title,
+				start: { dateTime: `${draft.start}:00`, timeZone: TIME_ZONE },
+				end: { dateTime: `${draft.end}:00`, timeZone: TIME_ZONE },
+				transactionId,
+			});
+		},
+		addRecruitingEvent: async (email, event) => {
+			await postEvent(GRAPH_EVENTS_URL, {
 				subject: `${eventLabel(event.category)}：${event.title}`,
 				body: {
 					contentType: "text",
 					content: `邮件主题：${email.subject}\n发件人：${email.from}\n邮件证据：${event.evidence}`,
 				},
-				start,
-				end,
-				isAllDay,
+				...calendarTimes(event),
 				showAs: event.category === "deadline" ? "free" : "busy",
 				transactionId: calendarTransactionId(event),
-			}),
-		});
-		if (!response.ok) throw new Error("outlook_event_create_failed");
+			});
+		},
 	};
 }
 

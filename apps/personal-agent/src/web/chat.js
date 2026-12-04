@@ -10,6 +10,7 @@ const sourcePicker = document.getElementById("source-picker");
 const send = form.querySelector("button");
 const status = document.getElementById("status");
 const history = document.getElementById("history");
+const approvals = document.getElementById("approvals");
 
 const errors = {
 	unauthorized: "令牌无效。",
@@ -43,7 +44,7 @@ form.addEventListener("submit", async (event) => {
 		if (!session.value.trim()) {
 			session.value = (await post("/v1/sessions")).sessionId;
 		}
-		const { reply } = await post(`/v1/sessions/${encodeURIComponent(session.value.trim())}/messages`, {
+		const result = await post(`/v1/sessions/${encodeURIComponent(session.value.trim())}/messages`, {
 			message: prompt,
 			taskKind: taskKind.value,
 			sourcePaths: taskKind.value === "java-research"
@@ -51,7 +52,12 @@ form.addEventListener("submit", async (event) => {
 				: [],
 		});
 		append("你", prompt);
-		append("Pi", reply);
+		if (result.approval) {
+			append("Pi", "日程已进入审批列表。");
+			approvals.prepend(approvalRow(result.approval));
+		} else {
+			append("Pi", result.reply);
+		}
 		message.value = "";
 		status.textContent = "消息已完成。复制会话 ID 可在下次续接。";
 	} catch (error) {
@@ -64,16 +70,62 @@ form.addEventListener("submit", async (event) => {
 });
 
 session.addEventListener("change", () => history.replaceChildren());
+document.getElementById("refresh-approvals").addEventListener("click", async () => {
+	try {
+		const result = await request("/v1/approvals", "GET");
+		approvals.replaceChildren(...result.approvals.map(approvalRow));
+		if (result.approvals.length === 0) status.textContent = "暂无日历审批。";
+	} catch (error) {
+		status.textContent = error.message;
+	}
+});
 
-async function post(path, value) {
+function post(path, value) {
+	return request(path, "POST", value);
+}
+
+async function request(path, method, value) {
 	const response = await fetch(path, {
-		method: "POST",
+		method,
 		headers: { authorization: `Bearer ${token.value}`, "content-type": "application/json" },
 		body: JSON.stringify(value),
 	});
 	const result = await response.json();
 	if (!response.ok) throw new Error(errors[result.error] ?? "请求失败。");
 	return result;
+}
+
+function approvalRow(approval) {
+	const row = document.createElement("li");
+	const title = document.createElement("strong");
+	title.textContent = approval.action.draft.title;
+	const detail = document.createElement("p");
+	const { draft, target } = approval.action;
+	const states = {
+		pending: "待审批", approved: "已批准，等待执行", executing: "写入中", completed: "已创建",
+		rejected: "已拒绝", expired: "已过期", uncertain: "结果待确认", revoked: "授权已变化",
+	};
+	detail.textContent = `${draft.start.replace("T", " ")} 至 ${draft.end.replace("T", " ")}（北京时间） · ${target.label} · ${states[approval.status]}`;
+	row.append(title, detail);
+	if (approval.status !== "pending") return row;
+	const approve = document.createElement("button");
+	const reject = document.createElement("button");
+	approve.textContent = "批准创建";
+	reject.textContent = "拒绝";
+	const decide = async (decision) => {
+		approve.disabled = reject.disabled = true;
+		try {
+			const updated = await request(`/v1/approvals/${encodeURIComponent(approval.id)}`, "PUT", { decision });
+			row.replaceWith(approvalRow(updated));
+		} catch (error) {
+			status.textContent = error.message;
+			approve.disabled = reject.disabled = false;
+		}
+	};
+	approve.addEventListener("click", () => void decide("approve"));
+	reject.addEventListener("click", () => void decide("reject"));
+	row.append(approve, reject);
+	return row;
 }
 
 function append(author, text) {

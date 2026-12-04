@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from "../src/calendar-action.ts";
+import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
 import { createGateway } from "../src/gateway.ts";
@@ -187,12 +189,19 @@ test("allows a Pi turn to search and read Java with line numbers and records the
 	}
 });
 
-async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
-	const inbox = new EventInbox(":memory:");
+async function start(
+	sessions: SessionManager,
+	memory = new MemoryEngine(":memory:"),
+	tools?: ToolRouter,
+	inbox = new EventInbox(":memory:"),
+	calendar?: CalendarConnector,
+) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
 	const evolution = new EvolutionEngine(":memory:", trajectories);
-	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools);
+	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
+		? undefined
+		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) });
 	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, TOKEN)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -217,6 +226,78 @@ async function start(sessions: SessionManager, memory = new MemoryEngine(":memor
 		},
 	};
 }
+
+test("parks a calendar event, resumes its approved action after reopening, and uses one transaction ID", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-calendar-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const sessionsPath = join(dir, "sessions.sqlite");
+	const inboxPath = join(dir, "inbox.sqlite");
+	const target = { id: "calendar-1", label: "测试日历" };
+	const draft = { title: "面试", start: "2027-01-08T15:00", end: "2027-01-08T16:00" };
+	const calls: Array<{ action: CalendarAction; id: string }> = [];
+	const calendar: CalendarConnector = {
+		target,
+		execute: async (action, id) => { calls.push({ action, id }); },
+	};
+	const open = async () => {
+		const sessions = new SessionManager(sessionsPath, async (_sessionId, _message, _context, tools) => {
+			if (tools !== undefined) {
+				assert.deepEqual(tools.names, [CALENDAR_REQUEST]);
+				assert.equal((await tools.invoke(CALENDAR_REQUEST, { ...draft, start: "2027-02-30T15:00" })).isError, true);
+				assert.equal((await tools.invoke(CALENDAR_REQUEST, draft)).isError, undefined);
+				assert.equal((await tools.invoke(CALENDAR_REQUEST, { ...draft, title: "第二条" })).isError, true);
+			}
+			return "done";
+		});
+		return { sessions, running: await start(sessions, undefined, undefined, new EventInbox(inboxPath), calendar) };
+	};
+	const first = await open();
+	const firstWorker = startWorker(first.running.inbox, first.running.execute, calendar);
+	let approval: Approval | undefined;
+	let event: PersonalEvent;
+	try {
+		const sessionId = first.sessions.create();
+		const submitted = await post(first.running.base, "/v1/events", {
+			sessionId, sourceId: "calendar-scheduled", taskKind: "calendar", message: "登记面试",
+		});
+		event = await submitted.json() as PersonalEvent;
+		for (let attempt = 0; attempt < 25; attempt++) {
+			[approval] = first.running.inbox.approvals.recent();
+			if (approval !== undefined) break;
+			await sleep(50);
+		}
+		assert.ok(approval);
+		assert.equal(approval.status, "pending");
+		assert.equal(first.running.inbox.get(event.id)?.status, "awaiting_approval");
+		assert.deepEqual(calls, []);
+		const other = await post(first.running.base, `/v1/sessions/${first.sessions.create()}/messages`, { message: "继续其他任务" });
+		assert.equal(other.status, 200);
+	} finally {
+		await firstWorker.close();
+		await first.running.close();
+	}
+	const second = await open();
+	const secondWorker = startWorker(second.running.inbox, second.running.execute, calendar);
+	try {
+		const decide = () => fetch(`${second.running.base}/v1/approvals/${approval.id}`, {
+			method: "PUT",
+			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+			body: JSON.stringify({ decision: "approve" }),
+		});
+		assert.equal((await decide()).status, 200);
+		assert.equal((await decide()).status, 200);
+		for (let attempt = 0; attempt < 25; attempt++) {
+			if (second.running.inbox.get(event.id)?.status === "completed") break;
+			await sleep(50);
+		}
+		assert.equal(second.running.inbox.get(event.id)?.status, "completed");
+		assert.deepEqual(calls, [{ action: { target, draft }, id: approval.id }]);
+		assert.match(second.running.inbox.approvals.receipt(approval.sessionId) ?? "", /已创建日程/);
+	} finally {
+		await secondWorker.close();
+		await second.running.close();
+	}
+});
 
 test("acknowledges an event before execution and deduplicates a repeated source event", async () => {
 	const messages: string[] = [];

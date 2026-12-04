@@ -10,6 +10,8 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { EventInbox } from "../src/event-inbox.ts";
+import { Scheduler } from "../src/scheduler.ts";
 import type { PersonalEvent } from "../src/event-inbox.ts";
 import type { Notification } from "../src/notification-outbox.ts";
 import type { Schedule } from "../src/scheduler.ts";
@@ -17,6 +19,11 @@ import type { Schedule } from "../src/scheduler.ts";
 test("starts on loopback and delivers the result of a due timer through the event API", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-entry-"));
 	const token = "gateway-entry-test-token-at-least-32-characters";
+	const scheduledInbox = new EventInbox(join(dir, "inbox.sqlite"));
+	const scheduledTimers = new Scheduler(join(dir, "timers.sqlite"), scheduledInbox);
+	scheduledTimers.ensureDailyIntelligence(Date.now() + 24 * 60 * 60 * 1000);
+	scheduledTimers.close();
+	scheduledInbox.close();
 	const child = spawn(process.execPath, [
 		"--disable-warning=ExperimentalWarning",
 		fileURLToPath(new URL("../src/main.ts", import.meta.url)),

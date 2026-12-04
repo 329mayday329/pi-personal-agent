@@ -11,9 +11,11 @@ import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
-import { DailyIntelligence, type BilibiliSource } from "./daily-intelligence.ts";
+import { DailyIntelligence } from "./daily-intelligence.ts";
 import { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { createGitHubSource } from "./github-intelligence.ts";
+import { BilibiliBrowser } from "./bilibili-browser.ts";
+import { createBilibiliSource } from "./bilibili-intelligence.ts";
 import { SessionManager } from "./session-manager.ts";
 import { ToolRouter } from "./tool-router.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
@@ -63,8 +65,8 @@ const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));
-const bilibiliSource: BilibiliSource = async () => ({ kind: "login_required", reason: "B 站搜索适配器尚未配置。" });
-const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, createGitHubSource(), bilibiliSource);
+const bilibiliBrowser = new BilibiliBrowser(join(dataDir, "bilibili-profile"), process.env.BILIBILI_CHROME_PATH);
+const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, createGitHubSource(), createBilibiliSource(bilibiliBrowser));
 scheduler.ensureDailyIntelligence(Date.now());
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
 const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
@@ -79,7 +81,7 @@ const execute = createWorkflow(
 		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
 	},
 );
-const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, token);
+const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
@@ -124,7 +126,7 @@ try {
 	clearInterval(timer);
 	if (server.listening) server.close();
 	try {
-		await Promise.all([closed, worker.close(), mailWatcher?.close()]);
+		await Promise.all([closed, worker.close(), mailWatcher?.close(), bilibiliBrowser.close()]);
 	} finally {
 		evolution.close();
 		trajectories.close();

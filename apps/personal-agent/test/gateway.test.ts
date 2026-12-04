@@ -12,6 +12,7 @@ import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from ".
 import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
+import type { BilibiliBrowserClient } from "../src/daily-intelligence.ts";
 import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
@@ -195,6 +196,7 @@ async function start(
 	tools?: ToolRouter,
 	inbox = new EventInbox(":memory:"),
 	calendar?: CalendarConnector,
+	bilibiliBrowser?: BilibiliBrowserClient,
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -202,7 +204,7 @@ async function start(
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
 		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) });
-	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute }, TOKEN)
+	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser }, TOKEN)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
@@ -353,6 +355,33 @@ test("manually starts one daily report per Beijing date and delivers it through 
 		assert.match(running.inbox.notifications.pending(10)[0].message, /^日报 \d{4}-\d{2}-\d{2}$/);
 	} finally {
 		await worker.close();
+		await running.close();
+	}
+});
+
+test("opens the Bilibili login window and exposes only a boolean session status", async () => {
+	let opened = 0;
+	const bilibili: BilibiliBrowserClient = {
+		search: async () => ({ kind: "empty" }),
+		openLogin: async () => { opened++; },
+		isLoggedIn: async () => true,
+		close: async () => {},
+	};
+	const sessions = new SessionManager(":memory:", async () => "unused");
+	const running = await start(sessions, undefined, undefined, undefined, undefined, bilibili);
+	try {
+		assert.equal((await fetch(`${running.base}/v1/daily-intelligence/bilibili/login`, { method: "POST" })).status, 401);
+		const login = await post(running.base, "/v1/daily-intelligence/bilibili/login");
+		assert.equal(login.status, 202);
+		assert.deepEqual(await login.json(), { loginWindowOpened: true });
+		assert.equal(opened, 1);
+		const status = await fetch(`${running.base}/v1/daily-intelligence/bilibili/session`, {
+			headers: { authorization: `Bearer ${TOKEN}` },
+		});
+		const statusBody = await status.text();
+		assert.deepEqual(JSON.parse(statusBody), { loggedIn: true });
+		assert.doesNotMatch(statusBody, /SESSDATA|cookie/i);
+	} finally {
 		await running.close();
 	}
 });

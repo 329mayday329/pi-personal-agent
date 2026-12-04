@@ -19,9 +19,18 @@ export type BilibiliVideo = {
 	url: string;
 	publishedAt: string;
 	description: string;
-	score: number;
-	scoreReasons: string[];
-	watchReminder: boolean;
+};
+
+export type BilibiliBrowserSearchResult =
+	| { kind: "ready"; items: BilibiliVideo[] }
+	| { kind: "empty" }
+	| { kind: "login_required" };
+
+export type BilibiliBrowserClient = {
+	search(date: string, now: number): Promise<BilibiliBrowserSearchResult>;
+	openLogin(): Promise<void>;
+	isLoggedIn(): Promise<boolean>;
+	close(): Promise<void>;
 };
 
 export type SourceResult<T> =
@@ -39,7 +48,7 @@ export type DailyIntelligenceReport = {
 };
 
 export type GitHubSource = (date: string) => Promise<SourceResult<GitHubProject>>;
-export type BilibiliSource = (date: string) => Promise<SourceResult<BilibiliVideo>>;
+export type BilibiliSource = (date: string, now: number) => Promise<SourceResult<BilibiliVideo>>;
 
 export class DailyIntelligence {
 	readonly #store: DailyIntelligenceStore;
@@ -55,7 +64,7 @@ export class DailyIntelligence {
 	async run(date: string, now: number): Promise<string> {
 		const [githubResult, bilibiliResult] = await Promise.allSettled([
 			this.#github(date),
-			this.#bilibili(date),
+			this.#bilibili(date, now),
 		]);
 		const report: DailyIntelligenceReport = {
 			date,
@@ -76,12 +85,6 @@ export class DailyIntelligence {
 /** Renders the two source sections and any eligible viewing reminders. */
 export function renderDailyIntelligenceReport(report: DailyIntelligenceReport): string {
 	const lines = [`每日 AI / Agent 情报日报 · ${report.date}`, `视频观看提醒阈值：${report.threshold} 分`];
-	const recommendations = report.bilibili.kind === "ready"
-		? report.bilibili.items.filter((video) => video.watchReminder)
-		: [];
-	lines.push("", "推荐观看");
-	if (recommendations.length === 0) lines.push("今天没有新的达标视频提醒。");
-	for (const video of recommendations) lines.push(`- ${video.title}（${video.score} 分）${video.url}`);
 	lines.push("", "GitHub 项目");
 	if (report.github.kind === "ready") {
 		for (const project of report.github.items) {
@@ -90,9 +93,8 @@ export function renderDailyIntelligenceReport(report: DailyIntelligenceReport): 
 	} else lines.push(report.github.reason);
 	lines.push("", "B 站视频");
 	if (report.bilibili.kind === "ready") {
-		for (const video of report.bilibili.items) {
-			lines.push(`- ${video.title} · ${video.uploader} · ${video.duration} · ${video.score} 分 · ${video.url}`);
-			lines.push(`  评分依据：${video.scoreReasons.join("；")}`);
+		for (const video of report.bilibili.items.slice(0, 3)) {
+			lines.push(`- ${video.title} · ${video.uploader} · ${video.duration} · ${video.publishedAt} · ${video.url}`);
 		}
 	} else lines.push(report.bilibili.reason);
 	return lines.join("\n");

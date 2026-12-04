@@ -10,6 +10,7 @@ import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
+import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
@@ -26,10 +27,11 @@ type GatewayServices = {
 	trajectories: TrajectoryStore;
 	evolution: EvolutionEngine;
 	execute: ExecuteTurn;
+	bilibiliBrowser?: BilibiliBrowserClient;
 };
 
 export function createGateway(services: GatewayServices, token: string): Server {
-	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute } = services;
+	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -52,6 +54,23 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			}
 			if (request.method === "POST" && request.url === "/v1/daily-intelligence/run") {
 				return json(response, 202, scheduler.triggerDailyIntelligence(Date.now()));
+			}
+			if (request.method === "POST" && request.url === "/v1/daily-intelligence/bilibili/login") {
+				if (bilibiliBrowser === undefined) return json(response, 503, { error: "bilibili_browser_unavailable" });
+				try {
+					await bilibiliBrowser.openLogin();
+					return json(response, 202, { loginWindowOpened: true });
+				} catch {
+					return json(response, 503, { error: "bilibili_browser_unavailable" });
+				}
+			}
+			if (request.method === "GET" && request.url === "/v1/daily-intelligence/bilibili/session") {
+				if (bilibiliBrowser === undefined) return json(response, 503, { error: "bilibili_browser_unavailable" });
+				try {
+					return json(response, 200, { loggedIn: await bilibiliBrowser.isLoggedIn() });
+				} catch {
+					return json(response, 503, { error: "bilibili_browser_unavailable" });
+				}
 			}
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);

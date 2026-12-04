@@ -8,6 +8,7 @@ export type JavaResearchPreferences = {
 };
 
 export type MemoryRanking = "source-first";
+export const DEFAULT_MEMORY_TOKEN_BUDGET = 3_000;
 export const OWNER_PROFILE_ID = "local-owner";
 
 export type ProfileScope =
@@ -29,6 +30,7 @@ export type HarnessProfileConfig = {
 		codeDetail?: "concise" | "balanced" | "detailed";
 		memoryRanking?: MemoryRanking;
 		memoryLimit?: number;
+		memoryTokenBudget?: number;
 	};
 	planning?: {
 		mode?: "direct" | "guided" | "adaptive";

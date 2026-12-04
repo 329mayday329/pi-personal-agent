@@ -51,7 +51,8 @@ export class JavaContextEvolution {
 		this.#running.add(projectId);
 		try {
 			const outcome = await runContextExperiment(input, repository, this.#memory.longTerm, this.#run,
-				javaResearchFromConfig(snapshot.config), ranking, "source-first");
+				javaResearchFromConfig(snapshot.config), ranking, "source-first",
+				{ limit: snapshot.config.context?.memoryLimit, maxTokens: snapshot.config.context?.memoryTokenBudget });
 			if (outcome.kind !== "evaluated") return outcome;
 			const candidate = this.#evolution.proposeJavaContext(projectId, baseVersion, training.map(({ id }) => id),
 				outcome.experiment, outcome.passed, Date.now());

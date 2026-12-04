@@ -24,6 +24,7 @@ const CONFIG: Schema = {
 	context: {
 		evidenceOrder: uniqueList(oneOf("architecture", "call-chain", "source-files")),
 		codeDetail: detail, memoryRanking: oneOf("source-first"), memoryLimit: integer(0, 6),
+		memoryTokenBudget: integer(0, 32_000),
 	},
 	planning: {
 		mode: oneOf("direct", "guided", "adaptive"), maxTasks: integer(1, 12), maxReplans: integer(0, 2),

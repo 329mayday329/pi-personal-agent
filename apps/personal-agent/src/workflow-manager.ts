@@ -11,7 +11,7 @@ import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
-import { type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
+import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
@@ -83,8 +83,10 @@ export function createWorkflow(
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
+		const memoryTokenBudget = profileSnapshot.config.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
 		const selections = previous !== undefined || limit === 0 ? [] :
-			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
+			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message,
+				{ ranking, limit, maxTokens: memoryTokenBudget });
 		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
 		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
 		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined

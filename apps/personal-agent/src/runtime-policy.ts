@@ -1,10 +1,11 @@
 // Resolves the tool allowance and concurrency for a single run.
 
-import type { HarnessProfileConfig } from "./harness-profile.ts";
+import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig } from "./harness-profile.ts";
 import type { TurnTools } from "./runtime-tools.ts";
 
 export type AppliedPolicy = {
 	memoryLimit: number;
+	memoryTokenBudget: number;
 	planningMode: NonNullable<NonNullable<HarnessProfileConfig["planning"]>["mode"]>;
 	maxTasks: number;
 	maxReplans: number;
@@ -22,6 +23,7 @@ export function resolvePolicy(config: HarnessProfileConfig, tools: TurnTools | u
 	const ordered = [...preferred.filter((name) => names.includes(name)), ...names.filter((name) => !preferred.includes(name))];
 	return {
 		memoryLimit: config.context?.memoryLimit ?? 6,
+		memoryTokenBudget: config.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET,
 		planningMode: config.planning?.mode ?? "direct",
 		maxTasks: config.planning?.maxTasks ?? 8,
 		maxReplans: config.planning?.maxReplans ?? 2,

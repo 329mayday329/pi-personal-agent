@@ -95,6 +95,23 @@ test("uses MMR to place a distinct relevant memory ahead of near duplicates", ()
 	}
 });
 
+test("fits relevant memories within the configured token budget", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const oversized = memory.add(memoryDraft("alpha", "repo-research", "缓存策略 TTL 详细说明", "缓存策略 TTL ".repeat(180)), 1, "测试");
+		const compact = memory.add(memoryDraft("alpha", "repo-research", "缓存策略 TTL", "Redis TTL"), 2, "测试");
+
+		const selected = memory.retrieve("repo-research", "alpha", "缓存策略 TTL", { maxTokens: 40 });
+		assert.equal(selected.some(({ entry }) => entry.id === oversized.id), false);
+		assert.equal(selected.some(({ entry }) => entry.id === compact.id), true);
+		assert.deepEqual(memory.retrieve("repo-research", "alpha", "缓存策略 TTL", { maxTokens: 0 }), []);
+		assert.equal(memory.retrieve("repo-research", "alpha", "缓存策略 TTL", { limit: 1 }).length, 1);
+	} finally {
+		database.close();
+	}
+});
+
 function memoryDraft(projectId: string, taskKind: TaskKind, title: string, content: string): MemoryDraft {
 	return {
 		kind: "semantic", projectId, taskKind, title, content, source: "测试源码",

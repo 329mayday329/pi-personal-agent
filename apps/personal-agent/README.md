@@ -61,7 +61,7 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
   "scope": {"kind":"project","projectId":"shortlink-main"},
   "version": null,
   "config": {
-    "context": {"memoryLimit":3,"evidenceOrder":["architecture","call-chain"]},
+    "context": {"memoryLimit":3,"memoryTokenBudget":2400,"evidenceOrder":["architecture","call-chain"]},
     "planning": {"mode":"guided","javaResearch":{"traceCalls":true}},
     "toolRouting": {"allowedTools":["personal_java_search","personal_java_read"],"maxCalls":12},
     "workflow": {"execution":"parallel","maxParallel":2},
@@ -69,6 +69,8 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
   }
 }
 ```
+
+`memoryLimit` 设置最多注入的记忆条数，`memoryTokenBudget` 设置记忆内容的 Token 估算预算（默认 3000，范围 0–32000）；预算估算按 CJK 字符约 1 Token、其他字符约 4 字符 1 Token 计算，不等同于具体模型的分词结果。两项设置都会用于正常任务和策略对照评估。
 
 工具名单只能缩小当前任务已授权的范围。并发上限和调用预算由网关执行，回复形式作为模型指令。每轮轨迹包含 Profile 版本、实际提供的工具、调用预算、并发峰值和使用的上下文策略。
 

@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { applyContextPolicy, contextFor, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
-import { javaResearchFromConfig, type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
+import { DEFAULT_MEMORY_TOKEN_BUDGET, javaResearchFromConfig, type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
 import { type ExperimentInput, grade, REPLY_FORMAT, type ResearchTaskKind } from "./java-context-experiment.ts";
 import type { MemoryEngine } from "./memory-engine.ts";
 import type { EvaluationRuntime } from "./pi-runtime.ts";
@@ -95,9 +95,10 @@ export class PolicyEvolution {
 				return { kind: "invalid_evidence" } as const;
 			}
 			const context = (config: HarnessProfileConfig) => {
-				const { memoryRanking, memoryLimit = 6 } = config.context ?? {};
+				const { memoryRanking, memoryLimit = 6, memoryTokenBudget = DEFAULT_MEMORY_TOKEN_BUDGET } = config.context ?? {};
 				const memories = memoryLimit === 0 ? [] :
-					this.#memory.longTerm.retrieve(taskKind, projectId, task.message, memoryRanking).slice(0, memoryLimit);
+					this.#memory.longTerm.retrieve(taskKind, projectId, task.message,
+						{ ranking: memoryRanking, limit: memoryLimit, maxTokens: memoryTokenBudget });
 				const preferences = taskKind === "java-research"
 					? this.#memory.getJavaResearch() ?? javaResearchFromConfig(config) : null;
 				const instructions = applyContextPolicy(contextFor(taskKind, preferences, memoryRanking), config,

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
-import type { MemoryRanking } from "./harness-profile.ts";
+import { DEFAULT_MEMORY_TOKEN_BUDGET, type MemoryRanking } from "./harness-profile.ts";
 
 export type MemoryKind = "profile" | "semantic" | "episodic" | "procedural";
 export type MemorySourceType = "user" | "source" | "answer" | "trajectory";
@@ -23,6 +23,7 @@ export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt
 export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
+export type MemoryRetrievalOptions = { ranking?: MemoryRanking; limit?: number; maxTokens?: number };
 type RankedMemoryCandidate = {
 	entry: MemoryEntry;
 	score: number;
@@ -31,6 +32,7 @@ type RankedMemoryCandidate = {
 	eligible: boolean;
 	reasons: string[];
 	features: Set<string>;
+	estimatedTokens: number;
 };
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
@@ -39,6 +41,7 @@ const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS pro
 const MAX_RETRIEVAL_CANDIDATES = 60;
 const MAX_SELECTED_MEMORIES = 6;
 const MMR_RELEVANCE_WEIGHT = 0.5;
+const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
@@ -259,7 +262,7 @@ export class LongTermMemory {
 		}
 	}
 
-	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, ranking?: MemoryRanking): MemorySelection[] {
+	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, options: MemoryRetrievalOptions = {}): MemorySelection[] {
 		const scope = "(project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)";
 		const candidates = this.#db.prepare(`
 			SELECT ${SELECT} FROM memories
@@ -280,7 +283,7 @@ export class LongTermMemory {
 		for (const entry of fullTextCandidates) candidatesById.set(entry.id, entry);
 		const query = message.toLowerCase();
 		const terms = query.match(/[a-z0-9_]{2,}/g)?.slice(0, 30) ?? [];
-		const contextTerms = ranking === "source-first"
+		const contextTerms = options.ranking === "source-first"
 			? query.match(/[a-z0-9_]{2,}|\p{Script=Han}{2}/gu)?.slice(0, 30) ?? []
 			: [];
 		const ranked: RankedMemoryCandidate[] = [...candidatesById.values()]
@@ -294,7 +297,7 @@ export class LongTermMemory {
 				const content = contextTerms.length === 0 ? "" : entry.content.toLowerCase();
 				const contentMatches = contextTerms.some((term) => content.includes(term));
 				const matches = titleMatches || fullTextMatch || contentMatches;
-				const sourced = ranking === "source-first" && entry.kind === "semantic" && entry.source !== "";
+				const sourced = options.ranking === "source-first" && entry.kind === "semantic" && entry.source !== "";
 				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(titleMatches) * 4 +
 					Number(fullTextMatch) * 4 +
 					Number(sourced) * 6 + Number(contentMatches) * 4;
@@ -305,6 +308,7 @@ export class LongTermMemory {
 				return {
 					entry, score, fullTextRank: fullTextRanks.get(entry.id), matches,
 					eligible: matches || preferred || sourced, reasons, features: memoryFeaturesOf(entry),
+					estimatedTokens: memoryTokenEstimate(entry),
 				};
 			})
 			.sort((left, right) => {
@@ -317,7 +321,8 @@ export class LongTermMemory {
 		const scopedMemories = ranked.filter(({ entry, matches }) => entry.kind !== "episodic" || matches);
 		const relevant = scopedMemories.filter(({ eligible }) => eligible);
 		const selected = relevant.length > 0 || candidatesById.size > MAX_SELECTED_MEMORIES ? relevant : scopedMemories;
-		return diverseSelection(selected);
+		return diverseSelection(selected, options.limit ?? MAX_SELECTED_MEMORIES,
+			options.maxTokens ?? DEFAULT_MEMORY_TOKEN_BUDGET);
 	}
 
 	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
@@ -331,14 +336,17 @@ export class LongTermMemory {
 	}
 }
 
-function diverseSelection(ranked: RankedMemoryCandidate[]): MemorySelection[] {
+function diverseSelection(ranked: RankedMemoryCandidate[], limit: number, maxTokens: number): MemorySelection[] {
 	const relevanceScale = Math.max(1, ...ranked.map(({ score }) => score));
 	let remaining = ranked;
 	const selected: RankedMemoryCandidate[] = [];
-	while (selected.length < MAX_SELECTED_MEMORIES && remaining.length > 0) {
-		let best = remaining[0]!;
+	const maximumCount = Math.min(limit, MAX_SELECTED_MEMORIES);
+	let remainingTokens = maxTokens;
+	while (selected.length < maximumCount && remaining.length > 0) {
+		let best: RankedMemoryCandidate | undefined;
 		let bestScore = Number.NEGATIVE_INFINITY;
 		for (const candidate of remaining) {
+			if (candidate.estimatedTokens > remainingTokens) continue;
 			let redundancy = 0;
 			for (const prior of selected) redundancy = Math.max(redundancy, featureSimilarity(candidate.features, prior.features));
 			const score = MMR_RELEVANCE_WEIGHT * candidate.score / relevanceScale -
@@ -348,10 +356,23 @@ function diverseSelection(ranked: RankedMemoryCandidate[]): MemorySelection[] {
 				bestScore = score;
 			}
 		}
+		if (best === undefined) break;
 		selected.push(best);
+		remainingTokens -= best.estimatedTokens;
 		remaining = remaining.filter(({ entry }) => entry.id !== best.entry.id);
 	}
 	return selected.map(({ entry, reasons }) => ({ entry, reasons }));
+}
+
+function memoryTokenEstimate(entry: MemoryEntry): number {
+	const payload = JSON.stringify({ kind: entry.kind, title: entry.title, content: entry.content, source: entry.source });
+	let cjkCharacters = 0;
+	let otherCharacters = 0;
+	for (const character of payload) {
+		if (CJK_CHARACTER.test(character)) cjkCharacters++;
+		else otherCharacters++;
+	}
+	return Math.ceil(cjkCharacters + otherCharacters / 4) + 1;
 }
 
 function memoryFeaturesOf(entry: MemoryEntry): Set<string> {

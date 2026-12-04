@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { test } from "node:test";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
-import { profileScopeOf } from "../src/profile-input.ts";
+import { profileConfigOf, profileScopeOf } from "../src/profile-input.ts";
 import { TrajectoryStore } from "../src/trajectory-store.ts";
 
 test("项目 Profile 可按任意任务类型隔离、持久化并参与自动选择", async (context) => {
@@ -44,7 +44,7 @@ test("migrates legacy project Profiles while preserving their active version", a
 	});
 	const projectId = "shortlink-main";
 	const scope = { kind: "project-task", projectId, taskKind: "repo-research" } as const;
-	const saved = evolution.saveProfile(scope, { context: { memoryLimit: 0 } }, null, 1);
+	const saved = evolution.saveProfile(scope, { context: { memoryLimit: 0, memoryTokenBudget: 512 } }, null, 1);
 	assert.ok(saved);
 	evolution.close();
 	const legacy = new DatabaseSync(databasePath);
@@ -55,5 +55,12 @@ test("migrates legacy project Profiles while preserving their active version", a
 	evolution = new EvolutionEngine(databasePath, trajectories);
 	assert.equal(evolution.active(scope)?.profile.version, saved.profile.version);
 	assert.equal(evolution.resolve("repo-research", null, projectId, 2).config.context?.memoryLimit, 0);
+	assert.equal(evolution.resolve("repo-research", null, projectId, 2).config.context?.memoryTokenBudget, 512);
 	assert.equal(evolution.active({ kind: "project-task", projectId, taskKind: "repo-coding" }), null);
+});
+
+test("validates memory token budgets at the profile input boundary", () => {
+	assert.deepEqual(profileConfigOf({ context: { memoryTokenBudget: 32_000 } }), { context: { memoryTokenBudget: 32_000 } });
+	assert.equal(profileConfigOf({ context: { memoryTokenBudget: 32_001 } }), undefined);
+	assert.equal(profileConfigOf({ context: { memoryTokenBudget: -1 } }), undefined);
 });

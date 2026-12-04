@@ -2,9 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import { contextFor, withMemories } from "./context-engine.ts";
-import type { JavaResearchPreferences, MemoryRanking } from "./harness-profile.ts";
+import { DEFAULT_MEMORY_TOKEN_BUDGET, type JavaResearchPreferences, type MemoryRanking } from "./harness-profile.ts";
 import { taskFingerprint } from "./run-trace.ts";
-import type { LongTermMemory } from "./long-term-memory.ts";
+import type { LongTermMemory, MemoryRetrievalOptions } from "./long-term-memory.ts";
 import type { EvaluationModel, EvaluationRuntime } from "./pi-runtime.ts";
 import type { ModelUsage } from "./runtime-tools.ts";
 import type { JavaSource, ToolRouter } from "./tool-router.ts";
@@ -71,6 +71,7 @@ export function projectIdOf(value: unknown): value is string {
 export async function runContextExperiment(
 	input: ExperimentInput, repository: ToolRouter, memory: LongTermMemory, run: EvaluationRuntime,
 	preferences: JavaResearchPreferences, current: MemoryRanking | undefined, candidate: MemoryRanking,
+	memoryOptions: Pick<MemoryRetrievalOptions, "limit" | "maxTokens"> = { maxTokens: DEFAULT_MEMORY_TOKEN_BUDGET },
 ): Promise<{ kind: "evaluated"; experiment: ContextExperiment; passed: boolean } | { kind: "invalid_evidence" } | { kind: "source_unavailable" }> {
 	let files: JavaSource[];
 	try {
@@ -87,7 +88,8 @@ export async function runContextExperiment(
 			return { kind: "invalid_evidence" };
 		}
 		const context = contextFor("java-research", preferences, current);
-		const select = (ranking?: MemoryRanking) => memory.retrieve("java-research", input.projectId, task.message, ranking)
+		const select = (ranking?: MemoryRanking) => memory.retrieve("java-research", input.projectId, task.message,
+			{ ...memoryOptions, ranking })
 			.map(({ entry }) => entry);
 		prepared.push({
 			task,

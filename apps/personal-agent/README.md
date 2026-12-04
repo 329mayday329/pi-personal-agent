@@ -26,6 +26,18 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 工作区位于数据目录的 `coding-workspaces`。有 Git 历史时从已提交的 HEAD 建立基线，源码副本则创建独立的快照提交。可以读取源码、查看 Git 差异，并对 `src/main/java` 和 `src/test/java` 下的 Java 文件应用预览过的精确替换。Patch 预览只在当轮有效，已应用的源码保留在工作区。任务轨迹记录操作类别和基线。
 
+需要定向 Maven 单测时，再指定 `--coding-java <java可执行文件>`、`--coding-maven-home <Maven安装目录>` 和 `--coding-maven-cache <已准备的本地依赖目录>`。Maven 离线运行，测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。测试在本机进程中执行，工作区隔离源码修改。批准前应核对测试申请和差异。
+
+| 操作 | 接口和请求 |
+| --- | --- |
+| 查看差异 | `GET /v1/coding-workspaces/<id>` |
+| 申请定向测试 | Agent 工具申请，或用 `POST /v1/coding-workspaces/<id>/tests` 提交 `{"module":"shortlink-analytics-api","test":"MetricDimensionsTest"}` |
+| 查看申请及结果 | `GET /v1/coding-workspaces/<id>/tests/<testId>` |
+| 批准测试 | `POST /v1/coding-workspaces/<id>/tests/<testId>/approve` 提交申请返回的 `{"digest":"<摘要>"}` |
+| 提交工作区改动 | `POST /v1/coding-workspaces/<id>/commit` 提交通过的 `testId` 和中文 `message` |
+
+测试申请绑定当前差异。修改后需重新申请。提交需要同一差异上实际通过至少一个指定用例，结果留在工作区的 Git 历史。
+
 ## Java 研究偏好
 
 通过 `PUT /v1/preferences/java-research` 保存明确偏好。接口接收四个布尔字段。

@@ -3,6 +3,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { type CodingTests, selectionOf } from "./coding-tests.ts";
+import type { CodingWorkspaces } from "./coding-workspace.ts";
 import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -36,10 +38,13 @@ type GatewayServices = {
 	bilibiliBrowser?: BilibiliBrowserClient;
 	dailyIntelligenceStore: DailyIntelligenceStore;
 	contextEvolution?: JavaContextEvolution;
+	codingWorkspaces?: CodingWorkspaces;
+	codingTests?: CodingTests;
 };
 
 export function createGateway(services: GatewayServices, token: string): Server {
-	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution } = services;
+	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore,
+		contextEvolution, codingWorkspaces, codingTests } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -57,6 +62,10 @@ export function createGateway(services: GatewayServices, token: string): Server 
 		const supplied = createHash("sha256").update(request.headers.authorization ?? "").digest();
 		if (!timingSafeEqual(supplied, expected)) return json(response, 401, { error: "unauthorized" });
 		try {
+			const coding = /^\/v1\/coding-workspaces\/([^/]+)(?:\/(tests|commit)(?:\/([^/]+)(\/approve)?)?)?$/.exec(request.url ?? "");
+			if (coding !== null && codingWorkspaces !== undefined) {
+				return await codingRoute(request, response, codingWorkspaces, codingTests, coding);
+			}
 			if (request.method === "POST" && request.url === "/v1/sessions") {
 				return json(response, 201, { sessionId: sessions.create() });
 			}
@@ -274,6 +283,52 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+async function codingRoute(
+	request: IncomingMessage, response: ServerResponse, workspaces: CodingWorkspaces, tests: CodingTests | undefined, route: RegExpExecArray,
+): Promise<void> {
+	const [, workspaceId, action, testId, approval] = route;
+	const workspace = await workspaces.get(workspaceId!);
+	if (!workspace) return json(response, 404, { error: "coding_workspace_not_found" });
+	if (action === undefined && request.method === "GET") {
+		return json(response, 200, { workspace: workspace.reference, diff: await workspace.diff() });
+	}
+	if (!tests) return json(response, 503, { error: "coding_tests_not_configured" });
+	if (action === "tests" && testId !== undefined && approval === undefined && request.method === "GET") {
+		const receipt = tests.get(workspace, testId);
+		return receipt ? json(response, 200, receipt) : json(response, 404, { error: "test_not_found" });
+	}
+	if (request.method !== "POST") return json(response, 405, { error: "method_not_allowed" });
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "coding_request_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	if (action === "tests" && testId === undefined) {
+		const selection = selectionOf(value);
+		if (!selection) return json(response, 400, { error: "invalid_test_selection" });
+		const receipt = await workspaces.use(workspace, () => tests.request(workspace, selection));
+		return receipt ? json(response, 201, receipt) : json(response, 409, { error: "coding_workspace_busy" });
+	}
+	if (value === null || typeof value !== "object") return json(response, 400, { error: "invalid_coding_request" });
+	if (action === "tests" && testId !== undefined && approval !== undefined) {
+		const digest = "digest" in value ? value.digest : undefined;
+		if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return json(response, 400, { error: "invalid_test_digest" });
+		const result = await workspaces.use(workspace, async () => await tests.approve(workspace, testId, digest) ?? null);
+		if (result === undefined) return json(response, 409, { error: "coding_workspace_busy" });
+		if (result === null) return json(response, 404, { error: "test_not_found" });
+		return result.kind === "conflict" ? json(response, 409, { error: result.reason }) : json(response, 200, result.receipt);
+	}
+	if (action === "commit" && testId === undefined) {
+		const id = "testId" in value ? value.testId : undefined;
+		const message = "message" in value ? value.message : undefined;
+		if (typeof id !== "string" || typeof message !== "string" || message.trim() === "" || message.length > 150 || /[\r\n\0]/.test(message)) {
+			return json(response, 400, { error: "invalid_commit_request" });
+		}
+		const result = await workspaces.use(workspace, () => tests.commit(workspace, id, message));
+		if (!result) return json(response, 409, { error: "coding_workspace_busy" });
+		return result.kind === "conflict" ? json(response, 409, { error: result.reason }) : json(response, 201, { revision: result.revision });
+	}
+	return json(response, 404, { error: "not_found" });
 }
 
 function videoThresholdOf(value: unknown): number | undefined {

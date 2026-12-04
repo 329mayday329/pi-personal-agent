@@ -118,6 +118,10 @@ export class CodingWorkspace {
 		return workspaceGit(this.root, ["diff", "--no-ext-diff", "--no-textconv", ...options, this.reference.baseline, "--"]);
 	}
 
+	isSource(path: string): boolean {
+		return path.length <= 300 && SOURCE_PATH.test(path);
+	}
+
 	async #preview(args: unknown): Promise<ToolOutput> {
 		if (args === null || typeof args !== "object" || !("path" in args) || typeof args.path !== "string" ||
 			!("before" in args) || (args.before !== null && (typeof args.before !== "string" || args.before.length === 0)) ||
@@ -173,7 +177,7 @@ export class CodingWorkspace {
 	}
 
 	async #sourcePath(requested: string): Promise<string | undefined> {
-		if (requested.length > 300 || !SOURCE_PATH.test(requested)) return undefined;
+		if (!this.isSource(requested)) return undefined;
 		let current = this.root;
 		const parts = requested.split("/");
 		for (const [index, part] of parts.entries()) {
@@ -193,7 +197,7 @@ export function workspaceGit(cwd: string, args: string[], input?: string): Promi
 	};
 	return new Promise((resolveOutput, reject) => {
 		const child = execFile("git", [
-			"-c", "core.hooksPath=.git/agent-no-hooks", "-c", "core.autocrlf=false",
+			"-c", "core.hooksPath=.git/agent-no-hooks", "-c", "core.autocrlf=false", "-c", "core.longpaths=true",
 			"-c", "user.name=Pi Personal Agent", "-c", "user.email=pi-agent@localhost", ...args,
 		], { cwd, env, windowsHide: true, timeout: 60_000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout) =>
 			error ? reject(error) : resolveOutput(stdout));

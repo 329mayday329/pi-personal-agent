@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { DelegateRuntime } from "../src/adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from "../src/calendar-action.ts";
+import { CodingTests } from "../src/coding-tests.ts";
+import { CodingWorkspaces } from "../src/coding-workspace.ts";
 import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
@@ -26,7 +28,7 @@ import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
 import type { ProfileRecord } from "../src/profile-store.ts";
-import { JAVA_READ, REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
+import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_TEST_REQUEST, JAVA_READ, REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
@@ -236,6 +238,7 @@ async function start(
 	evaluateContext?: EvaluationRuntime,
 	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
 	delegateRuntime?: DelegateRuntime,
+	coding?: { workspaces: CodingWorkspaces; tests: CodingTests },
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -244,11 +247,12 @@ async function start(
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
 		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture, projectRepositories,
-		delegateRuntime);
+		delegateRuntime, coding?.workspaces, coding?.tests);
 	const contextEvolution = tools === undefined || evaluateContext === undefined
 		? undefined : new JavaContextEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const server = createGateway(
-		{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, TOKEN,
+		{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution,
+			codingWorkspaces: coding?.workspaces, codingTests: coding?.tests }, TOKEN,
 	)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -276,6 +280,47 @@ async function start(
 		},
 	};
 }
+
+test("coding tools prepare an approved test and publish a workspace commit through the gateway", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-coding-route-"));
+	const file = "src/main/java/example/Counter.java";
+	await mkdir(join(dir, "source", "src", "main", "java", "example"), { recursive: true });
+	await writeFile(join(dir, "source", file), "class Counter { int count() { return 1; } }\n");
+	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", join(dir, "source")]]));
+	let called = 0;
+	const tests = new CodingTests(":memory:", async () => { called++; return { kind: "passed", count: 1 }; });
+	const sessions = new SessionManager(":memory:", async (_id, _message, _context, tools) => {
+		assert.ok(tools);
+		const preview = await tools.invoke(CODING_PATCH_PREVIEW, { path: file, before: "return 1", after: "return 2" });
+		assert.ifError(preview.isError);
+		assert.ifError((await tools.invoke(CODING_PATCH_APPLY, JSON.parse(preview.text))).isError);
+		const receipt = await tools.invoke(CODING_TEST_REQUEST, { module: "demo", test: "CounterTest" });
+		assert.ifError(receipt.isError);
+		return receipt.text;
+	});
+	const running = await start(sessions, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+		{ workspaces, tests });
+	try {
+		const turn = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			taskKind: "repo-coding", projectId: "shortlink", message: "修复计数并申请测试",
+		});
+		assert.equal(turn.status, 200);
+		const { workspace, reply } = await turn.json() as { workspace: { id: string }; reply: string };
+		const { id, digest } = JSON.parse(reply) as { id: string; digest: string };
+		const base = `/v1/coding-workspaces/${workspace.id}`;
+		const headers = { authorization: `Bearer ${TOKEN}` };
+		assert.match(await (await fetch(running.base + base, { headers })).text(), /return 2/);
+		assert.equal((await fetch(`${running.base}${base}/tests/${id}/approve`, { method: "POST" })).status, 401);
+		assert.equal(called, 0);
+		assert.equal((await post(running.base, `${base}/tests/${id}/approve`, { digest })).status, 200);
+		assert.equal(called, 1);
+		assert.equal((await post(running.base, `${base}/commit`, { testId: id, message: "修复计数" })).status, 201);
+	} finally {
+		await running.close();
+		tests.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
 
 test("parks a calendar event, resumes its approved action after reopening, and uses one transaction ID", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-calendar-"));

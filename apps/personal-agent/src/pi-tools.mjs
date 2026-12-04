@@ -1,6 +1,9 @@
 // Registers only the tools explicitly enabled by the parent gateway.
 
-import { CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
+import {
+	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
+	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
+} from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
 export default function registerTools(pi) {
@@ -74,6 +77,11 @@ export default function registerTools(pi) {
 	register(CODING_PATCH_APPLY, "应用已预览的修改。文件内容变化时需要重新预览。", {
 		patchId: { type: "string" },
 	}, ["patchId"]);
+	register(CODING_TEST_REQUEST, "申请一次定向 Maven 单测。用户批准后运行。module 为 Maven artifactId，test 为测试类或测试类#方法。", {
+		module: { type: "string", maxLength: 100 },
+		test: { type: "string", maxLength: 180 },
+	}, ["module", "test"]);
+	register(CODING_TEST_STATUS, "查看定向测试申请及实际用例数量。", { testId: { type: "string" } }, ["testId"]);
 	register(CALENDAR_REQUEST, "预览一个新日程并申请用户审批。输入为北京时间，格式 YYYY-MM-DDTHH:mm。", {
 		title: { type: "string", minLength: 1, maxLength: 120 },
 		start: { type: "string" },

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { CodingTests, mavenRunner } from "./coding-tests.ts";
 import { CodingWorkspaces } from "./coding-workspace.ts";
 import { EventInbox } from "./event-inbox.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
@@ -35,6 +36,9 @@ const { values } = parseArgs({
 		repository: { type: "string" },
 		"project-repository": { type: "string", multiple: true, default: [] },
 		"coding-repository": { type: "string", multiple: true, default: [] },
+		"coding-maven-home": { type: "string" },
+		"coding-maven-cache": { type: "string" },
+		"coding-java": { type: "string" },
 	},
 });
 
@@ -84,6 +88,16 @@ for (const mapping of values["coding-repository"]) {
 }
 const codingWorkspaces = new CodingWorkspaces(join(dataDir, "coding-workspaces"), writableRepositories);
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
+const mavenHome = values["coding-maven-home"];
+const mavenCache = values["coding-maven-cache"];
+const java = values["coding-java"];
+if ((mavenHome !== undefined || mavenCache !== undefined || java !== undefined) &&
+	(mavenHome === undefined || mavenCache === undefined || java === undefined || writableRepositories.size === 0)) {
+	throw new Error("Coding tests require --coding-maven-home, --coding-maven-cache, --coding-java and --coding-repository.");
+}
+const codingTests = mavenHome !== undefined && mavenCache !== undefined && java !== undefined
+	? new CodingTests(join(dataDir, "coding-tests.sqlite"), await mavenRunner(await realpath(java), await realpath(mavenHome), await realpath(mavenCache)))
+	: undefined;
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
 	createPiRuntime(piEntry, sessionDir, process.cwd()),
@@ -116,9 +130,11 @@ const execute = createWorkflow(
 	projectRepositories,
 	createPiDelegateRuntime(piEntry, process.cwd()),
 	codingWorkspaces,
+	codingTests,
 );
 const server = createGateway(
-	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, token,
+	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution,
+		codingWorkspaces, codingTests }, token,
 );
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
@@ -175,6 +191,7 @@ try {
 	} finally {
 		await memoryCapture.drain();
 		evolution.close();
+	codingTests?.close();
 		trajectories.close();
 		dailyIntelligenceStore.close();
 		scheduler.close();

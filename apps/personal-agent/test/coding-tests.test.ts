@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { CodingTests, selectionOf } from "../src/coding-tests.ts";
+import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
+import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
+
+test("审批只执行已审核差异，真实通过的定向测试允许提交工作区", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-coding-git-"));
+	let tests: CodingTests | undefined;
+	t.after(async () => {
+		tests?.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const source = join(root, "source");
+	const path = "module/src/main/java/example/Counter.java";
+	const testPath = "module/src/test/java/example/CounterTest.java";
+	await mkdir(dirname(join(source, path)), { recursive: true });
+	await mkdir(dirname(join(source, testPath)), { recursive: true });
+	await writeFile(join(source, path), "class Counter { int count() { return 1; } }\n");
+	await writeFile(join(dirname(join(source, testPath)), "ExistingTest.java"), "class ExistingTest {}\n");
+	const workspaces = new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source]]));
+	const workspace = await workspaces.checkout("shortlink");
+	assert.ok(workspace);
+	const database = join(root, "coding.sqlite");
+	let invocations = 0;
+	const initial = new CodingTests(database, async () => ({ kind: "no_tests", count: 0 }));
+	const selection = { module: "module", test: "example.CounterTest#counts" };
+	const stale = await initial.request(workspace, selection);
+	initial.close();
+
+	tests = new CodingTests(database, async (_workspace, target) => {
+		assert.deepEqual(target, selection);
+		invocations++;
+		return { kind: "passed", count: 1 };
+	});
+	const tools = workspace.tools();
+	for (const change of [
+		{ path, before: "return 1", after: "return 2" },
+		{ path: testPath, before: null, after: "class CounterTest {}\n" },
+	]) {
+		const preview = await tools.invoke(CODING_PATCH_PREVIEW, change);
+		assert.equal(preview.isError, undefined, preview.text);
+		assert.equal((await tools.invoke(CODING_PATCH_APPLY, JSON.parse(preview.text))).isError, undefined);
+	}
+	assert.deepEqual(await tests.approve(workspace, stale.id, stale.digest), { kind: "conflict", reason: "workspace_changed" });
+	const receipt = await tests.request(workspace, selection);
+	assert.deepEqual(await tests.commit(workspace, receipt.id, "修复计数回归"), { kind: "conflict", reason: "passing_test_required" });
+	const approved = await tests.approve(workspace, receipt.id, receipt.digest);
+	assert.deepEqual(approved, { kind: "receipt", receipt: { ...receipt, status: "passed", count: 1 } });
+	assert.deepEqual(await tests.approve(workspace, receipt.id, receipt.digest), approved);
+	assert.equal(invocations, 1);
+	const committed = await tests.commit(workspace, receipt.id, "修复计数回归");
+	assert.equal(committed.kind, "committed", JSON.stringify(committed));
+	assert.equal(await workspaceGit(workspace.root, ["status", "--porcelain"]), "");
+	assert.match(await workspaceGit(workspace.root, ["show", "--format=", "--name-only", "HEAD"]), /CounterTest\.java/);
+	assert.deepEqual(await tests.commit(workspace, receipt.id, "重复提交"), { kind: "conflict", reason: "no_pending_changes" });
+	assert.equal(selectionOf({ module: "../other", test: selection.test }), undefined);
+	assert.equal(selectionOf({ module: selection.module, test: "*" }), undefined);
+});

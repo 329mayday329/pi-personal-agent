@@ -2,6 +2,7 @@
 
 import { type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
+import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -37,6 +38,7 @@ export function createWorkflow(
 	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
 	delegateRuntime?: DelegateRuntime,
 	codingWorkspaces?: CodingWorkspaces,
+	codingTests?: CodingTests,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
@@ -76,7 +78,7 @@ export function createWorkflow(
 		let action: CalendarAction | undefined;
 		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
 			: turn.taskKind === "repo-research" ? tools?.repositoryTools()
-			: coding ? workspace?.tools()
+			: coding && workspace !== undefined ? codingTests?.tools(workspace) ?? workspace.tools()
 			: turn.taskKind === "calendar" && calendar !== undefined
 			? {
 				names: [CALENDAR_REQUEST],

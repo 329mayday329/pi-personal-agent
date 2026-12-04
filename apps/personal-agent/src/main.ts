@@ -11,6 +11,8 @@ import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
+import { DailyIntelligence, type BilibiliSource, type GitHubSource } from "./daily-intelligence.ts";
+import { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { SessionManager } from "./session-manager.ts";
 import { ToolRouter } from "./tool-router.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
@@ -59,6 +61,11 @@ const sessions = new SessionManager(
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
+const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));
+const githubSource: GitHubSource = async () => ({ kind: "empty", reason: "GitHub 搜索适配器尚未配置。" });
+const bilibiliSource: BilibiliSource = async () => ({ kind: "login_required", reason: "B 站搜索适配器尚未配置。" });
+const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, githubSource, bilibiliSource);
+scheduler.ensureDailyIntelligence(Date.now());
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
 const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
 const execute = createWorkflow(
@@ -77,7 +84,7 @@ const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
-const worker = startWorker(inbox, execute, calendar);
+const worker = startWorker(inbox, execute, calendar, (date) => dailyIntelligence.run(date, Date.now()));
 let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
 if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undefined) {
 	const classifyEmail = createRecruitingEmailClassifier(resolve(values["pi-entry"]!), process.cwd());
@@ -121,6 +128,7 @@ try {
 	} finally {
 		evolution.close();
 		trajectories.close();
+		dailyIntelligenceStore.close();
 		scheduler.close();
 		inbox.close();
 		sessions.close();

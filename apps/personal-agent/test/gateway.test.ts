@@ -252,7 +252,7 @@ test("parks a calendar event, resumes its approved action after reopening, and u
 		return { sessions, running: await start(sessions, undefined, undefined, new EventInbox(inboxPath), calendar) };
 	};
 	const first = await open();
-	const firstWorker = startWorker(first.running.inbox, first.running.execute, calendar);
+	const firstWorker = startWorker(first.running.inbox, first.running.execute, calendar, async () => "");
 	let approval: Approval | undefined;
 	let event: PersonalEvent;
 	try {
@@ -277,7 +277,7 @@ test("parks a calendar event, resumes its approved action after reopening, and u
 		await first.running.close();
 	}
 	const second = await open();
-	const secondWorker = startWorker(second.running.inbox, second.running.execute, calendar);
+	const secondWorker = startWorker(second.running.inbox, second.running.execute, calendar, async () => "");
 	try {
 		const decide = () => fetch(`${second.running.base}/v1/approvals/${approval.id}`, {
 			method: "PUT",
@@ -317,7 +317,7 @@ test("acknowledges an event before execution and deduplicates a repeated source 
 		assert.deepEqual(messages, []);
 		const duplicate = await post(running.base, "/v1/events", { ...input, message: "duplicate" });
 		assert.deepEqual(await duplicate.json(), initial);
-		worker = startWorker(running.inbox, running.execute);
+		worker = startWorker(running.inbox, running.execute, undefined, async () => "");
 		const uri = `${running.base}/v1/events/${initial.id}`;
 		let result = initial;
 		for (let attempt = 0; result.status !== "completed" && attempt < 20; attempt++) {
@@ -330,6 +330,29 @@ test("acknowledges an event before execution and deduplicates a repeated source 
 		assert.deepEqual(messages, ["analyse"]);
 	} finally {
 		await worker?.close();
+		await running.close();
+	}
+});
+
+test("manually starts one daily report per Beijing date and delivers it through Outbox", async () => {
+	const sessions = new SessionManager(":memory:", async () => "unexpected regular turn");
+	const running = await start(sessions);
+	const worker = startWorker(running.inbox, running.execute, undefined, async (date) => `日报 ${date}`);
+	try {
+		const firstResponse = await post(running.base, "/v1/daily-intelligence/run");
+		assert.equal(firstResponse.status, 202);
+		const first = await firstResponse.json() as PersonalEvent;
+		const duplicate = await post(running.base, "/v1/daily-intelligence/run");
+		assert.deepEqual(await duplicate.json(), first);
+		for (let attempt = 0; attempt < 20; attempt++) {
+			if (running.inbox.get(first.id)?.status === "completed") break;
+			await sleep(50);
+		}
+		assert.equal(running.inbox.get(first.id)?.status, "completed");
+		assert.equal(running.inbox.notifications.pending(10).length, 1);
+		assert.match(running.inbox.notifications.pending(10)[0].message, /^日报 \d{4}-\d{2}-\d{2}$/);
+	} finally {
+		await worker.close();
 		await running.close();
 	}
 });

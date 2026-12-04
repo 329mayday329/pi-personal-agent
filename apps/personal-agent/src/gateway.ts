@@ -50,6 +50,9 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "POST" && request.url === "/v1/sessions") {
 				return json(response, 201, { sessionId: sessions.create() });
 			}
+			if (request.method === "POST" && request.url === "/v1/daily-intelligence/run") {
+				return json(response, 202, scheduler.triggerDailyIntelligence(Date.now()));
+			}
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);
 			}

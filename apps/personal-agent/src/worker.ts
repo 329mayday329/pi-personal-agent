@@ -10,9 +10,14 @@ const LEASE_MS = 180_000;
 const RETRY_MS = 2_000;
 const MAX_ATTEMPTS = 3;
 
-export function startWorker(inbox: EventInbox, execute: ExecuteTurn, calendar?: CalendarConnector): { close(): Promise<void>; done: Promise<void> } {
+export function startWorker(
+	inbox: EventInbox,
+	execute: ExecuteTurn,
+	calendar: CalendarConnector | undefined,
+	executeDailyIntelligence: (date: string) => Promise<string>,
+): { close(): Promise<void>; done: Promise<void> } {
 	const stop = new AbortController();
-	const done = work(inbox, execute, stop.signal, calendar);
+	const done = work(inbox, execute, stop.signal, calendar, executeDailyIntelligence);
 	return {
 		done,
 		close: () => {
@@ -22,7 +27,13 @@ export function startWorker(inbox: EventInbox, execute: ExecuteTurn, calendar?: 
 	};
 }
 
-async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal, calendar?: CalendarConnector): Promise<void> {
+async function work(
+	inbox: EventInbox,
+	execute: ExecuteTurn,
+	signal: AbortSignal,
+	calendar: CalendarConnector | undefined,
+	executeDailyIntelligence: (date: string) => Promise<string>,
+): Promise<void> {
 	while (!signal.aborted) {
 		const action = inbox.approvals.claim(Date.now());
 		if (action !== undefined) {
@@ -50,6 +61,15 @@ async function work(inbox: EventInbox, execute: ExecuteTurn, signal: AbortSignal
 		}
 		if (claim.attempts > MAX_ATTEMPTS) {
 			inbox.fail(claim, "attempts_exhausted");
+			continue;
+		}
+		if (claim.turn.taskKind === "daily-intelligence") {
+			try {
+				inbox.complete(claim, await executeDailyIntelligence(claim.turn.message));
+			} catch {
+				if (claim.attempts < MAX_ATTEMPTS) inbox.retry(claim, "daily_intelligence_failed", Date.now() + RETRY_MS);
+				else inbox.fail(claim, "daily_intelligence_failed");
+			}
 			continue;
 		}
 		let result: Awaited<ReturnType<ExecuteTurn>>;

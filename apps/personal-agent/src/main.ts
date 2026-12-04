@@ -7,8 +7,9 @@ import { parseArgs } from "node:util";
 import { EventInbox } from "./event-inbox.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { createGateway } from "./gateway.ts";
+import { MemoryCapture } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
-import { createPiRuntime } from "./pi-runtime.ts";
+import { createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
 import { DailyIntelligence } from "./daily-intelligence.ts";
@@ -53,15 +54,17 @@ const calendar = outlookClientId === undefined
 	: await createOutlookCalendarWriter(outlookClientId, process.env.OUTLOOK_TENANT_ID ?? "common");
 
 const dataDir = resolve(values["data-dir"]);
+const piEntry = resolve(values["pi-entry"]);
 const sessionDir = join(dataDir, "pi-sessions");
 const repository = values.repository === undefined ? undefined : await realpath(values.repository);
 if (repository !== undefined && !(await stat(repository)).isDirectory()) throw new Error("--repository requires a directory");
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
-	createPiRuntime(resolve(values["pi-entry"]), sessionDir, process.cwd()),
+	createPiRuntime(piEntry, sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
+const memoryCapture = new MemoryCapture(memory.candidates, createPiPrompt(piEntry, process.cwd()));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));
@@ -80,6 +83,7 @@ const execute = createWorkflow(
 		target: calendar.target,
 		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
 	},
+	memoryCapture,
 );
 const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, token);
 const listening = once(server, "listening");
@@ -89,7 +93,7 @@ const closed = once(server, "close");
 const worker = startWorker(inbox, execute, calendar, (date) => dailyIntelligence.run(date, Date.now()));
 let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
 if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undefined) {
-	const classifyEmail = createRecruitingEmailClassifier(resolve(values["pi-entry"]!), process.cwd());
+	const classifyEmail = createRecruitingEmailClassifier(piEntry, process.cwd());
 	mailWatcher = startQqMailWatcher(
 		{ address: qqAddress, appPassword: qqAppPassword },
 		join(dataDir, "mail-cursor.sqlite"),
@@ -128,6 +132,7 @@ try {
 	try {
 		await Promise.all([closed, worker.close(), mailWatcher?.close(), bilibiliBrowser.close()]);
 	} finally {
+		await memoryCapture.drain();
 		evolution.close();
 		trajectories.close();
 		dailyIntelligenceStore.close();

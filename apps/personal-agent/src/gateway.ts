@@ -110,6 +110,23 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			}
 			const memoryRoute = /^\/v1\/memories(?:\/([^/]+))?$/.exec(request.url ?? "");
 			if (memoryRoute !== null) return await memories(request, response, memory.longTerm, memoryRoute[1]);
+			if (request.method === "GET" && request.url === "/v1/memory-candidates") {
+				return json(response, 200, { candidates: memory.candidates.pending() });
+			}
+			const [, memoryCandidateId] = /^\/v1\/memory-candidates\/([^/]+)$/.exec(request.url ?? "") ?? [];
+			if (request.method === "PUT" && memoryCandidateId !== undefined) {
+				const input = await readJson(request);
+				if (input.kind === "too_large") return json(response, 413, { error: "approval_too_large" });
+				const value = input.kind === "json" ? input.value : undefined;
+				if (value === null || typeof value !== "object" || !("decision" in value) ||
+					(value.decision !== "approve" && value.decision !== "reject")) {
+					return json(response, 400, { error: "invalid_approval_decision" });
+				}
+				const candidate = memory.candidates.decide(memoryCandidateId, value.decision, Date.now());
+				return candidate === undefined
+					? json(response, 404, { error: "memory_candidate_not_found" })
+					: json(response, 200, candidate);
+			}
 			if (request.method === "POST" && request.url === "/v1/events") {
 				return await enqueueEvent(request, response, sessions, inbox);
 			}

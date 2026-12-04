@@ -14,6 +14,8 @@ const history = document.getElementById("history");
 const approvals = document.getElementById("approvals");
 const memoryEditor = document.getElementById("memory-editor");
 const memoryList = document.getElementById("memories");
+const memoryCandidates = document.getElementById("memory-candidates");
+const memoryCandidateStatus = document.getElementById("memory-candidate-status");
 const dailyReports = document.getElementById("daily-reports");
 const dailyStatus = document.getElementById("daily-status");
 const videoThreshold = document.getElementById("video-threshold");
@@ -35,6 +37,7 @@ const errors = {
 	repository_not_configured: "网关启动时需通过 --repository 指定仓库。",
 	invalid_source: "请使用仓库内的 Java 文件相对路径。",
 	invalid_memory: "请填写标题和内容。项目知识、进度和已交付结果需要项目 ID。",
+	memory_candidate_not_found: "未找到该记忆候选。",
 	memory_version_conflict: "记忆已被其他操作修改。请刷新后重新编辑。",
 	source_unavailable: "读取文件失败。请检查路径和读取权限。",
 	source_too_large: "单个 Java 文件不能超过 32 KiB。",
@@ -106,6 +109,45 @@ document.getElementById("refresh-memories").addEventListener("click", async () =
 		status.textContent = error.message;
 	}
 });
+document.getElementById("refresh-memory-candidates").addEventListener("click", async () => {
+	try {
+		const { candidates } = await request("/v1/memory-candidates", "GET");
+		memoryCandidates.replaceChildren(...candidates.map(memoryCandidateRow));
+		memoryCandidateStatus.textContent = candidates.length === 0 ? "暂无待确认的记忆。" : `${candidates.length} 条记忆待确认。`;
+	} catch (error) {
+		memoryCandidateStatus.textContent = error.message;
+	}
+});
+
+function memoryCandidateRow(candidate) {
+	const row = document.createElement("li");
+	const title = document.createElement("strong");
+	const detail = document.createElement("p");
+	const approve = document.createElement("button");
+	const reject = document.createElement("button");
+	const { draft, evidence } = candidate;
+	const kinds = { preference: "偏好", project_fact: "项目知识", task_progress: "任务进度", delivered_result: "已交付结果" };
+	title.textContent = draft.title;
+	detail.textContent = `${kinds[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}`;
+	approve.textContent = "保存为记忆";
+	reject.textContent = "拒绝";
+	const decide = async (decision) => {
+		approve.disabled = reject.disabled = true;
+		try {
+			const updated = await request(`/v1/memory-candidates/${encodeURIComponent(candidate.id)}`, "PUT", { decision });
+			row.remove();
+			memoryCandidateStatus.textContent = updated.status === "approved" ? "已保存为长期记忆。" : "已拒绝该候选。";
+			if (updated.status === "approved") await refreshMemories();
+		} catch (error) {
+			memoryCandidateStatus.textContent = error.message;
+			approve.disabled = reject.disabled = false;
+		}
+	};
+	approve.addEventListener("click", () => void decide("approve"));
+	reject.addEventListener("click", () => void decide("reject"));
+	row.append(title, detail, approve, reject);
+	return row;
+}
 
 async function refreshMemories() {
 	const result = await request("/v1/memories", "GET");

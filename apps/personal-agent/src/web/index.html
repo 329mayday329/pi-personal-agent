@@ -71,6 +71,10 @@
 			<section aria-label="长期记忆">
 				<details>
 					<summary>长期记忆</summary>
+					<p>带项目 ID 的 Java 分析完成后会生成记忆候选。查看来源后，可以保存或拒绝。</p>
+					<button id="refresh-memory-candidates" type="button">查看记忆候选</button>
+					<p id="memory-candidate-status" role="status"></p>
+					<ol id="memory-candidates"></ol>
 					<form id="memory-editor">
 						<label>类型
 							<select name="kind">

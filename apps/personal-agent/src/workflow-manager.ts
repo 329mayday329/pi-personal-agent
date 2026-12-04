@@ -4,8 +4,9 @@ import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDra
 import { contextFor, type TaskKind } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { javaResearchFromConfig } from "./harness-profile.ts";
+import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
-import { type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
+import { JAVA_READ, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -22,6 +23,7 @@ export function createWorkflow(
 	evolution: EvolutionEngine,
 	tools?: ToolRouter,
 	calendar?: { target: CalendarTarget; receipt(sessionId: string): string | undefined },
+	memoryCapture?: MemoryCapture,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
@@ -41,6 +43,9 @@ export function createWorkflow(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
 		);
 		const toolCalls: ToolTrace[] = [];
+		const capture = memoryCapture !== undefined && scope.projectId !== undefined && turn.taskKind === "java-research"
+			? { queue: memoryCapture, projectId: scope.projectId, sources: [] as MemorySource[] }
+			: undefined;
 		let action: CalendarAction | undefined;
 		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
 			: turn.taskKind === "calendar" && calendar !== undefined
@@ -64,6 +69,10 @@ export function createWorkflow(
 					const callStartedAt = Date.now();
 					const output = await allowed.invoke(name, args).catch(() => toolError("工具执行失败。"));
 					toolCalls.push({ name, outcome: output.isError ? "failed" : "completed", elapsedMs: Date.now() - callStartedAt });
+					if (capture !== undefined && name === JAVA_READ && !output.isError && capture.sources.length < MAX_MEMORY_SOURCES) {
+						const endOfPath = output.text.indexOf("\n");
+						if (endOfPath !== -1) capture.sources.push({ label: output.text.slice(0, endOfPath), text: output.text.slice(endOfPath + 1) });
+					}
 					return output;
 				},
 			};
@@ -88,13 +97,17 @@ export function createWorkflow(
 			const memoryContext = memories.length === 0 ? undefined : JSON.stringify(memories.map(
 				({ kind, title, content, source }) => ({ kind, title, content, source }),
 			));
-			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memoryContext);
+			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memoryContext, capture?.sources);
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
 			record("turn_failed");
 			throw error;
 		}
-		return { ...result, traceId: record(result.kind) };
+		const traceId = record(result.kind);
+		if (result.kind === "completed" && capture !== undefined) {
+			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply, sources: capture.sources });
+		}
+		return { ...result, traceId };
 	};
 }
 
@@ -107,6 +120,7 @@ async function executeTurn(
 	turnTools: TurnTools | undefined,
 	receipt: string | undefined,
 	memoryContext: string | undefined,
+	memorySources: MemorySource[] | undefined,
 ): Promise<TurnResult> {
 	let message = turn.message;
 	if (turn.sourcePaths.length > 0) {
@@ -114,6 +128,7 @@ async function executeTurn(
 		const sources = await tools.readJavaSources(turn.sourcePaths);
 		if (sources.kind !== "read") return sources;
 		message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
+		memorySources?.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 	}
 	let instructions = contextFor(turn.taskKind, preferences);
 	if (turn.taskKind === "java-research" && turnTools !== undefined) {

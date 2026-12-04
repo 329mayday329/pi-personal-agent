@@ -16,8 +16,11 @@ import type { BilibiliBrowserClient } from "../src/daily-intelligence.ts";
 import type { DailyIntelligenceReport } from "../src/daily-intelligence.ts";
 import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { createGateway } from "../src/gateway.ts";
+import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
+import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
+import { JAVA_READ } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
@@ -199,6 +202,7 @@ async function start(
 	inbox = new EventInbox(":memory:"),
 	calendar?: CalendarConnector,
 	bilibiliBrowser?: BilibiliBrowserClient,
+	memoryCapture?: MemoryCapture,
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -206,7 +210,7 @@ async function start(
 	const dailyIntelligenceStore = new DailyIntelligenceStore(":memory:");
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
-		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) });
+		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture);
 	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, TOKEN)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -223,6 +227,7 @@ async function start(
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			await memoryCapture?.drain();
 			evolution.close();
 		dailyIntelligenceStore.close();
 			trajectories.close();
@@ -523,6 +528,101 @@ test("uses project memories across sessions and records only their IDs and versi
 		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, []);
 	} finally {
 		await running.close();
+	}
+});
+
+test("reviews sourced memory after restart and reuses only accepted suggestions in the same project", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-capture-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const source = "class Cache { int ttlSeconds = 60; }";
+	await writeFile(join(dir, "Cache.java"), source);
+	const database = join(dir, "memory.sqlite");
+	const tools = new ToolRouter(await realpath(dir));
+	const quote = "int ttlSeconds = 60;";
+	const preference = "以后先讲缓存架构";
+	const extract = Promise.withResolvers<string>();
+	const prompts: (string | undefined)[] = [];
+	let extractionCount = 0;
+	const open = async () => {
+		const memory = new MemoryEngine(database);
+		const capture = new MemoryCapture(memory.candidates, async (message) => {
+			const { sources } = JSON.parse(message) as { sources: { label: string; text: string }[] };
+			extractionCount++;
+			if (sources[0].text !== preference) return "[]";
+			assert.equal(sources[2].label, "Cache.java");
+			assert.match(sources[2].text, /1: class Cache/);
+			return extract.promise;
+		});
+		const sessions = new SessionManager(":memory:", async (_sessionId, message, instructions, currentTools) => {
+			prompts.push(instructions);
+			if (message === preference) {
+				assert.ok(currentTools);
+				await currentTools.invoke(JAVA_READ, { path: "Cache.java", startLine: 1, endLine: 1 });
+			}
+			return "缓存分析完成";
+		});
+		const running = await start(sessions, memory, tools, undefined, undefined, undefined, capture);
+		const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+		const candidateUrl = `${running.base}/v1/memory-candidates`;
+		return {
+			...running,
+			memory, capture, candidateUrl,
+			send: (projectId: string, message: string, taskKind = "java-research") => post(
+				running.base, `/v1/sessions/${sessions.create()}/messages`, { projectId, message, taskKind },
+			),
+			pending: async () => ((await (await fetch(candidateUrl, { headers })).json()) as { candidates: MemoryCandidate[] }).candidates,
+			decide: (id: string, decision: string) => fetch(`${candidateUrl}/${id}`, {
+				method: "PUT", headers, body: JSON.stringify({ decision }),
+			}),
+		};
+	};
+	const first = await open();
+	let traceId: string;
+	try {
+		assert.equal((await fetch(first.candidateUrl)).status, 401);
+		const response = await first.send("shortlink", preference);
+		assert.equal(response.status, 200);
+		({ traceId } = await response.json() as { traceId: string });
+		assert.equal(extractionCount, 1);
+		assert.deepEqual(await first.pending(), []);
+		extract.resolve(JSON.stringify([
+			{ kind: "project_fact", title: "缓存 TTL", content: "缓存默认 60 秒。", sourceIndex: 2, quote },
+			{ kind: "project_fact", title: "虚构来源", content: "缓存默认 9 秒。", sourceIndex: 2, quote: "int ttlSeconds = 9;" },
+			{ kind: "preference", title: "分析顺序", content: preference, sourceIndex: 0, quote: preference },
+		]));
+		await first.capture.drain();
+		assert.deepEqual((await first.pending()).map(({ draft }) => draft.kind).sort(), ["preference", "project_fact"]);
+		assert.deepEqual(first.memory.longTerm.recent(), []);
+	} finally {
+		extract.resolve("[]");
+		await first.close();
+	}
+	const second = await open();
+	try {
+		const [dismiss, fact] = await second.pending();
+		assert.equal(fact.traceId, traceId);
+		assert.deepEqual(fact.evidence, { kind: "source", label: "Cache.java", quote });
+		assert.equal((await second.decide(fact.id, "invalid")).status, 400);
+		assert.equal((await second.decide(dismiss.id, "reject")).status, 200);
+		const approved = await second.decide(fact.id, "approve");
+		assert.equal(approved.status, 200);
+		const { memoryId } = await approved.json() as MemoryCandidate;
+		assert.ok(memoryId);
+		assert.equal(((await (await second.decide(fact.id, "approve")).json()) as MemoryCandidate).memoryId, memoryId);
+		assert.deepEqual(second.memory.longTerm.recent().map(({ id }) => id), [memoryId]);
+		assert.equal((await second.send("shortlink", preference)).status, 200);
+		await second.capture.drain();
+		assert.match(prompts.at(-1) ?? "", /缓存默认 60 秒/);
+		assert.doesNotMatch(prompts.at(-1) ?? "", /以后先讲缓存架构/);
+		assert.deepEqual(second.trajectories.recent(1)[0].memoryReferences, [{ id: memoryId, version: 1 }]);
+		assert.deepEqual(await second.pending(), []);
+		assert.equal((await second.send("another-project", "继续分析")).status, 200);
+		assert.doesNotMatch(prompts.at(-1) ?? "", /缓存默认 60 秒/);
+		assert.equal((await second.send("shortlink", "聊一聊", "conversation")).status, 200);
+		assert.equal(prompts.at(-1), undefined);
+		assert.equal(extractionCount, 3);
+	} finally {
+		await second.close();
 	}
 });
 

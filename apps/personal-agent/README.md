@@ -90,7 +90,9 @@ API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`�
 
 在 Web 的「长期记忆」面板保存偏好、项目知识、任务进度和已交付结果，可附上文件路径、仓库版本或其他来源。使用相同项目 ID 的新会话会检索该项目与任务类型的记忆，空项目 ID 的偏好可跨项目使用。会话首次填写项目 ID 后会绑定该项目，换项目时请新建会话。每轮最多加入六条相关记忆，只在轨迹里记录记忆编号与版本。编辑或删除会影响后续轮次。
 
-API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。条目由用户通过界面或 API 保存。
+带项目 ID 的 Java 分析成功后，服务会在后台用当前 Pi 模型提取最多 3 条记忆候选。模型只收到本轮消息、回答和有限的已读取源码片段。候选须引用原文，项目事实只接受源码来源。打开「长期记忆 → 查看记忆候选」，核对原文和轨迹后保存或拒绝。确认保存的条目才会在同项目的后续 Java 分析中检索。相同项目、类型、标题和正文的候选只保留一次。待确认候选会跨重启保留，意外退出时未完成的提取不会自动补跑。
+
+API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。用 `GET /v1/memory-candidates` 查看待确认候选，用 `PUT /v1/memory-candidates/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。
 
 ## Java 策略进化
 

@@ -17,6 +17,8 @@
 			ol { list-style: none; padding: 0; }
 			li { border-bottom: 1px solid GrayText; padding: .8rem 0; }
 			li p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0 0; }
+			pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin-block: .5rem; }
+			.daily-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
 		</style>
 		<script src="/chat.js" defer></script>
 	</head>
@@ -41,6 +43,26 @@
 				<button type="submit">发送</button>
 			</form>
 			<p id="status" role="status"></p>
+			<section aria-label="每日 AI 和 Agent 情报">
+				<h2>每日 AI / Agent 情报</h2>
+				<p>每天北京时间 09:00 自动生成；也可手动试跑。报告会保存在本地并进入 Outbox。</p>
+				<div class="daily-actions">
+					<button id="run-daily-report" type="button">立即试跑</button>
+					<button id="refresh-daily-reports" type="button">刷新日报历史</button>
+					<label>观看提醒阈值（0–100）
+						<input id="video-threshold" type="number" min="0" max="100" step="1" value="80" required>
+					</label>
+					<button id="save-video-threshold" type="button">保存阈值</button>
+				</div>
+				<p>需要登录时，点击打开登录窗口，在 Chrome 中手动登录 B 站。程序复用此独立会话进行只读搜索。</p>
+				<div class="daily-actions">
+					<button id="open-bilibili-login" type="button">打开 B 站登录窗口</button>
+					<button id="check-bilibili-session" type="button">检查登录状态</button>
+					<span id="bilibili-session" role="status"></span>
+				</div>
+				<p id="daily-status" role="status"></p>
+				<ol id="daily-reports" aria-live="polite"></ol>
+			</section>
 			<section aria-label="本页对话"><ol id="history" aria-live="polite"></ol></section>
 			<section aria-label="日历审批">
 				<button id="refresh-approvals" type="button">查看日历审批</button>

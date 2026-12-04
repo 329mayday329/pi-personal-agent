@@ -14,6 +14,10 @@ const history = document.getElementById("history");
 const approvals = document.getElementById("approvals");
 const memoryEditor = document.getElementById("memory-editor");
 const memoryList = document.getElementById("memories");
+const dailyReports = document.getElementById("daily-reports");
+const dailyStatus = document.getElementById("daily-status");
+const videoThreshold = document.getElementById("video-threshold");
+const bilibiliSession = document.getElementById("bilibili-session");
 let editingMemory;
 
 const errors = {
@@ -24,6 +28,10 @@ const errors = {
 	invalid_message: "请输入消息。",
 	message_too_large: "消息超过长度限制。",
 	turn_failed: "本轮执行失败。请检查网关和 Pi 的模型配置。",
+	daily_report_not_found: "未找到该日期的日报。",
+	invalid_report_limit: "日报历史数量必须为 1 到 100。",
+	invalid_video_threshold: "观看提醒阈值必须是 0 到 100 的整数。",
+	bilibili_browser_unavailable: "无法启动 Chrome。请安装 Chrome，或设置 BILIBILI_CHROME_PATH。",
 	repository_not_configured: "网关启动时需通过 --repository 指定仓库。",
 	invalid_source: "请使用仓库内的 Java 文件相对路径。",
 	invalid_memory: "请填写标题和内容。项目知识、进度和已交付结果需要项目 ID。",
@@ -136,6 +144,99 @@ function memoryRow(entry) {
 }
 
 session.addEventListener("change", () => history.replaceChildren());
+token.addEventListener("change", async () => {
+	if (!token.value.trim()) return;
+	try {
+		await refreshDailyIntelligence();
+	} catch (error) {
+		dailyStatus.textContent = error.message;
+	}
+});
+document.getElementById("run-daily-report").addEventListener("click", async (event) => {
+	const button = event.currentTarget;
+	button.disabled = true;
+	dailyStatus.textContent = "已加入本地事件队列，等待日报完成…";
+	try {
+		const queued = await post("/v1/daily-intelligence/run");
+		for (let attempt = 0; attempt < 180; attempt++) {
+			const result = await request(`/v1/events/${encodeURIComponent(queued.id)}`, "GET");
+			if (result.status === "completed") {
+				await refreshDailyReports();
+				dailyStatus.textContent = "日报已生成并进入本地 Outbox。";
+				return;
+			}
+			if (result.status === "failed") {
+				dailyStatus.textContent = `日报任务失败：${result.error ?? "未知错误"}`;
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		}
+		dailyStatus.textContent = "日报仍在生成；稍后刷新历史即可查看结果。";
+	} catch (error) {
+		dailyStatus.textContent = error.message;
+	} finally {
+		button.disabled = false;
+	}
+});
+document.getElementById("refresh-daily-reports").addEventListener("click", async () => {
+	try {
+		await refreshDailyReports();
+		dailyStatus.textContent = dailyReports.childElementCount === 0 ? "暂无日报记录。" : "日报历史已刷新。";
+	} catch (error) {
+		dailyStatus.textContent = error.message;
+	}
+});
+document.getElementById("save-video-threshold").addEventListener("click", async () => {
+	try {
+		const result = await request("/v1/daily-intelligence/settings", "PUT", { threshold: Number(videoThreshold.value) });
+		videoThreshold.value = result.threshold;
+		dailyStatus.textContent = `观看提醒阈值已保存为 ${result.threshold} 分。`;
+	} catch (error) {
+		dailyStatus.textContent = error.message;
+	}
+});
+document.getElementById("open-bilibili-login").addEventListener("click", async () => {
+	try {
+		await post("/v1/daily-intelligence/bilibili/login");
+		bilibiliSession.textContent = "登录窗口已打开，请在 Chrome 中手动登录。";
+	} catch (error) {
+		bilibiliSession.textContent = error.message;
+	}
+});
+document.getElementById("check-bilibili-session").addEventListener("click", async () => {
+	try {
+		const result = await request("/v1/daily-intelligence/bilibili/session", "GET");
+		bilibiliSession.textContent = result.loggedIn ? "已登录。" : "尚未登录。";
+	} catch (error) {
+		bilibiliSession.textContent = error.message;
+	}
+});
+
+async function refreshDailyIntelligence() {
+	const [settings] = await Promise.all([
+		request("/v1/daily-intelligence/settings", "GET"),
+		refreshDailyReports(),
+	]);
+	videoThreshold.value = settings.threshold;
+}
+
+async function refreshDailyReports() {
+	const result = await request("/v1/daily-intelligence/reports?limit=30", "GET");
+	dailyReports.replaceChildren(...result.reports.map(dailyReportRow));
+}
+
+function dailyReportRow(report) {
+	const row = document.createElement("li");
+	const details = document.createElement("details");
+	const summary = document.createElement("summary");
+	const content = document.createElement("pre");
+	summary.textContent = `${report.date} · ${new Date(report.generatedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`;
+	content.textContent = report.text;
+	details.append(summary, content);
+	row.append(details);
+	return row;
+}
+
 document.getElementById("refresh-approvals").addEventListener("click", async () => {
 	try {
 		const result = await request("/v1/approvals", "GET");

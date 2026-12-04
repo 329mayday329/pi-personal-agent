@@ -11,6 +11,7 @@ import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
 import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
+import { renderDailyIntelligenceReport } from "./daily-intelligence.ts";
 import type { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
@@ -62,13 +63,20 @@ export function createGateway(services: GatewayServices, token: string): Server 
 				const date = /^\/v1\/daily-intelligence\/reports\/([0-9]{4}-[0-9]{2}-[0-9]{2})$/.exec(url.pathname)?.[1];
 				if (date !== undefined) {
 					const report = dailyIntelligenceStore.get(date);
-					return report === undefined ? json(response, 404, { error: "daily_report_not_found" }) : json(response, 200, { report });
+				return report === undefined
+					? json(response, 404, { error: "daily_report_not_found" })
+					: json(response, 200, { report, text: renderDailyIntelligenceReport(report) });
 				}
 				if (url.pathname !== "/v1/daily-intelligence/reports") return json(response, 404, { error: "not_found" });
 				const rawLimit = url.searchParams.get("limit");
 				const limit = rawLimit === null ? 30 : Number(rawLimit);
 				if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return json(response, 400, { error: "invalid_report_limit" });
-				return json(response, 200, { reports: dailyIntelligenceStore.recent(limit) });
+				const reports = dailyIntelligenceStore.recent(limit).map((report) => ({
+					date: report.date,
+					generatedAt: report.generatedAt,
+					text: renderDailyIntelligenceReport(report),
+				}));
+				return json(response, 200, { reports });
 			}
 			if (request.url === "/v1/daily-intelligence/settings") {
 				if (request.method === "GET") return json(response, 200, { threshold: dailyIntelligenceStore.threshold() });

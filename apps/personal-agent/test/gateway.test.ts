@@ -383,12 +383,14 @@ test("configures the video threshold and serves full daily report history", asyn
 		});
 		const history = await fetch(`${running.base}/v1/daily-intelligence/reports?limit=1`, { headers });
 		assert.equal(history.status, 200);
-		const historyBody = await history.json() as { reports: DailyIntelligenceReport[] };
+		const historyBody = await history.json() as { reports: { date: string; generatedAt: number; text: string }[] };
 		assert.deepEqual(historyBody.reports.map((report) => report.date), ["2026-12-04"]);
+		assert.match(historyBody.reports[0]?.text ?? "", /GitHub 项目/);
 		const detail = await fetch(`${running.base}/v1/daily-intelligence/reports/2026-12-04`, { headers });
 		assert.equal(detail.status, 200);
-		const detailBody = await detail.json() as { report: DailyIntelligenceReport };
+		const detailBody = await detail.json() as { report: DailyIntelligenceReport; text: string };
 		assert.equal(detailBody.report.threshold, 85);
+		assert.match(detailBody.text, /B 站视频/);
 		assert.equal((await fetch(`${running.base}/v1/daily-intelligence/reports/2026-12-03`, { headers })).status, 404);
 	} finally {
 		await running.close();

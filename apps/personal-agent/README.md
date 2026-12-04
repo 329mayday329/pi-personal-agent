@@ -44,6 +44,16 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 对于异步事件和定时任务，可加 `"notify":true`。非空结果和事件完成状态会在一个事务中保存。`GET /v1/notifications` 读取待确认通知，`POST /v1/notifications/<eventId>/acknowledge` 确认已读。默认只保留可查询的事件结果。外部渠道仍待接入。
 
+## 每日 AI / Agent 情报日报
+
+服务每天按北京时间 09:00 通过 Scheduler 触发情报任务；进程重启后会补执行当天尚未入队的日报。Web 页的「立即试跑」按钮或 `POST /v1/daily-intelligence/run` 可手动触发。定时和手动触发共用北京日期作为事件来源 ID，因此同一天只有一条日报任务。Worker 重试会复用 SQLite 中已生成的日报，Outbox 使用同一事件 ID 保证只生成一条通知。
+
+GitHub 板块检索近 7 天新建或更新的公开 AI、Agent、MCP、记忆和工具编排项目，最多列出 3 个。B 站板块按发布时间检索近 14 天视频，最多列出评分最高的 3 条；每项显示 UP 主、时长、链接、总分、五项分数和评分依据。五项权重为主题相关度 30、技术深度 25、可复现性 20、证据质量 15、时效和实用性 10。初始观看提醒阈值为 80 分，可在 Web 页面调整，或用 `GET/PUT /v1/daily-intelligence/settings` 设置 `{"threshold":85}`。超过阈值的新视频会显示在日报顶部，并合并进当日 Outbox 通知。相同 BV 号在近 30 天内提醒过时仍显示在报告中，但不重复发送观看提醒。
+
+Web 页在「每日 AI / Agent 情报」中提供手动试跑、阈值设置、日报全文和最近 30 天历史。API 可用 `GET /v1/daily-intelligence/reports?limit=30` 读取历史，或 `GET /v1/daily-intelligence/reports/<YYYY-MM-DD>` 读取单日完整报告。GitHub 和 B 站分别检索；其中一方失败、无结果或 B 站需要登录时，报告会在对应板块写明状态，另一板块仍会交付。
+
+首次使用 B 站时，在 Web 页点击「打开 B 站登录窗口」，在弹出的 Chrome 中手动登录，然后点击「检查登录状态」。程序使用数据目录下独立的 `bilibili-profile` 复用授权会话，只读取搜索结果，不点赞、关注、评论或播放视频。需预先安装 Chrome；若未安装到默认位置，可设置 `BILIBILI_CHROME_PATH` 为 Chrome 可执行文件路径。授权配置保存在本机，不会返回 Cookie 内容。登录失效时在同一位置重新登录即可。
+
 ## QQ 求职邮件与 Outlook 日历
 
 启动前设置以下环境变量。QQ 邮箱需要先启用 IMAP，并生成邮箱授权码；不要填 QQ 登录密码。`OUTLOOK_CLIENT_ID` 是你在 Microsoft Entra 应用注册中创建的客户端 ID。

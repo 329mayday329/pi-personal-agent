@@ -76,6 +76,59 @@ test("recovers a claimed event after restart and places one completed report in 
 	}
 });
 
+test("delivers a complete two-source mock report through the scheduled event and Outbox", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-daily-delivery-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const inbox = new EventInbox(join(dir, "inbox.sqlite"));
+	const scheduler = new Scheduler(join(dir, "timers.sqlite"), inbox);
+	const store = new DailyIntelligenceStore(join(dir, "daily.sqlite"));
+	const now = Date.parse("2026-12-04T01:00:00Z");
+	const event = scheduler.triggerDailyIntelligence(now);
+	const daily = new DailyIntelligence(store, async () => ({
+		kind: "ready",
+		items: [{
+			name: "sample-agent",
+			url: "https://github.com/example/sample-agent",
+			updatedAt: "2026-12-03T00:00:00Z",
+			recentChange: "新增任务记忆模块",
+			reason: "近期加入跨任务记忆",
+			reference: "可参考它的记忆检索边界",
+		}],
+	}), async () => ({
+		kind: "ready",
+		items: [{
+			bvid: "BVDAILY",
+			title: "Agent 开发记录",
+			uploader: "UP 主",
+			duration: "08:20",
+			url: "https://www.bilibili.com/video/BVDAILY",
+			publishedAt: new Date(now - 60_000).toISOString(),
+			description: "介绍最近一次 Agent 项目迭代。",
+		}],
+	}));
+	const worker = startWorker(inbox, async () => ({ kind: "busy", traceId: "unused" }), undefined, (date) => daily.run(date, now));
+	try {
+		for (let attempt = 0; attempt < 20; attempt++) {
+			if (inbox.get(event.id)?.status === "completed") break;
+			await sleep(50);
+		}
+		assert.equal(inbox.get(event.id)?.status, "completed");
+		const notification = inbox.notifications.pending(10).find((entry) => entry.eventId === event.id);
+		assert.ok(notification);
+		assert.match(notification.message, /GitHub 项目/);
+		assert.match(notification.message, /sample-agent/);
+		assert.match(notification.message, /B 站视频/);
+		assert.match(notification.message, /BVDAILY/);
+		assert.equal(store.get("2026-12-04")?.github.kind, "ready");
+		assert.equal(store.get("2026-12-04")?.bilibili.kind, "ready");
+	} finally {
+		await worker.close();
+		scheduler.close();
+		inbox.close();
+		store.close();
+	}
+});
+
 test("keeps both source sections when one source fails and persists the report", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-daily-report-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));

@@ -24,7 +24,7 @@ export type BilibiliVideo = {
 	watchReminder: boolean;
 };
 
-type SourceResult<T> =
+export type SourceResult<T> =
 	| { kind: "ready"; items: T[] }
 	| { kind: "empty"; reason: string }
 	| { kind: "login_required"; reason: string }

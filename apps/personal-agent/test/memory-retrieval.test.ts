@@ -79,6 +79,22 @@ test("updates and deletes the full-text index with memory revisions", () => {
 	}
 });
 
+test("uses MMR to place a distinct relevant memory ahead of near duplicates", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const first = memory.add(memoryDraft("alpha", "repo-research", "Redis 缓存 TTL", "Redis 缓存策略采用 TTL 过期，失效后回源数据库。"), 1, "测试");
+		memory.add(memoryDraft("alpha", "repo-research", "Redis 缓存 TTL 实现", "Redis 缓存策略采用 TTL 过期，失效后回源数据库并记录命中。"), 2, "测试");
+		const distinct = memory.add(memoryDraft("alpha", "repo-research", "Kafka 消费", "Kafka consumer architecture uses group offsets and coordinator rebalancing."), 3, "测试");
+
+		const selected = memory.retrieve("repo-research", "alpha", "Redis 缓存 TTL architecture");
+		assert.equal(selected[0].entry.id, first.id);
+		assert.equal(selected[1].entry.id, distinct.id);
+	} finally {
+		database.close();
+	}
+});
+
 function memoryDraft(projectId: string, taskKind: TaskKind, title: string, content: string): MemoryDraft {
 	return {
 		kind: "semantic", projectId, taskKind, title, content, source: "测试源码",

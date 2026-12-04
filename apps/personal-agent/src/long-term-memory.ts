@@ -23,11 +23,22 @@ export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt
 export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
+type RankedMemoryCandidate = {
+	entry: MemoryEntry;
+	score: number;
+	fullTextRank: number | undefined;
+	matches: boolean;
+	eligible: boolean;
+	reasons: string[];
+	features: Set<string>;
+};
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
 const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.updated_at AS updatedAt";
 const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, reason, changed_at AS changedAt";
 const MAX_RETRIEVAL_CANDIDATES = 60;
+const MAX_SELECTED_MEMORIES = 6;
+const MMR_RELEVANCE_WEIGHT = 0.5;
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
@@ -272,17 +283,17 @@ export class LongTermMemory {
 		const contextTerms = ranking === "source-first"
 			? query.match(/[a-z0-9_]{2,}|\p{Script=Han}{2}/gu)?.slice(0, 30) ?? []
 			: [];
-		const ranked = [...candidatesById.values()]
+		const ranked: RankedMemoryCandidate[] = [...candidatesById.values()]
 			.map((entry) => {
 				const title = entry.title.toLowerCase();
 				const titleMatches = query.includes(title) || terms.some((term) => title.includes(term));
 				const fullTextMatch = fullTextRanks.has(entry.id);
-				const matches = titleMatches || fullTextMatch;
 				const scoped = entry.projectId !== null;
 				const task = entry.taskKind !== null;
 				const preferred = entry.kind === "profile" || entry.kind === "procedural";
 				const content = contextTerms.length === 0 ? "" : entry.content.toLowerCase();
 				const contentMatches = contextTerms.some((term) => content.includes(term));
+				const matches = titleMatches || fullTextMatch || contentMatches;
 				const sourced = ranking === "source-first" && entry.kind === "semantic" && entry.source !== "";
 				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(titleMatches) * 4 +
 					Number(fullTextMatch) * 4 +
@@ -291,9 +302,11 @@ export class LongTermMemory {
 					...(titleMatches ? ["title_match"] : []), ...(fullTextMatch ? ["full_text_match"] : []),
 					...(preferred ? ["priority_kind"] : []),
 					...(sourced ? ["source_evidence"] : []), ...(contentMatches ? ["content_match"] : [])];
-				return { entry, score, fullTextRank: fullTextRanks.get(entry.id), matches, reasons };
+				return {
+					entry, score, fullTextRank: fullTextRanks.get(entry.id), matches,
+					eligible: matches || preferred || sourced, reasons, features: memoryFeaturesOf(entry),
+				};
 			})
-			.filter(({ entry, matches }) => entry.kind !== "episodic" || matches)
 			.sort((left, right) => {
 				const scoreOrder = right.score - left.score;
 				if (scoreOrder !== 0) return scoreOrder;
@@ -301,7 +314,10 @@ export class LongTermMemory {
 				if (right.fullTextRank === undefined) return -1;
 				return left.fullTextRank - right.fullTextRank;
 			});
-		return ranked.slice(0, 6).map(({ entry, reasons }) => ({ entry, reasons }));
+		const scopedMemories = ranked.filter(({ entry, matches }) => entry.kind !== "episodic" || matches);
+		const relevant = scopedMemories.filter(({ eligible }) => eligible);
+		const selected = relevant.length > 0 || candidatesById.size > MAX_SELECTED_MEMORIES ? relevant : scopedMemories;
+		return diverseSelection(selected);
 	}
 
 	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
@@ -313,6 +329,49 @@ export class LongTermMemory {
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, reason, changedAt);
 	}
+}
+
+function diverseSelection(ranked: RankedMemoryCandidate[]): MemorySelection[] {
+	const relevanceScale = Math.max(1, ...ranked.map(({ score }) => score));
+	let remaining = ranked;
+	const selected: RankedMemoryCandidate[] = [];
+	while (selected.length < MAX_SELECTED_MEMORIES && remaining.length > 0) {
+		let best = remaining[0]!;
+		let bestScore = Number.NEGATIVE_INFINITY;
+		for (const candidate of remaining) {
+			let redundancy = 0;
+			for (const prior of selected) redundancy = Math.max(redundancy, featureSimilarity(candidate.features, prior.features));
+			const score = MMR_RELEVANCE_WEIGHT * candidate.score / relevanceScale -
+				(1 - MMR_RELEVANCE_WEIGHT) * redundancy;
+			if (score > bestScore) {
+				best = candidate;
+				bestScore = score;
+			}
+		}
+		selected.push(best);
+		remaining = remaining.filter(({ entry }) => entry.id !== best.entry.id);
+	}
+	return selected.map(({ entry, reasons }) => ({ entry, reasons }));
+}
+
+function memoryFeaturesOf(entry: MemoryEntry): Set<string> {
+	const words = `${entry.title} ${entry.content}`.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+	const features = new Set<string>();
+	for (const word of words) {
+		const characters = Array.from(word);
+		if (characters.length < 3) features.add(word);
+		else for (let index = 0; index <= characters.length - 3; index++) {
+			features.add(characters.slice(index, index + 3).join(""));
+		}
+	}
+	return features;
+}
+
+function featureSimilarity(left: Set<string>, right: Set<string>): number {
+	let intersection = 0;
+	for (const feature of left) if (right.has(feature)) intersection++;
+	const union = left.size + right.size - intersection;
+	return union === 0 ? 0 : intersection / union;
 }
 
 function fullTextQueryOf(message: string): string | undefined {

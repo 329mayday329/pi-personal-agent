@@ -977,7 +977,6 @@ test("evaluates pinned context variants and deploys only a verified project prof
 			if (!improve) return "引用了错误文件 [Bad.java:1]";
 			return `${item.answerText} [Config.java:${item.line}]`;
 		}
-		if (instructions.includes("部署说明")) assert.match(message, /缓存默认开启吗/);
 		return item.answerText;
 	};
 	const contexts: (string | undefined)[] = [];

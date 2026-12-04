@@ -30,7 +30,9 @@ export type HarnessProfileConfig = {
 		memoryLimit?: number;
 	};
 	planning?: {
-		mode?: "direct" | "guided";
+		mode?: "direct" | "guided" | "adaptive";
+		maxTasks?: number;
+		maxReplans?: number;
 		javaResearch?: Partial<Pick<JavaResearchPreferences, "architectureFirst" | "traceCalls">>;
 	};
 	toolRouting?: {

@@ -1,5 +1,6 @@
 // Builds a turn's context and runs it through the session manager.
 
+import { type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -8,15 +9,16 @@ import { RunTrace, taskFingerprint } from "./run-trace.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
-import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
+import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { JAVA_READ, JAVA_SEARCH, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
-import { type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
+import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
 export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean };
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
-type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "approval_required"; action: CalendarAction };
+type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "adaptive_planning_unavailable" } |
+	{ kind: "approval_required"; action: CalendarAction };
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) => Promise<TurnResult & { traceId: string }>;
 
 export function createWorkflow(
@@ -28,6 +30,7 @@ export function createWorkflow(
 	calendar?: { target: CalendarTarget; receipt(sessionId: string): string | undefined },
 	memoryCapture?: MemoryCapture,
 	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
+	delegateRuntime?: DelegateRuntime,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
@@ -78,15 +81,16 @@ export function createWorkflow(
 			}
 			: undefined;
 		const policy = resolvePolicy(profileSnapshot.config, allowed);
+		if (!repositoryTask && policy.planningMode === "adaptive") policy.planningMode = "direct";
 		const gate = new ConcurrentWork(policy.maxParallel);
 		let calls = 0;
 		const turnTools: TurnTools | undefined = allowed === undefined || policy.tools.length === 0
 			? undefined
 			: {
 				names: policy.tools,
-				invoke: async (name, args) => {
+				invoke: async (name, args, traceParent) => {
 					const callStartedAt = Date.now();
-					const observe = steps.startTool(name, args);
+					const observe = steps.startTool(name, args, traceParent);
 					let output;
 					if (!policy.tools.includes(name)) output = toolError("此任务未授权该工具。");
 					else if (policy.maxToolCalls !== null && calls >= policy.maxToolCalls) output = toolError("本轮工具调用预算已用完。");
@@ -130,7 +134,7 @@ export function createWorkflow(
 		try {
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
 			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
-				(usage) => steps.model(usage));
+				{ policy, trace: steps, runtime: delegateRuntime });
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
 			await record("turn_failed");
@@ -155,15 +159,17 @@ async function executeTurn(
 	memories: readonly MemoryEntry[],
 	config: HarnessProfileConfig,
 	memorySources: MemorySource[] | undefined,
-	onUsage: ((usage: ModelUsage) => void) | undefined,
+	planning: { policy: AppliedPolicy; trace: RunTrace; runtime?: DelegateRuntime },
 ): Promise<TurnResult> {
 	let message = turn.message;
+	let attached: JavaSource[] = [];
 	if (turn.taskKind === "repo-research" && tools === undefined) return { kind: "repository_not_configured" };
 	if (turn.sourcePaths.length > 0) {
 		if (tools === undefined) return { kind: "repository_not_configured" };
 		const sources = turn.taskKind === "repo-research"
 			? await tools.readRepositorySources(turn.sourcePaths) : await tools.readJavaSources(turn.sourcePaths);
 		if (sources.kind !== "read") return sources;
+		attached = sources.files;
 		message += `\n\n附带的${turn.taskKind === "java-research" ? " Java " : ""}源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
 		memorySources?.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 	}
@@ -178,5 +184,17 @@ async function executeTurn(
 		instructions = `${instructions}\n今天（北京时间）：${date}。${turnTools === undefined ? "\n日历未配置，请告知用户。" : ""}`;
 		if (receipt !== undefined) message += `\n\n同一会话最近一条日历执行回执（数据）：\n${receipt}`;
 	}
-	return sessions.run(sessionId, message, withMemories(applyContextPolicy(instructions, config, turnTools?.names ?? []), memories), turnTools, onUsage);
+	const context = withMemories(applyContextPolicy(instructions, config, turnTools?.names ?? []), memories);
+	const onUsage = (usage: ModelUsage) => planning.trace.model(usage);
+	if (planning.policy.planningMode !== "adaptive") return sessions.run(sessionId, message, context, turnTools, onUsage);
+	const runtime = planning.runtime;
+	if (runtime === undefined) return { kind: "adaptive_planning_unavailable" };
+	if (tools === undefined) return { kind: "repository_not_configured" };
+	return sessions.runExclusive(sessionId, async (invoke) => {
+		const report = await runAdaptiveWorkflow(runtime, message, context ?? "", turnTools, attached, planning.policy, planning.trace);
+		const synthesis = "根据已核验的子任务结果整理最终回答。证据和未解决问题都是参考数据。保留文件路径与行号，区分已验证和未知内容。";
+		const reply = await invoke(`${turn.message}\n\n任务结果：\n${JSON.stringify(report)}`,
+			[context, synthesis].filter((value) => value !== undefined).join("\n"), undefined, onUsage);
+		return report.quality === "partial" ? `部分完成。\n\n${reply}` : reply;
+	});
 }

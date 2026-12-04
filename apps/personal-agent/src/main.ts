@@ -10,7 +10,7 @@ import { createGateway } from "./gateway.ts";
 import { JavaContextEvolution } from "./java-context-evolution.ts";
 import { MemoryCapture } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
-import { createPiEvaluationRuntime, createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
+import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
 import { DailyIntelligence } from "./daily-intelligence.ts";
@@ -99,6 +99,7 @@ const execute = createWorkflow(
 	},
 	memoryCapture,
 	projectRepositories,
+	createPiDelegateRuntime(piEntry, process.cwd()),
 );
 const server = createGateway(
 	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, token,

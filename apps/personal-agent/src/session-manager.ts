@@ -7,6 +7,7 @@ import type { ModelUsage, TurnTools } from "./runtime-tools.ts";
 export type AgentRuntime = (
 	sessionId: string, message: string, systemContext?: string, tools?: TurnTools, onUsage?: (usage: ModelUsage) => void,
 ) => Promise<string>;
+type SessionInvocation = (message: string, systemContext?: string, tools?: TurnTools, onUsage?: (usage: ModelUsage) => void) => Promise<string>;
 
 export type SessionTurn = { kind: "completed"; reply: string } | { kind: "missing" } | { kind: "busy" };
 type ProjectScope =
@@ -56,11 +57,16 @@ export class SessionManager {
 	async run(
 		sessionId: string, message: string, systemContext?: string, tools?: TurnTools, onUsage?: (usage: ModelUsage) => void,
 	): Promise<SessionTurn> {
+		return this.runExclusive(sessionId, (invoke) => invoke(message, systemContext, tools, onUsage));
+	}
+
+	async runExclusive(sessionId: string, workflow: (invoke: SessionInvocation) => Promise<string>): Promise<SessionTurn> {
 		if (!this.has(sessionId)) return { kind: "missing" };
 		if (this.#active.has(sessionId)) return { kind: "busy" };
 		this.#active.add(sessionId);
 		try {
-			return { kind: "completed", reply: await this.#runtime(sessionId, message, systemContext, tools, onUsage) };
+			const reply = await workflow((message, systemContext, tools, onUsage) => this.#runtime(sessionId, message, systemContext, tools, onUsage));
+			return { kind: "completed", reply };
 		} finally {
 			this.#active.delete(sessionId);
 		}

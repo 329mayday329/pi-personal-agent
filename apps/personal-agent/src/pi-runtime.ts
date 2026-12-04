@@ -2,6 +2,7 @@
 
 import { execFile, fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import type { DelegateRuntime } from "./adaptive-workflow.ts";
 import { isToolInvocation, type ModelUsage, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { AgentRuntime } from "./session-manager.ts";
 
@@ -19,6 +20,11 @@ export function createPiRuntime(piEntry: string, sessionDir: string, cwd: string
 
 export function createPiPrompt(piEntry: string, cwd: string): (message: string, systemContext: string) => Promise<string> {
 	return (message, systemContext) => runPi(piEntry, cwd, message, systemContext, { kind: "ephemeral" });
+}
+
+export function createPiDelegateRuntime(piEntry: string, cwd: string): DelegateRuntime {
+	return ({ message, context, tools, usage, signal }) =>
+		runPi(piEntry, cwd, message, context, { kind: "ephemeral" }, tools, usage, undefined, signal);
 }
 
 export type EvaluationModel = { provider: string; model: string };
@@ -42,6 +48,7 @@ function runPi(
 	tools?: TurnTools,
 	onUsage?: (usage: ModelUsage) => void,
 	model?: EvaluationModel,
+	signal?: AbortSignal,
 ): Promise<string> {
 	const env = { ...process.env };
 	delete env.PERSONAL_AGENT_TOKEN;
@@ -62,7 +69,7 @@ function runPi(
 		...(model === undefined ? [] : ["--provider", model.provider, "--model", model.model]),
 		...(systemContext === undefined ? [] : ["--append-system-prompt", systemContext]),
 	];
-	if (tools !== undefined || onUsage !== undefined) return runWithTools(piEntry, args, { cwd, env }, message, tools, onUsage, model);
+	if (tools !== undefined || onUsage !== undefined) return runWithTools(piEntry, args, { cwd, env }, message, tools, onUsage, model, signal);
 	return new Promise((resolve, reject) => {
 		const child = execFile(
 			process.execPath,
@@ -86,13 +93,14 @@ function runWithTools(
 	tools: TurnTools | undefined,
 	onUsage: ((usage: ModelUsage) => void) | undefined,
 	expectedModel: EvaluationModel | undefined,
+	signal: AbortSignal | undefined,
 ): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const child = fork(piEntry, args, {
 			...options,
 			execArgv: [],
 			stdio: ["pipe", "pipe", "ignore", "ipc"],
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: signal === undefined ? AbortSignal.timeout(TIMEOUT_MS) : AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
 		});
 		const chunks: Buffer[] = [];
 		let bytes = 0;

@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { DelegateRuntime } from "../src/adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from "../src/calendar-action.ts";
 import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
@@ -23,7 +24,7 @@ import { replayRun } from "../src/run-trace.ts";
 import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
-import { createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
+import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
 import type { ProfileRecord } from "../src/profile-store.ts";
 import { JAVA_READ, REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
@@ -234,6 +235,7 @@ async function start(
 	memoryCapture?: MemoryCapture,
 	evaluateContext?: EvaluationRuntime,
 	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
+	delegateRuntime?: DelegateRuntime,
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -241,7 +243,8 @@ async function start(
 	const dailyIntelligenceStore = new DailyIntelligenceStore(":memory:");
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
-		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture, projectRepositories);
+		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture, projectRepositories,
+		delegateRuntime);
 	const contextEvolution = tools === undefined || evaluateContext === undefined
 		? undefined : new JavaContextEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const server = createGateway(
@@ -976,6 +979,103 @@ test("exports a filterable run dataset for Java, Python and non-repository tasks
 	} finally {
 		await running.close();
 	}
+});
+
+test("replans a repository DAG after a subagent cannot support its finding", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-dag-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	await writeFile(join(dir, "Cache.java"), "class Cache {\n int ttl = 60;\n}\n");
+	const entry = { id: "entry", objective: "检查入口", dependsOn: [] };
+	const expired = { id: "wrong-ttl", objective: "假设永不过期", dependsOn: [] };
+	const oldSummary = { id: "old-summary", objective: "按原计划汇总", dependsOn: [entry.id, expired.id] };
+	const alternative = { id: "real-ttl", objective: "核实实际配置", dependsOn: [entry.id] };
+	const summary = { id: "summary", objective: "汇总入口与实际配置", dependsOn: [entry.id, alternative.id] };
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const calls: string[] = [];
+	const plans: string[] = [];
+	const delegate: DelegateRuntime = async ({ role, message, tools }) => {
+		const input = JSON.parse(message) as { cause?: string; task?: { id: string }; dependencies?: { taskId: string }[]; findings?: unknown[] };
+		if (role === "planner") {
+			assert.equal(tools, undefined);
+			assert.ok(input.cause);
+			plans.push(input.cause);
+			return JSON.stringify({ tasks: input.cause === "initial" ? [entry, expired, oldSummary] : [alternative, summary] });
+		}
+		if (role === "reviewer") {
+			assert.equal(tools, undefined);
+			assert.equal(input.findings?.length, 3);
+			return '{"kind":"accepted"}';
+		}
+		assert.ok(input.task);
+		assert.ok(tools);
+		const { id } = input.task;
+		calls.push(id);
+		if (calls.length === 2) started.resolve();
+		if (id === "entry" || id === "wrong-ttl") await release.promise;
+		const result = await tools.invoke(REPO_READ, { path: "Cache.java", startLine: 1, endLine: 2 });
+		assert.equal(result.isError, undefined);
+		if (id === "summary") assert.deepEqual(input.dependencies?.map(({ taskId }) => taskId), [entry.id, alternative.id]);
+		return JSON.stringify({
+			kind: "verified", summary: `finding ${id}`,
+			evidence: [{ path: "Cache.java", line: 2, quote: id === expired.id ? "ttl = 999" : "ttl = 60" }],
+		});
+	};
+	const sessions = new SessionManager(":memory:", async (_id, message, prompt, tools) => {
+		assert.equal(tools, undefined);
+		assert.match(prompt ?? "", /使用带标题的节/);
+		assert.match(message, /finding real-ttl/);
+		assert.doesNotMatch(message, /finding wrong-ttl|finding old-summary/);
+		return "已核实跳转缓存的过期时间。";
+	});
+	const router = new ToolRouter(await realpath(dir));
+	const running = await start(sessions, undefined, router, undefined, undefined, undefined, undefined, undefined, new Map(), delegate);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	const submit = () => post(running.base, `/v1/sessions/${session}/messages`, { taskKind: "repo-research", message: "分析缓存", caseId: "cache-dag" });
+	const session = sessions.create();
+	try {
+		const saved = await fetch(`${running.base}/v1/harness-profiles`, { method: "PUT", headers, body: JSON.stringify({
+			scope: { kind: "task", taskKind: "repo-research" }, version: null,
+			config: { planning: { mode: "adaptive", maxTasks: 4, maxReplans: 1 }, workflow: { execution: "parallel", maxParallel: 2 },
+				toolRouting: { allowedTools: [REPO_READ], maxCalls: 4 }, interaction: { format: "sections" } },
+		}) });
+		assert.equal(saved.status, 200);
+		const runningTask = submit();
+		await started.promise;
+		assert.deepEqual(calls, ["entry", "wrong-ttl"]);
+		assert.equal((await submit()).status, 409);
+		release.resolve();
+		const response = await runningTask;
+		assert.equal(response.status, 200);
+		const { traceId, reply } = await response.json() as { traceId: string; reply: string };
+		assert.match(reply, /已核实/);
+		assert.deepEqual(plans, ["initial", "blocked"]);
+		assert.deepEqual(calls, ["entry", "wrong-ttl", "real-ttl", "summary"]);
+		const run = running.trajectories.get(traceId)?.run;
+		assert.ok(run);
+		assert.deepEqual(replayRun(run).divergences, []);
+		assert.ok(run.steps.some((step) => step.kind === "finding" && step.taskId === "wrong-ttl" && step.outcome === "blocked"));
+		assert.ok(run.steps.some((step) => step.kind === "quality" && step.outcome === "accepted"));
+		assert.ok(run.steps.filter((step) => step.kind === "tool").every(({ dependsOn }) =>
+			run.steps.some((step) => step.kind === "delegate" && dependsOn[0] === step.id)));
+		assert.doesNotMatch(JSON.stringify(run), /Cache\.java|ttl = 60/);
+	} finally {
+		release.resolve();
+		await running.close();
+	}
+});
+
+test("runs a delegated tool call through an isolated Pi subprocess", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-delegate-pi-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	await writeFile(join(dir, "Delegate.py"), "def review(): pass\n");
+	const tools = new ToolRouter(await realpath(dir)).repositoryTools();
+	const runtime = createPiDelegateRuntime(fileURLToPath(new URL("./faux-pi.mjs", import.meta.url)), dir);
+	const reply = await runtime({
+		role: "subagent", message: "@delegate-read", context: "只读核对源码。",
+		tools, usage: () => {}, signal: AbortSignal.timeout(5_000),
+	});
+	assert.match(reply, /Delegate\.py\n1: def review\(\): pass/);
 });
 
 function post(base: string, path: string, value?: object): Promise<Response> {

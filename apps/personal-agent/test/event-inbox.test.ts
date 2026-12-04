@@ -44,3 +44,21 @@ test("reclaims a durable event only after expiration and fences stale completion
 		second.close();
 	}
 });
+
+test("renews only the current, unexpired event claim while a workflow is running", () => {
+	const inbox = new EventInbox(":memory:");
+	try {
+		inbox.enqueue("repo-task", "session", { taskKind: "repo-research", message: "analyse", sourcePaths: [] }, 100);
+		const current = inbox.claim(100, 10);
+		assert.ok(current);
+		assert.ok(inbox.renew(current, 105, 10));
+		assert.equal(inbox.claim(110, 10), undefined);
+		assert.equal(inbox.renew(current, 115, 10), false);
+		const recovered = inbox.claim(115, 10);
+		assert.ok(recovered);
+		assert.equal(inbox.renew(current, 116, 10), false);
+		assert.ok(inbox.renew(recovered, 116, 10));
+	} finally {
+		inbox.close();
+	}
+});

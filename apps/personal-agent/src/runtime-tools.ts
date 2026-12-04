@@ -9,7 +9,7 @@ export type ToolOutput = { text: string; isError?: true };
 export type ToolInvocation = { kind: "invoke"; id: number; name: string; args: unknown };
 export type TurnTools = {
 	names: readonly string[];
-	invoke(name: string, args: unknown): Promise<ToolOutput>;
+	invoke(name: string, args: unknown, traceParent?: number): Promise<ToolOutput>;
 };
 
 export type ToolTrace = {

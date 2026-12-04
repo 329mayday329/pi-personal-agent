@@ -6,6 +6,12 @@ import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type ModelUsage, type ToolOutput } from "./runtime-tools.ts";
 
 type StepBase = { id: number; dependsOn: number[]; elapsedMs: number };
+export type PlanCause = "initial" | "blocked" | "new_evidence" | "review_requested" | "invalid_plan";
+type PlanEvent =
+	| { kind: "plan"; revision: number; cause: PlanCause; tasks: { id: string; dependsOn: string[] }[] }
+	| { kind: "delegate"; revision: number; taskId: string }
+	| { kind: "finding"; revision: number; taskId: string; outcome: "verified" | "blocked" | "unverified"; evidenceCount: number }
+	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 type ToolAction = { name: "search"; queryLength: number } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
@@ -16,7 +22,8 @@ export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[] })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
 	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "completed" | "failed" })
-	| (StepBase & { kind: "finish"; outcome: string });
+	| (StepBase & { kind: "finish"; outcome: string })
+	| (StepBase & PlanEvent);
 export type RepoSnapshot = { revision: string; clean: boolean };
 export type TaskRun = { repository: RepoSnapshot | null; steps: RunStep[] };
 export type RunReview = { outcome: "accepted" | "needs_correction"; missingEvidence: boolean; corrections: number; reward?: number };
@@ -30,15 +37,21 @@ export class RunTrace {
 		this.#steps = [{ id: 1, dependsOn: [], elapsedMs: 0, kind: "context", memories, preferences }];
 	}
 
-	model(usage: ModelUsage): void {
+	model(usage: ModelUsage, parent?: number): number {
+		if (parent !== undefined) {
+			const id = this.#nextId++;
+			this.#steps.push({ id, dependsOn: [parent], elapsedMs: 0, kind: "model", usage });
+			return id;
+		}
 		const dependencies = this.#steps.filter((step) => step.id >= this.#lastModel).map(({ id }) => id);
 		this.#lastModel = this.#nextId++;
 		this.#steps.push({ id: this.#lastModel, dependsOn: dependencies, elapsedMs: 0, kind: "model", usage });
+		return this.#lastModel;
 	}
 
-	startTool(name: string, args: unknown): (output: ToolOutput, elapsedMs: number) => void {
+	startTool(name: string, args: unknown, parent?: number): (output: ToolOutput, elapsedMs: number) => void {
 		const id = this.#nextId++;
-		const dependsOn = [this.#lastModel];
+		const dependsOn = [parent ?? this.#lastModel];
 		const action = toolAction(name, args);
 		return (output, elapsedMs) => {
 			this.#steps.push({
@@ -46,6 +59,16 @@ export class RunTrace {
 				result: output.isError ? "failed" : "completed",
 			});
 		};
+	}
+
+	planning(event: PlanEvent, dependsOn: number[], elapsedMs = 0): number {
+		const id = this.#nextId++;
+		this.#steps.push({ id, dependsOn, elapsedMs, ...event });
+		return id;
+	}
+
+	children(parent: number): number[] {
+		return this.#steps.filter(({ dependsOn }) => dependsOn.length === 1 && dependsOn[0] === parent).map(({ id }) => id);
 	}
 
 	finish(repository: RepoSnapshot | null, outcome: string, elapsedMs: number): TaskRun {

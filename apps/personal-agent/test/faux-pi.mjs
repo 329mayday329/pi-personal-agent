@@ -30,12 +30,19 @@ const { values } = parseArgs({
 if (process.env.PERSONAL_AGENT_TOKEN) throw new Error("Gateway credential reached the fixture");
 const message = await text(process.stdin);
 if (values["no-session"]) {
-	if (!values["no-tools"] || values["session-id"] || values["session-dir"]) throw new Error("Expected an isolated prompt");
+	if (values["session-id"] || values["session-dir"]) throw new Error("Expected an isolated prompt");
+	if (message === "@delegate-read") {
+		const call = registerTools();
+		const read = await call("personal_repo_read", { path: "Delegate.py", startLine: 1, endLine: 1 });
+		console.log(read.content[0].text);
+	} else {
+		if (!values["no-tools"]) throw new Error("Expected a tool-free experiment");
+		console.log("isolated report");
+	}
 	process.send({
 		kind: "model_usage", tokens: 25, costUsd: 0.01, billed: true, provider: values.provider,
 		model: message === "unexpected model" ? "different-model" : values.model,
 	});
-	console.log("isolated report");
 	process.disconnect();
 } else {
 	await runSession(message);
@@ -45,15 +52,7 @@ async function runSession(message) {
 	const log = join(values["session-dir"], `${values["session-id"]}.jsonl`);
 	await appendFile(log, `${JSON.stringify(message)}\n`);
 	if (message === "@follow-java-call") {
-		const registered = new Map();
-		if (values.extension !== fileURLToPath(new URL("../src/pi-tools.mjs", import.meta.url))) {
-			throw new Error("Expected the gateway tool extension.");
-		}
-		install({ registerTool: (tool) => registered.set(tool.name, tool), on: () => {} });
-		const call = (name, args) => {
-			if (!values.tools.split(",").includes(name)) throw new Error(`Tool not offered: ${name}`);
-			return registered.get(name).execute(name, args);
-		};
+		const call = registerTools();
 		const search = await call("personal_java_search", { query: "start()" });
 		const evidence = search.content[0].text;
 		const [path, line] = evidence.split(":");
@@ -67,4 +66,16 @@ async function runSession(message) {
 		console.log(history.join(" → "));
 		if (values["append-system-prompt"]) console.log(values["append-system-prompt"]);
 	}
+}
+
+function registerTools() {
+	const registered = new Map();
+	if (values.extension !== fileURLToPath(new URL("../src/pi-tools.mjs", import.meta.url))) {
+		throw new Error("Expected the gateway tool extension.");
+	}
+	install({ registerTool: (tool) => registered.set(tool.name, tool), on: () => {} });
+	return (name, args) => {
+		if (!values.tools.split(",").includes(name)) throw new Error(`Tool not offered: ${name}`);
+		return registered.get(name).execute(name, args);
+	};
 }

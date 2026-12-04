@@ -19,7 +19,10 @@ const CONFIG: Schema = {
 		evidenceOrder: uniqueList(oneOf("architecture", "call-chain", "source-files")),
 		codeDetail: detail, memoryRanking: oneOf("source-first"), memoryLimit: integer(0, 6),
 	},
-	planning: { mode: oneOf("direct", "guided"), javaResearch: { architectureFirst: bool, traceCalls: bool } },
+	planning: {
+		mode: oneOf("direct", "guided", "adaptive"), maxTasks: integer(1, 12), maxReplans: integer(0, 2),
+		javaResearch: { architectureFirst: bool, traceCalls: bool },
+	},
 	toolRouting: { preferredTools: uniqueList(tool), allowedTools: uniqueList(tool), maxCalls: integer(0, 100) },
 	workflow: { execution: oneOf("serial", "parallel"), maxParallel: integer(1, 4) },
 	interaction: { responseDetail: detail, format: oneOf("plain", "bullets", "sections"), javaResearch: { conciseCode: bool, interviewSummary: bool } },

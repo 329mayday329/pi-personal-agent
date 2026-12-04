@@ -58,6 +58,22 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 启动时通过一个或多个 `--project-repository "项目ID=本地目录"` 绑定仓库。如已绑定项目，带项目 ID 的请求只读取同名绑定。没有绑定时沿用 `--repository` 作为默认目录。选择 Web 的「通用仓库分析」或请求 `taskKind: "repo-research"`，即可通过 `personal_repo_search` 和 `personal_repo_read` 搜索和读取授权项目的常见源码和 Markdown 文件。支持 Java、Python、TypeScript 等语言。每轮可以附带最多 8 个相对路径，每个文件最多 32 KiB。工具范围仍受 Profile 和仓库路径同时限制。
 
+### 动态规划和子 Agent
+
+为项目或仓库分析任务发布包含以下字段的 Profile。每轮开始时固定该配置。
+
+```json
+{
+  "planning": {"mode":"adaptive","maxTasks":8,"maxReplans":2},
+  "workflow": {"execution":"parallel","maxParallel":2},
+  "toolRouting": {"allowedTools":["personal_repo_search","personal_repo_read"],"maxCalls":20}
+}
+```
+
+规划器生成带依赖的任务图。网关校验任务 ID、依赖与循环，依赖就绪的步骤按并发策略委派给独立 Pi 子进程。子 Agent 没有共享会话，使用同一份受限的只读工具预算，只收到对应任务的数据及已完成的依赖结果。候选发现需要引用本轮附带或经过读取工具确认的源码行。
+
+子任务受阻、发现新证据入口或质量检查发现缺口时，规划器可以保留已有发现并替换剩余步骤。任务总数、重规划次数和规划链路的两分钟时限共同约束执行。质量检查通过后由主会话汇总，耗尽预算时标注部分完成。用 `GET /v1/trajectories/<runId>/replay` 可以查看计划版本、重规划原因、子任务依赖、证据核验结果和质量检查状态。
+
 ## 异步事件
 
 `POST /v1/events` 接收 `{"sourceId":"manual-1","sessionId":"<已有会话>","message":"分析"}`，可附带相同的 `taskKind` 和 `sourcePaths`。持久化完成后返回 `202` 和内部事件 ID，从 `GET /v1/events/<id>` 查询进度和结果。重复 `sourceId` 返回首次提交的记录。

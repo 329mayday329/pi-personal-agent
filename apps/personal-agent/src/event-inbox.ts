@@ -86,6 +86,13 @@ export class EventInbox {
 		}
 	}
 
+	renew(claim: EventClaim, now: number, leaseMs: number): boolean {
+		const result = this.#db.prepare(`
+			UPDATE events SET expires_at = ? WHERE id = ? AND lease = ? AND expires_at > ?
+		`).run(now + leaseMs, claim.id, claim.lease, now);
+		return result.changes === 1;
+	}
+
 	fail(claim: EventClaim, error: string): void {
 		this.#db.prepare(`
 			UPDATE events SET status = 'failed', error = ?, lease = NULL, expires_at = NULL

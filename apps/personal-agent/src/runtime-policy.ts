@@ -6,6 +6,8 @@ import type { TurnTools } from "./runtime-tools.ts";
 export type AppliedPolicy = {
 	memoryLimit: number;
 	planningMode: NonNullable<NonNullable<HarnessProfileConfig["planning"]>["mode"]>;
+	maxTasks: number;
+	maxReplans: number;
 	tools: string[];
 	maxToolCalls: number | null;
 	maxParallel: number;
@@ -21,6 +23,8 @@ export function resolvePolicy(config: HarnessProfileConfig, tools: TurnTools | u
 	return {
 		memoryLimit: config.context?.memoryLimit ?? 6,
 		planningMode: config.planning?.mode ?? "direct",
+		maxTasks: config.planning?.maxTasks ?? 8,
+		maxReplans: config.planning?.maxReplans ?? 2,
 		tools: config.toolRouting?.maxCalls === 0 ? [] : ordered,
 		maxToolCalls: config.toolRouting?.maxCalls ?? null,
 		maxParallel: config.workflow?.execution === "parallel" ? config.workflow.maxParallel ?? 2 : 1,

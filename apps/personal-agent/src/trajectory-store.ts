@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
+import type { WorkspaceReference } from "./coding-workspace.ts";
 import type { HarnessProfileSnapshot, JavaResearchPreferences } from "./harness-profile.ts";
 import type { RunReview, TaskRun } from "./run-trace.ts";
 import type { MemoryReference } from "./long-term-memory.ts";
@@ -31,6 +32,7 @@ export type TraceInput = {
 	relatedRunId?: string;
 	taskFingerprint?: string;
 	appliedPolicy?: AppliedPolicy;
+	workspace?: WorkspaceReference;
 };
 
 export type Trajectory = TraceInput & { id: string; feedback: ResearchFeedback | null; review?: RunReview };
@@ -138,6 +140,7 @@ export class TrajectoryStore {
 			preferences: trace.feedback,
 			finalOutcome: trace.outcome,
 			elapsedMs: trace.elapsedMs,
+			workspace: trace.workspace ?? null,
 			run: trace.run,
 		}));
 	}

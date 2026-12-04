@@ -3,7 +3,10 @@
 import { createHash } from "node:crypto";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
-import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type ModelUsage, type ToolOutput } from "./runtime-tools.ts";
+import {
+	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
+	type ModelUsage, type ToolOutput,
+} from "./runtime-tools.ts";
 
 type StepBase = { id: number; dependsOn: number[]; elapsedMs: number };
 export type PlanCause = "initial" | "blocked" | "new_evidence" | "review_requested" | "invalid_plan";
@@ -15,7 +18,7 @@ type PlanEvent =
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 type ToolAction = { name: "search"; queryLength: number } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
-	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "unknown" };
+	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "coding-status" | "coding-diff" | "patch-preview" | "patch-apply" | "unknown" };
 type ToolObservation = { kind: "returned"; lines: number; chars: number } |
 	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" };
 export type RunStep =
@@ -112,6 +115,10 @@ export function replayRun(
 }
 
 function toolAction(name: string, args: unknown): ToolAction {
+	if (name === CODING_STATUS) return { name: "coding-status" };
+	if (name === CODING_DIFF) return { name: "coding-diff" };
+	if (name === CODING_PATCH_PREVIEW) return { name: "patch-preview" };
+	if (name === CODING_PATCH_APPLY) return { name: "patch-apply" };
 	if (name === CALENDAR_REQUEST) return { name: "calendar-preview" };
 	if (name === "calendar-write" || name === "daily-intelligence") return { name };
 	// Tool args arrive from the model-facing IPC bridge and can be malformed.

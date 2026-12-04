@@ -1,6 +1,6 @@
 // Registers only the tools explicitly enabled by the parent gateway.
 
-import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
+import { CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
 export default function registerTools(pi) {
@@ -64,6 +64,16 @@ export default function registerTools(pi) {
 		startLine: { type: "integer", minimum: 1 },
 		endLine: { type: "integer", minimum: 1 },
 	}, ["path", "startLine", "endLine"]);
+	register(CODING_STATUS, "查看独立工作区相对基线的改动统计。", {}, []);
+	register(CODING_DIFF, "查看独立工作区相对基线的 Git 补丁。", {}, []);
+	register(CODING_PATCH_PREVIEW, "预览单文件 Java 源码修改。before 必须为唯一匹配的原文，新建文件时为 null。", {
+		path: { type: "string", maxLength: 300 },
+		before: { type: ["string", "null"] },
+		after: { type: "string" },
+	}, ["path", "before", "after"]);
+	register(CODING_PATCH_APPLY, "应用已预览的修改。文件内容变化时需要重新预览。", {
+		patchId: { type: "string" },
+	}, ["patchId"]);
 	register(CALENDAR_REQUEST, "预览一个新日程并申请用户审批。输入为北京时间，格式 YYYY-MM-DDTHH:mm。", {
 		title: { type: "string", minLength: 1, maxLength: 120 },
 		start: { type: "string" },

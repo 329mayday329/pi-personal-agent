@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
+import { CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
+
+const sourcePath = "module/src/main/java/example/Counter.java";
+const original = "class Counter { int count() { return 1; } }\r\n";
+
+test("版本化源码快照支持续接且隔离其他工作区和原目录", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-coding-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const source = join(root, "source");
+	await mkdir(dirname(join(source, sourcePath)), { recursive: true });
+	await writeFile(join(source, sourcePath), original);
+	await writeFile(join(source, ".env"), "TEST_FIXTURE=ignored");
+	const workspaces = new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source], ["other", source]]));
+	const workspace = await workspaces.checkout("shortlink");
+	assert.ok(workspace);
+	assert.equal(workspace.reference.source, "snapshot");
+	await assert.rejects(readFile(join(workspace.root, ".env")), { code: "ENOENT" });
+
+	const tools = workspace.tools();
+	const preview = await tools.invoke(CODING_PATCH_PREVIEW, { path: sourcePath, before: "return 1", after: "return 2" });
+	assert.equal(preview.isError, undefined, preview.text);
+	const stale = await tools.invoke(CODING_PATCH_PREVIEW, { path: sourcePath, before: "return 1", after: "return 3" });
+	assert.equal((await tools.invoke(CODING_PATCH_APPLY, JSON.parse(preview.text))).isError, undefined);
+	assert.equal((await tools.invoke(CODING_PATCH_APPLY, JSON.parse(stale.text))).text, "patch_base_mismatch");
+	assert.equal(await readFile(join(source, sourcePath), "utf8"), original);
+	assert.equal(await readFile(join(workspace.root, sourcePath), "utf8"), original.replace("return 1", "return 2"));
+	assert.match((await tools.invoke(CODING_DIFF, {})).text, /\+class Counter .*return 2/);
+
+	const reopened = new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source], ["other", source]]));
+	assert.equal((await reopened.checkout("shortlink", workspace.reference.id))?.reference.baseline, workspace.reference.baseline);
+	assert.equal(await reopened.checkout("other", workspace.reference.id), undefined);
+	const second = await reopened.checkout("shortlink");
+	assert.ok(second);
+	assert.equal(await second.diff(), "");
+	assert.equal(await readFile(join(second.root, sourcePath), "utf8"), original);
+});
+
+test("Git 源从 HEAD 建立隔离基线并拒绝跨目录 Patch", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-git-coding-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const source = join(root, "source");
+	await mkdir(dirname(join(source, sourcePath)), { recursive: true });
+	await writeFile(join(source, sourcePath), original);
+	await workspaceGit(source, ["init", "--template="]);
+	await workspaceGit(source, ["add", "--", sourcePath]);
+	await workspaceGit(source, ["commit", "--no-gpg-sign", "-m", "测试基线"]);
+	await writeFile(join(source, sourcePath), "uncommitted");
+	const workspaces = new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source]]));
+	const workspace = await workspaces.checkout("shortlink");
+	assert.ok(workspace);
+	assert.equal(workspace.reference.source, "git");
+	assert.equal(await readFile(join(workspace.root, sourcePath), "utf8"), original);
+	assert.equal(await workspaceGit(workspace.root, ["remote"]), "");
+	const tools = workspace.tools();
+	for (const path of ["../" + sourcePath, "module/pom.xml", "module/src/main/java/example/../../Hidden.java"]) {
+		assert.equal((await tools.invoke(CODING_PATCH_PREVIEW, { path, before: null, after: "class Hidden {}" })).text, "invalid_source");
+	}
+	const junction = join(workspace.root, "module", "src", "main", "java", "linked");
+	await symlink(dirname(join(source, sourcePath)), junction, "junction");
+	assert.equal((await tools.invoke(CODING_PATCH_PREVIEW, {
+		path: "module/src/main/java/linked/Counter.java", before: "uncommitted", after: "changed",
+	})).text, "invalid_source");
+	const newPath = "module/src/main/java/example/Added.java";
+	const preview = await tools.invoke(CODING_PATCH_PREVIEW, { path: newPath, before: null, after: "class Added {}\n" });
+	assert.equal(preview.isError, undefined, preview.text);
+	assert.equal((await tools.invoke(CODING_PATCH_APPLY, JSON.parse(preview.text))).isError, undefined);
+	assert.match(await workspace.diff(), /diff --git a\/module\/src\/main\/java\/example\/Added.java/);
+});

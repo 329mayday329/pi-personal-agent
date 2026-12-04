@@ -2,6 +2,7 @@
 
 import { type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
+import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
@@ -15,11 +16,15 @@ import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
-export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean };
+export type TurnInput = {
+	message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean; workspaceId?: string;
+};
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
 type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "adaptive_planning_unavailable" } |
+	{ kind: "coding_workspace_unavailable" } |
 	{ kind: "approval_required"; action: CalendarAction };
-export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) => Promise<TurnResult & { traceId: string }>;
+export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) =>
+	Promise<TurnResult & { traceId: string; workspace?: WorkspaceReference }>;
 
 export function createWorkflow(
 	sessions: SessionManager,
@@ -31,6 +36,7 @@ export function createWorkflow(
 	memoryCapture?: MemoryCapture,
 	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
 	delegateRuntime?: DelegateRuntime,
+	codingWorkspaces?: CodingWorkspaces,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
@@ -45,8 +51,11 @@ export function createWorkflow(
 		}
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
 		const profileSnapshot = evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
-		const repositoryTask = turn.taskKind === "java-research" || turn.taskKind === "repo-research";
-		const tools = repositoryFor(defaultRepository, projectRepositories, scope.projectId);
+		const coding = turn.taskKind === "repo-coding";
+		const repositoryTask = coding || turn.taskKind === "java-research" || turn.taskKind === "repo-research";
+		const workspace = coding && scope.projectId !== undefined
+			? await codingWorkspaces?.checkout(scope.projectId, turn.workspaceId) : undefined;
+		const tools = coding ? workspace?.router : repositoryFor(defaultRepository, projectRepositories, scope.projectId);
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
@@ -67,6 +76,7 @@ export function createWorkflow(
 		let action: CalendarAction | undefined;
 		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
 			: turn.taskKind === "repo-research" ? tools?.repositoryTools()
+			: coding ? workspace?.tools()
 			: turn.taskKind === "calendar" && calendar !== undefined
 			? {
 				names: [CALENDAR_REQUEST],
@@ -82,6 +92,10 @@ export function createWorkflow(
 			: undefined;
 		const policy = resolvePolicy(profileSnapshot.config, allowed);
 		if (!repositoryTask && policy.planningMode === "adaptive") policy.planningMode = "direct";
+		if (coding) {
+			policy.maxParallel = 1;
+			if (policy.planningMode === "adaptive") policy.planningMode = "guided";
+		}
 		const gate = new ConcurrentWork(policy.maxParallel);
 		let calls = 0;
 		const turnTools: TurnTools | undefined = allowed === undefined || policy.tools.length === 0
@@ -128,13 +142,18 @@ export function createWorkflow(
 				outcome,
 				run,
 				taskFingerprint: repositoryTask ? taskFingerprint(turn.message) : undefined,
+				workspace: workspace?.reference,
 			});
 		};
 		let result: TurnResult;
 		try {
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
-			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
+			const invoke = () => executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
 				{ policy, trace: steps, runtime: delegateRuntime });
+			result = coding
+				? workspace === undefined ? { kind: "coding_workspace_unavailable" }
+					: await codingWorkspaces?.use(workspace, invoke) ?? { kind: "busy" }
+				: await invoke();
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
 			await record("turn_failed");
@@ -144,7 +163,7 @@ export function createWorkflow(
 		if (result.kind === "completed" && capture !== undefined) {
 			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply, sources: capture.sources });
 		}
-		return { ...result, traceId };
+		return { ...result, traceId, workspace: workspace?.reference };
 	};
 }
 
@@ -166,7 +185,7 @@ async function executeTurn(
 	if (turn.taskKind === "repo-research" && tools === undefined) return { kind: "repository_not_configured" };
 	if (turn.sourcePaths.length > 0) {
 		if (tools === undefined) return { kind: "repository_not_configured" };
-		const sources = turn.taskKind === "repo-research"
+		const sources = turn.taskKind === "repo-research" || turn.taskKind === "repo-coding"
 			? await tools.readRepositorySources(turn.sourcePaths) : await tools.readJavaSources(turn.sourcePaths);
 		if (sources.kind !== "read") return sources;
 		attached = sources.files;

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { CodingWorkspaces } from "./coding-workspace.ts";
 import { EventInbox } from "./event-inbox.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { createGateway } from "./gateway.ts";
@@ -33,6 +34,7 @@ const { values } = parseArgs({
 		port: { type: "string", default: "8795" },
 		repository: { type: "string" },
 		"project-repository": { type: "string", multiple: true, default: [] },
+		"coding-repository": { type: "string", multiple: true, default: [] },
 	},
 });
 
@@ -60,6 +62,7 @@ const piEntry = resolve(values["pi-entry"]);
 const sessionDir = join(dataDir, "pi-sessions");
 const toolRouter = values.repository === undefined ? undefined : await openRepository(values.repository);
 const projectRepositories = new Map<string, ToolRouter>();
+const writableRepositories = new Map<string, string>();
 for (const mapping of values["project-repository"]) {
 	const separator = mapping.indexOf("=");
 	const projectId = mapping.slice(0, separator).trim();
@@ -68,6 +71,18 @@ for (const mapping of values["project-repository"]) {
 	}
 	projectRepositories.set(projectId, await openRepository(mapping.slice(separator + 1)));
 }
+for (const mapping of values["coding-repository"]) {
+	const separator = mapping.indexOf("=");
+	const projectId = mapping.slice(0, separator).trim();
+	const path = mapping.slice(separator + 1).trim();
+	if (separator < 1 || projectId === "" || projectId.length > 512 || path === "" || writableRepositories.has(projectId)) {
+		throw new Error("--coding-repository requires a unique projectId=directory argument.");
+	}
+	const directory = await realpath(path);
+	if (!(await stat(directory)).isDirectory()) throw new Error("Expected a repository directory.");
+	writableRepositories.set(projectId, directory);
+}
+const codingWorkspaces = new CodingWorkspaces(join(dataDir, "coding-workspaces"), writableRepositories);
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
@@ -100,6 +115,7 @@ const execute = createWorkflow(
 	memoryCapture,
 	projectRepositories,
 	createPiDelegateRuntime(piEntry, process.cwd()),
+	codingWorkspaces,
 );
 const server = createGateway(
 	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, token,

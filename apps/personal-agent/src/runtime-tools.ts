@@ -4,6 +4,10 @@ export const JAVA_SEARCH = "personal_java_search";
 export const JAVA_READ = "personal_java_read";
 export const REPO_SEARCH = "personal_repo_search";
 export const REPO_READ = "personal_repo_read";
+export const CODING_STATUS = "personal_coding_status";
+export const CODING_DIFF = "personal_coding_diff";
+export const CODING_PATCH_PREVIEW = "personal_patch_preview";
+export const CODING_PATCH_APPLY = "personal_patch_apply";
 
 export type ToolOutput = { text: string; isError?: true };
 export type ToolInvocation = { kind: "invoke"; id: number; name: string; args: unknown };

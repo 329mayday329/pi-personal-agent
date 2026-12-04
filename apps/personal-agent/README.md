@@ -20,6 +20,12 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。服务为单用户、单进程。普通对话不开放工具，Java 研究只开放网关提供的只读工具。
 
+## 仓库代码编辑
+
+启动参数 `--coding-repository 'shortlink-main=C:\path\shortlink-main'` 将项目 ID 映射到指定源码目录。向会话消息接口提交 `{"taskKind":"repo-coding","projectId":"shortlink-main","message":"修复统计模块的问题并展示变更"}`。答复中的 `workspace.id` 可作为下一轮的 `workspaceId`，继续同一个项目的工作区。省略它会创建新工作区。
+
+工作区位于数据目录的 `coding-workspaces`。有 Git 历史时从已提交的 HEAD 建立基线，源码副本则创建独立的快照提交。可以读取源码、查看 Git 差异，并对 `src/main/java` 和 `src/test/java` 下的 Java 文件应用预览过的精确替换。Patch 预览只在当轮有效，已应用的源码保留在工作区。任务轨迹记录操作类别和基线。
+
 ## Java 研究偏好
 
 通过 `PUT /v1/preferences/java-research` 保存明确偏好。接口接收四个布尔字段。

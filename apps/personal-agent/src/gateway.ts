@@ -256,7 +256,7 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			const result = await execute(sessionId, turn);
 			switch (result.kind) {
 				case "completed":
-					return json(response, 200, { reply: result.reply, traceId: result.traceId });
+					return json(response, 200, { reply: result.reply, traceId: result.traceId, workspace: result.workspace });
 				case "approval_required": {
 					const approval = inbox.approvals.request(sessionId, result.traceId, result.action, Date.now());
 					return json(response, 202, { approval, traceId: result.traceId });
@@ -405,7 +405,7 @@ function datasetQueryOf(query: URLSearchParams): DatasetQuery | undefined {
 	const profileVersion = version === null ? undefined : Number(version);
 	const reviewedOnly = query.get("reviewedOnly") ?? "true";
 	if (taskKind !== undefined && taskKind !== "conversation" && taskKind !== "calendar" && taskKind !== "daily-intelligence" &&
-		taskKind !== "java-research" && taskKind !== "repo-research") return undefined;
+		taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "repo-coding") return undefined;
 	if (projectId !== undefined && !projectIdOf(projectId) || caseId !== undefined && !/^[\w.-]{1,100}$/.test(caseId) ||
 		outcome !== undefined && !/^[a-z_]{1,60}$/.test(outcome) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
 		!Number.isSafeInteger(offset) || offset < 0 || minReward !== undefined && (reward === "" || !Number.isFinite(minReward) || minReward < 0 || minReward > 1) ||
@@ -520,13 +520,13 @@ function messageOf(value: unknown): TurnInput | undefined {
 		value.message.trim() === ""
 	) return undefined;
 	const taskKind = "taskKind" in value ? value.taskKind : "conversation";
-	if (taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "calendar") return undefined;
+	if (taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "repo-coding" && taskKind !== "calendar") return undefined;
 	const sourcePaths: unknown = "sourcePaths" in value ? value.sourcePaths : [];
 	if (
 		!Array.isArray(sourcePaths) ||
 		sourcePaths.length > MAX_JAVA_SOURCES ||
 		!sourcePaths.every((path: unknown): path is string => typeof path === "string" && path.length > 0) ||
-		(taskKind !== "java-research" && taskKind !== "repo-research" && sourcePaths.length > 0)
+		(taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "repo-coding" && sourcePaths.length > 0)
 	) {
 		return undefined;
 	}
@@ -538,7 +538,9 @@ function messageOf(value: unknown): TurnInput | undefined {
 	if (typeof notify !== "boolean") return undefined;
 	const caseId = "caseId" in value ? value.caseId : undefined;
 	if (caseId !== undefined && (typeof caseId !== "string" || !/^[\w.-]{1,100}$/.test(caseId))) return undefined;
-	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), caseId, notify };
+	const workspaceId = "workspaceId" in value ? value.workspaceId : undefined;
+	if (workspaceId !== undefined && (taskKind !== "repo-coding" || typeof workspaceId !== "string" || workspaceId.length > 36)) return undefined;
+	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), caseId, workspaceId, notify };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

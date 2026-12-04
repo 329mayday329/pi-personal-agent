@@ -36,7 +36,7 @@ export function createRecruitingEmailClassifier(piEntry: string, cwd: string): (
 	return async (email) => {
 		const output = await run(JSON.stringify(email), SYSTEM_CONTEXT);
 		const value: unknown = JSON.parse(stripCodeFence(output));
-		return decisionOf(value, email.sourceId);
+		return decisionOf(value, email);
 	};
 }
 
@@ -45,16 +45,7 @@ export function recruitingSourceId(uidValidity: string, uid: number): string {
 }
 
 export function calendarTransactionId(event: RecruitingEvent): string {
-	const bytes = createHash("sha256")
-		.update(event.category)
-		.update("\0")
-		.update(event.title.trim().toLowerCase().replace(/\s+/g, " "))
-		.update("\0")
-		.update(event.date)
-		.update("\0")
-		.update(event.time ?? "all-day")
-		.digest()
-		.subarray(0, 16);
+	const bytes = createHash("sha256").update(event.sourceId).digest().subarray(0, 16);
 	bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
 	bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
 	const hex = bytes.toString("hex");
@@ -67,7 +58,7 @@ function stripCodeFence(output: string): string {
 	return trimmed.slice(trimmed.indexOf("\n") + 1, trimmed.lastIndexOf("```")).trim();
 }
 
-function decisionOf(value: unknown, sourceId: string): RecruitingDecision {
+function decisionOf(value: unknown, email: RecruitingEmail): RecruitingDecision {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value)) {
 		throw new Error("invalid_mail_classification");
 	}
@@ -89,14 +80,15 @@ function decisionOf(value: unknown, sourceId: string): RecruitingDecision {
 		typeof date !== "string" || !validDate(date) ||
 		(time !== null && (typeof time !== "string" || !validTime(time))) ||
 		typeof confidence !== "number" || confidence < 0.85 || confidence > 1 ||
-		typeof evidence !== "string" || evidence.trim() === ""
+		typeof evidence !== "string" || evidence.trim() === "" ||
+		!email.text.replace(/\s+/g, " ").includes(evidence.trim().replace(/\s+/g, " "))
 	) {
 		throw new Error("invalid_mail_classification");
 	}
 	return {
 		kind: "event",
 		event: {
-			sourceId,
+			sourceId: email.sourceId,
 			category,
 			title: title.trim(),
 			date,

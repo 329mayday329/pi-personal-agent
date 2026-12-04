@@ -12,7 +12,7 @@ import {
 type StepBase = { id: number; dependsOn: number[]; elapsedMs: number };
 export type PlanCause = "initial" | "blocked" | "new_evidence" | "review_requested" | "invalid_plan";
 type PlanEvent =
-	| { kind: "plan"; revision: number; cause: PlanCause; tasks: { id: string; dependsOn: string[] }[] }
+	| { kind: "plan"; revision: number; cause: PlanCause; tasks: { id: string; dependsOn: string[]; role?: "code" | "test" | "review" }[] }
 	| { kind: "delegate"; revision: number; taskId: string }
 	| { kind: "finding"; revision: number; taskId: string; outcome: "verified" | "blocked" | "unverified"; evidenceCount: number }
 	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };

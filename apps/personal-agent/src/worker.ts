@@ -119,6 +119,16 @@ async function work(
 		if (result.kind === "completed") inbox.complete(claim, result.reply);
 		else if (result.kind === "approval_required") {
 			inbox.approvals.request(claim.sessionId, result.traceId, result.action, Date.now(), claim);
+		} else if (result.kind === "coding_approval_required") {
+			inbox.awaitCodingTest(claim, {
+				runId: result.runId,
+				workspaceId: result.workspaceId,
+				revision: result.revision,
+				stepId: result.stepId,
+				testId: result.testId,
+				digest: result.digest,
+				selection: result.selection,
+			}, Date.now());
 		} else if (result.kind === "busy" && claim.attempts < MAX_ATTEMPTS) {
 			inbox.retry(claim, "session_busy", Date.now() + RETRY_MS);
 		} else inbox.fail(claim, result.kind);

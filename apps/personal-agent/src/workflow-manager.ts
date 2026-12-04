@@ -4,6 +4,8 @@ import type { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { type AdaptiveContinuation, type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
 import type { CodingRunStore } from "./coding-run-store.ts";
+import { runCodingWorkflow } from "./coding-workflow.ts";
+import type { CodingTaskStore } from "./coding-task-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
@@ -26,6 +28,8 @@ type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repositor
 type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "adaptive_planning_unavailable" } |
 	{ kind: "adaptive_source_changed" } |
 	{ kind: "coding_workspace_unavailable" } |
+	{ kind: "coding_workflow_unavailable" } |
+	{ kind: "coding_approval_required"; runId: string; workspaceId: string; revision: number; stepId: string; testId: string; digest: string; selection: { module: string; test: string } } |
 	{ kind: "approval_required"; action: CalendarAction };
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string, lease?: string) =>
 	Promise<TurnResult & { traceId: string; workspace?: WorkspaceReference }>;
@@ -44,6 +48,7 @@ export function createWorkflow(
 	codingTests?: CodingTests,
 	checkpoints?: AdaptiveCheckpoints,
 	codingRuns?: CodingRunStore,
+	codingTasks?: CodingTaskStore,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId, lease) => {
 		const resume = eventId === undefined ? undefined : checkpoints?.get(eventId);
@@ -112,10 +117,7 @@ export function createWorkflow(
 			: undefined;
 		const policy = resolvePolicy(profileSnapshot.config, allowed);
 		if (!repositoryTask && policy.planningMode === "adaptive") policy.planningMode = "direct";
-		if (coding) {
-			policy.maxParallel = 1;
-			if (policy.planningMode === "adaptive") policy.planningMode = "guided";
-		}
+		if (coding) policy.maxParallel = 1;
 		const gate = new ConcurrentWork(policy.maxParallel);
 		let calls = previous?.chargedCalls ?? 0;
 		const peak = () => Math.max(previous?.peakToolConcurrency ?? 0, gate.peak);
@@ -188,10 +190,37 @@ export function createWorkflow(
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
 			const invoke = () => executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
 				{ policy, trace: steps, runtime: delegateRuntime, continuation });
-			result = coding
-				? workspace === undefined ? { kind: "coding_workspace_unavailable" }
-					: await codingWorkspaces?.use(workspace, invoke) ?? { kind: "busy" }
-				: await invoke();
+			if (coding) {
+				if (workspace === undefined) result = { kind: "coding_workspace_unavailable" };
+				else if (eventId === undefined) result = await codingWorkspaces?.use(workspace, invoke) ?? { kind: "busy" };
+				else if (lease === undefined || codingRun === undefined || codingTasks === undefined ||
+					codingTests === undefined || delegateRuntime === undefined || turnTools === undefined || codingWorkspaces === undefined) {
+					result = { kind: "coding_workflow_unavailable" };
+				} else {
+					const sources = turn.sourcePaths.length === 0
+						? { kind: "read" as const, files: [] as JavaSource[] }
+						: await workspace.router.readRepositorySources(turn.sourcePaths);
+					if (sources.kind !== "read") result = sources;
+					else {
+						const goal = sources.files.length === 0 ? turn.message :
+							`${turn.message}\n\n用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`;
+						const systemContext = withMemories(applyContextPolicy(
+							contextFor(turn.taskKind, preferences, ranking), profileSnapshot.config, turnTools.names,
+						), memories) ?? "";
+						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
+							runId: codingRun.runId, eventId, lease, goal, context: systemContext, workspace,
+							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
+						}));
+					if (codingResult === undefined) result = { kind: "busy" };
+					else if (codingResult.kind === "completed") result = codingResult;
+					else result = {
+						kind: "coding_approval_required", runId: codingRun.runId, workspaceId: workspace.reference.id,
+						revision: codingResult.revision, stepId: codingResult.stepId, testId: codingResult.testId,
+						digest: codingResult.digest, selection: codingResult.selection,
+					};
+					}
+				}
+			} else result = await invoke();
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
 			await record("turn_failed");

@@ -1,7 +1,7 @@
 // Binds a directed Maven test and Git delivery to one reviewed workspace diff.
 
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -66,6 +66,12 @@ export class CodingTests {
 	async request(workspace: CodingWorkspace, selection: MavenSelection): Promise<Receipt> {
 		const digest = await digestOf(workspace);
 		const workspaceId = workspace.reference.id;
+		const pending = this.#db.prepare(`
+			SELECT * FROM coding_test_requests
+			WHERE workspace_id = ? AND digest = ? AND module = ? AND test = ? AND status = 'pending'
+			ORDER BY rowid LIMIT 1
+		`).get(workspaceId, digest, selection.module, selection.test) as ReceiptRow | undefined;
+		if (pending !== undefined) return receiptOf(pending);
 		const { module, test } = selection;
 		const id = randomUUID();
 		this.#db.prepare(`
@@ -76,13 +82,8 @@ export class CodingTests {
 
 	get(workspace: CodingWorkspace, id: string): Receipt | undefined {
 		const row = this.#db.prepare("SELECT * FROM coding_test_requests WHERE id = ? AND workspace_id = ?")
-			.get(id, workspace.reference.id) as
-			| { id: string; workspace_id: string; digest: string; module: string; test: string; status: Receipt["status"]; count: number }
-			| undefined;
-		return row && {
-			id: row.id, workspaceId: row.workspace_id, digest: row.digest, selection: { module: row.module, test: row.test },
-			status: row.status, count: row.count,
-		};
+			.get(id, workspace.reference.id) as ReceiptRow | undefined;
+		return row && receiptOf(row);
 	}
 
 	async approve(workspace: CodingWorkspace, id: string, digest: string): Promise<
@@ -159,5 +160,26 @@ export async function mavenRunner(java: string, mavenHome: string, cache: string
 }
 
 async function digestOf(workspace: CodingWorkspace): Promise<string> {
-	return createHash("sha256").update(workspace.reference.baseline).update(await workspace.diff(["--binary"])).digest("hex");
+	return workspace.digest();
+}
+
+type ReceiptRow = {
+	id: string;
+	workspace_id: string;
+	digest: string;
+	module: string;
+	test: string;
+	status: Receipt["status"];
+	count: number;
+};
+
+function receiptOf(row: ReceiptRow): Receipt {
+	return {
+		id: row.id,
+		workspaceId: row.workspace_id,
+		digest: row.digest,
+		selection: { module: row.module, test: row.test },
+		status: row.status,
+		count: row.count,
+	};
 }

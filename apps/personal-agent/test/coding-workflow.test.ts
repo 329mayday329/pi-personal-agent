@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { CodingTests } from "../src/coding-tests.ts";
+import { CodingWorkspaces } from "../src/coding-workspace.ts";
+import { runCodingWorkflow } from "../src/coding-workflow.ts";
+import { EventInbox } from "../src/event-inbox.ts";
+import { resolvePolicy } from "../src/runtime-policy.ts";
+import {
+	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_TEST_REQUEST, type TurnTools,
+} from "../src/runtime-tools.ts";
+import { RunTrace } from "../src/run-trace.ts";
+import type { DelegateRuntime } from "../src/adaptive-workflow.ts";
+
+const sourcePath = "module/src/main/java/example/Counter.java";
+
+test("Code、Test、Review 协作并在审批和进程重启后续跑同一任务图", async (context) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-coding-workflow-"));
+	context.after(async () => {
+		codingTests.close();
+		inbox.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const source = join(root, "source");
+	await mkdir(dirname(join(source, sourcePath)), { recursive: true });
+	await writeFile(join(source, sourcePath), "class Counter { int count() { return 1; } }\n");
+	const workspaceRoot = join(root, "workspaces");
+	const database = join(root, "inbox.sqlite");
+	const testsDatabase = join(root, "tests.sqlite");
+	let inbox = new EventInbox(database);
+	let codingTests = new CodingTests(testsDatabase, async (_workspace, selection) => {
+		assert.deepEqual(selection, { module: "demo", test: "CounterTest" });
+		return { kind: "passed", count: 1 };
+	});
+	const turn = { taskKind: "repo-coding" as const, projectId: "shortlink", message: "让计数返回 2", sourcePaths: [] };
+	const event = inbox.enqueue("coding-workflow-run", "session", turn, 100);
+	const run = inbox.codingRuns.byEvent(event.id);
+	assert.ok(run);
+	const firstClaim = inbox.claim(100, 100);
+	assert.ok(firstClaim);
+	const workspaces = new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]));
+	const firstWorkspace = await workspaces.checkout("shortlink", run.workspaceId);
+	assert.ok(firstWorkspace);
+	inbox.codingRuns.setWorkspace(event.id, firstClaim.lease, firstWorkspace.reference, 101);
+	const firstTools = codingTests.tools(firstWorkspace);
+	const policy = resolvePolicy({}, firstTools);
+	let testId = "";
+	let codeCalls = 0;
+	let reviewCalls = 0;
+	const runtime: DelegateRuntime = async ({ role, message, tools }) => {
+		if (role === "planner") return JSON.stringify({ tasks: [
+			{ id: "implement-fix", role: "code", objective: "修复计数返回值", dependsOn: [] },
+			{ id: "select-test", role: "test", objective: "选择定向回归测试", dependsOn: ["implement-fix"] },
+			{ id: "review-change", role: "review", objective: "核对差异和测试", dependsOn: ["select-test"] },
+		] });
+		if (role === "coder") {
+			codeCalls++;
+			assert.ok(tools);
+			assert.ok(tools.names.includes(CODING_PATCH_PREVIEW));
+			assert.ok(tools.names.includes(CODING_PATCH_APPLY));
+			assert.equal(tools.names.includes(CODING_TEST_REQUEST), false);
+			const preview = await tools.invoke(CODING_PATCH_PREVIEW, {
+				path: sourcePath, before: "return 1", after: "return 2",
+			});
+			assert.equal(preview.isError, undefined, preview.text);
+			const patch = JSON.parse(preview.text) as { patchId: string };
+			assert.equal((await tools.invoke(CODING_PATCH_APPLY, { patchId: patch.patchId })).isError, undefined);
+			return JSON.stringify({ kind: "completed", summary: "计数实现返回 2。" });
+		}
+		if (role === "test_designer") {
+			assert.ok(tools);
+			assert.ok(tools.names.includes(CODING_DIFF));
+			assert.equal(tools.names.includes(CODING_PATCH_APPLY), false);
+			return JSON.stringify({ kind: "selected", module: "demo", test: "CounterTest" });
+		}
+		if (role === "code_reviewer") {
+			reviewCalls++;
+			assert.ok(tools);
+			assert.equal(tools.names.includes(CODING_PATCH_APPLY), false);
+			const { completed } = JSON.parse(message) as { completed: unknown[] };
+			assert.match(JSON.stringify(completed), /"outcome":"passed"/);
+			assert.match((await tools.invoke(CODING_DIFF, {})).text, /return 2/);
+			return JSON.stringify({ kind: "accepted", summary: "补丁正确且定向测试通过。" });
+		}
+		throw new Error(`unexpected role ${role}`);
+	};
+	const first = await runCodingWorkflow({
+		runId: run.runId, eventId: event.id, lease: firstClaim.lease, goal: turn.message, context: "",
+		workspace: firstWorkspace, tools: firstTools, tasks: inbox.codingTasks, policy, trace: new RunTrace([], []), runtime,
+	});
+	assert.equal(first.kind, "approval_required");
+	if (first.kind !== "approval_required") throw new Error("test approval was not requested");
+	testId = first.testId;
+	assert.equal(codeCalls, 1);
+	inbox.awaitCodingTest(firstClaim, {
+		runId: first.runId, workspaceId: first.workspaceId, revision: first.revision, stepId: first.stepId,
+		testId: first.testId, digest: first.digest, selection: first.selection,
+	}, 102);
+	codingTests.close();
+	inbox.close();
+
+	inbox = new EventInbox(database);
+	codingTests = new CodingTests(testsDatabase, async () => ({ kind: "passed", count: 1 }));
+	const recoveredWorkspace = await new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]))
+		.checkout("shortlink", run.workspaceId);
+	assert.ok(recoveredWorkspace);
+	const receipt = await codingTests.approve(recoveredWorkspace, testId, first.digest);
+	assert.equal(receipt?.kind, "receipt");
+	if (receipt?.kind !== "receipt") throw new Error("approved test receipt is missing");
+	assert.equal(receipt.receipt.status, "passed");
+	assert.equal(inbox.resumeCodingTest(run.workspaceId, testId, "passed", 110), true);
+	const resumedClaim = inbox.claim(110, 100);
+	assert.ok(resumedClaim);
+	const resumedTools: TurnTools = codingTests.tools(recoveredWorkspace);
+	const resumed = await runCodingWorkflow({
+		runId: run.runId, eventId: event.id, lease: resumedClaim.lease, goal: turn.message, context: "",
+		workspace: recoveredWorkspace, tools: resumedTools, tasks: inbox.codingTasks,
+		policy: resolvePolicy({}, resumedTools), trace: new RunTrace([], []), runtime,
+	});
+	assert.equal(resumed.kind, "completed");
+	assert.equal(reviewCalls, 1);
+	if (resumed.kind === "completed") inbox.complete(resumedClaim, resumed.reply);
+	assert.equal(inbox.get(event.id)?.status, "completed");
+	assert.equal(inbox.codingRuns.get(run.runId)?.workspaceId, run.workspaceId);
+	assert.deepEqual(inbox.codingTasks.latest(run.runId)?.steps.map(({ role, status }) => ({ role, status })), [
+		{ role: "code", status: "completed" },
+		{ role: "test", status: "completed" },
+		{ role: "review", status: "completed" },
+	]);
+});

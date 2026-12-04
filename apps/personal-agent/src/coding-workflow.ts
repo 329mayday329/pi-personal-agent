@@ -1,0 +1,277 @@
+// Plans and runs repository coding through durable Code, Test and Review steps.
+
+import type { CodingTaskStore, CodingPlan } from "./coding-task-store.ts";
+import { selectionOf } from "./coding-tests.ts";
+import type { CodingWorkspace } from "./coding-workspace.ts";
+import { type DelegateRequest, type DelegateRuntime } from "./adaptive-workflow.ts";
+import type { AppliedPolicy } from "./runtime-policy.ts";
+import { RunTrace } from "./run-trace.ts";
+import {
+	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
+	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type TurnTools, toolError,
+} from "./runtime-tools.ts";
+import { codingTaskGraphOf, modelObject, type CodingPlanTask, type CodingRole } from "./task-graph.ts";
+
+export type CodingWorkflowResult =
+	| { kind: "completed"; reply: string }
+	| {
+		kind: "approval_required";
+		runId: string;
+		workspaceId: string;
+		revision: number;
+		stepId: string;
+		testId: string;
+		digest: string;
+		selection: { module: string; test: string };
+	};
+
+type CodingWorkflowInput = {
+	runId: string;
+	eventId: string;
+	lease: string;
+	goal: string;
+	context: string;
+	workspace: CodingWorkspace;
+	tools: TurnTools;
+	tasks: CodingTaskStore;
+	policy: AppliedPolicy;
+	trace: RunTrace;
+	runtime: DelegateRuntime;
+};
+
+const PLAN = `为仓库代码任务生成有依赖的任务图。每个任务必须有 role：code、test 或 review。
+Code Agent 负责检查并提交最小源码 Patch；Test Agent 负责选择针对性回归测试；Review Agent 负责检查实际差异和测试结果。
+每份计划都必须包含三个角色。测试依赖 Code，Review 依赖 Test。只输出 JSON：
+{"tasks":[{"id":"implement-fix","role":"code","objective":"具体代码目标","dependsOn":[]},
+{"id":"select-test","role":"test","objective":"选择回归测试","dependsOn":["implement-fix"]},
+{"id":"review-change","role":"review","objective":"检查差异和测试结果","dependsOn":["select-test"]}]}。
+任务 ID 使用小写英文开头、字母数字短横线或下划线。不得重用已执行的任务 ID。`;
+const CODE = `你是 Code Agent。先检查工作区和当前差异，再完成指定代码修改。只能使用已提供的只读和 Patch 工具，先预览再应用 Patch。
+保留已有改动，只修改完成目标所需的 Java 源码。不要运行命令或测试。完成后返回 JSON {"kind":"completed","summary":"改动摘要"}；受阻时返回 {"kind":"blocked","reason":"原因"}。`;
+const TEST = `你是 Test Agent。只读检查源码、测试和 Maven 模块，选择能覆盖目标的最小定向测试。
+不得运行测试、申请审批或修改文件。返回 JSON {"kind":"selected","module":"artifactId","test":"测试类或测试类#方法"}；无法确定时返回 {"kind":"blocked","reason":"原因"}。`;
+const REVIEW = `你是 Review Agent。只读检查工作区差异、已完成步骤和实际测试回执。
+检查是否满足目标、是否引入明显回归、测试是否在当前差异上通过。只返回 JSON {"kind":"accepted","summary":"审查结论"} 或 {"kind":"revise","reason":"需要修改或补测的具体问题"}。`;
+const RUN_TIMEOUT_MS = 600_000;
+const TOOL_GROUPS: Record<CodingRole, readonly string[]> = {
+	code: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY],
+	test: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF],
+	review: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_TEST_STATUS],
+};
+
+export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<CodingWorkflowResult> {
+	const signal = AbortSignal.timeout(RUN_TIMEOUT_MS);
+	input.tasks.recoverRunning(input.eventId, input.lease, input.runId, Date.now());
+	let latest = input.tasks.latest(input.runId);
+	let revision = latest?.revision ?? 0;
+	let cause = latest?.steps.some((step) => step.status === "blocked") ? "blocked" : latest?.cause ?? "initial";
+	let feedback = latest?.steps.filter((step) => step.status === "blocked").map((step) => step.result) ?? [];
+	const completed = () => input.tasks.completed(input.runId);
+	const executed = () => input.tasks.executed(input.runId);
+	const completedResult = (plan: CodingPlan): CodingWorkflowResult | undefined => {
+		if (!plan.steps.every((step) => step.status === "completed")) return undefined;
+		const review = plan.steps.find((step) => step.role === "review" && resultKind(step.result) === "accepted");
+		return review === undefined ? undefined : {
+			kind: "completed",
+			reply: `代码任务已通过 Review Agent 检查。\n\n${resultSummary(review.result)}`,
+		};
+	};
+	const request = async (
+		role: DelegateRequest["role"], message: object, instructions: string, parent: number, tools?: TurnTools,
+	): Promise<string> => input.runtime({
+		role,
+		message: JSON.stringify(message),
+		context: [input.context, instructions].filter(Boolean).join("\n"),
+		tools,
+		usage: (usage) => input.trace.model(usage, parent),
+		signal,
+	});
+
+	while (revision <= input.policy.maxReplans + 1 && !signal.aborted) {
+		const previousResult = latest === undefined ? undefined : completedResult(latest);
+		if (previousResult !== undefined) return previousResult;
+		const replan = latest === undefined || latest.steps.some((step) => step.status === "blocked");
+		if (replan) {
+			if (input.policy.maxTasks - executed().size <= 0) break;
+			const nextRevision = revision + 1;
+			const parent = input.trace.checkpoint().nextId - 1;
+			const started = Date.now();
+			const output = await request("planner", {
+				goal: input.goal,
+				cause,
+				completed: completed().map(({ id, role, objective, result }) => ({ id, role, objective, result })),
+				feedback,
+				executed: [...executed()],
+				remainingBudget: input.policy.maxTasks - executed().size,
+			}, PLAN, parent).catch(() => "");
+			const graph = codingTaskGraphOf(output, new Set(completed().map(({ id }) => id)), executed(),
+				input.policy.maxTasks - executed().size);
+			const tasks = graph !== undefined && roleGraphOf(graph, completed()) ? graph : undefined;
+			input.trace.planning({
+				kind: "plan",
+				revision: nextRevision,
+				cause: tasks === undefined ? "invalid_plan" : cause === "review_requested" ? "review_requested" :
+					cause === "initial" ? "initial" : cause === "invalid_plan" ? "invalid_plan" : "blocked",
+				tasks: tasks?.map(({ id, role, dependsOn }) => ({ id, role, dependsOn })) ?? [],
+			}, [parent], Date.now() - started);
+			if (tasks === undefined) {
+				revision = nextRevision;
+				cause = "invalid_plan";
+				feedback = [{ kind: "blocked", reason: "计划无效。请生成包含 Code、Test、Review 且依赖正确的新任务图。" }];
+				continue;
+			}
+			input.tasks.savePlan(input.eventId, input.lease, input.runId, nextRevision, cause,
+				await input.workspace.digest(), tasks, Date.now());
+			revision = nextRevision;
+			latest = input.tasks.latest(input.runId);
+			feedback = [];
+			cause = "initial";
+		}
+
+		latest = input.tasks.latest(input.runId);
+		if (latest === undefined) break;
+		while (!signal.aborted) {
+			const plan = input.tasks.latest(input.runId);
+			if (plan === undefined || !plan.steps.some((step) => step.status === "pending")) break;
+			const done = new Set(completed().map(({ id }) => id));
+			const step = plan.steps.find(({ status, dependsOn }) => status === "pending" && dependsOn.every((id) => done.has(id)));
+			if (step === undefined) break;
+			const treeRevision = await input.workspace.digest();
+			if (step.role === "review") {
+				const staleTest = plan.steps.find((candidate) => candidate.role === "test" && candidate.status === "completed" &&
+					resultDigest(candidate.result) !== treeRevision);
+				if (staleTest !== undefined) {
+					input.tasks.invalidateStep(input.eventId, input.lease, input.runId, plan.revision, staleTest.id,
+						{ kind: "stale_test", expectedDigest: resultDigest(staleTest.result), currentDigest: treeRevision }, Date.now());
+					feedback = [{ taskId: staleTest.id, role: "test", reason: "测试审批后工作区差异已改变，必须重新运行当前版本的测试。" }];
+					cause = "blocked";
+					break;
+				}
+			}
+			input.tasks.startStep(input.eventId, input.lease, input.runId, plan.revision, step.id, treeRevision, Date.now());
+			const priorStep = input.trace.checkpoint().nextId - 1;
+			const parent = input.trace.planning({ kind: "delegate", revision: plan.revision, taskId: step.id }, [priorStep]);
+			const prompt = step.role === "code" ? CODE : step.role === "test" ? TEST : REVIEW;
+			const role = step.role === "code" ? "coder" : step.role === "test" ? "test_designer" : "code_reviewer";
+			const allowedTools = roleTools(input.tools, step.role, parent);
+			const output = await request(role, {
+				goal: input.goal,
+				task: { id: step.id, objective: step.objective },
+				completed: completed().map(({ id, role, result }) => ({ id, role, result })),
+				workspaceRevision: treeRevision,
+			}, prompt, parent, allowedTools).catch(() => "");
+			const result = modelObject(output);
+			if (step.role === "code") {
+				const summary = result?.kind === "completed" ? summaryOf(result.summary) : undefined;
+				if (summary === undefined || (await input.workspace.diff()) === "") {
+					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
+						{ kind: "blocked", reason: summary === undefined ? "Code Agent 未确认完成修改。" : "工作区没有可审查的源码差异。" }, Date.now());
+					feedback = [{ taskId: step.id, role: step.role, reason: resultReason(result) }];
+					cause = "blocked";
+					break;
+				}
+				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "completed",
+					{ kind: "completed", summary, revision: await input.workspace.digest() }, Date.now());
+				continue;
+			}
+			if (step.role === "test") {
+				const selection = result?.kind === "selected" ? selectionOf(result) : undefined;
+				if (selection === undefined) {
+					const reason = resultReason(result, "Test Agent 无法选择有效的定向回归测试。");
+					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
+						{ kind: "blocked", reason }, Date.now());
+					feedback = [{ taskId: step.id, role: step.role, reason }];
+					cause = "blocked";
+					break;
+				}
+				const requested = await input.tools.invoke(CODING_TEST_REQUEST, selection, parent);
+				const receipt = requested.isError ? undefined : modelObject(requested.text);
+				const testId = receipt?.id;
+				const digest = receipt?.digest;
+				if (typeof testId !== "string" || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) {
+					const reason = requested.isError ? requested.text : "测试审批回执格式无效。";
+					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
+						{ kind: "blocked", reason }, Date.now());
+					feedback = [{ taskId: step.id, role: step.role, reason }];
+					cause = "blocked";
+					break;
+				}
+				return {
+					kind: "approval_required", runId: input.runId, workspaceId: input.workspace.reference.id,
+					revision: plan.revision, stepId: step.id, testId, digest, selection,
+				};
+			}
+			const accepted = result?.kind === "accepted";
+			if (accepted) {
+				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "completed",
+					{ kind: "accepted", summary: summaryOf(result.summary) ?? "Review Agent 已确认差异和测试覆盖。" }, Date.now());
+			} else {
+				const reason = resultReason(result, "Review Agent 要求继续修改。");
+				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
+					{ kind: "revise", reason }, Date.now());
+				feedback = [{ taskId: step.id, role: step.role, reason }];
+				cause = "review_requested";
+				break;
+			}
+		}
+		latest = input.tasks.latest(input.runId);
+		const finished = latest === undefined ? undefined : completedResult(latest);
+		if (finished !== undefined) return finished;
+		if (latest?.steps.some((step) => step.status === "blocked")) {
+			cause = latest.steps.find((step) => step.status === "blocked")?.role === "review" ? "review_requested" : "blocked";
+			feedback = latest.steps.filter((step) => step.status === "blocked").map((step) => step.result);
+		}
+		if (latest?.steps.some((step) => step.status === "pending") && feedback.length === 0) break;
+	}
+	const unresolved = input.tasks.latest(input.runId)?.steps.filter((step) => step.status !== "completed") ?? [];
+	return {
+		kind: "completed",
+		reply: `编码任务部分完成，已保留工作区和任务检查点。\n\n未完成步骤：${unresolved.map(({ id, role, status }) => `${id}（${role}，${status}）`).join("、") || "达到任务预算"}`,
+	};
+}
+
+function roleTools(base: TurnTools, role: CodingRole, parent: number): TurnTools {
+	const names = base.names.filter((name) => TOOL_GROUPS[role].includes(name));
+	return {
+		names,
+		invoke: (name, args) => names.includes(name)
+			? base.invoke(name, args, parent)
+			: Promise.resolve(toolError("此 Agent 角色未获准使用该工具。")),
+	};
+}
+
+function roleGraphOf(tasks: CodingPlanTask[], completed: CodingPlanTask[]): boolean {
+	const roles = new Map<string, CodingRole>(completed.map(({ id, role }) => [id, role]));
+	for (const task of tasks) roles.set(task.id, task.role);
+	const currentRoles = new Set(tasks.map(({ role }) => role));
+	if (!(currentRoles.has("code") && currentRoles.has("test") && currentRoles.has("review"))) return false;
+	const codeIds = tasks.filter(({ role }) => role === "code").map(({ id }) => id);
+	const testIds = tasks.filter(({ role }) => role === "test").map(({ id }) => id);
+	return tasks.filter(({ role }) => role === "test").every(({ dependsOn }) => codeIds.every((id) => dependsOn.includes(id))) &&
+		tasks.filter(({ role }) => role === "review").every(({ dependsOn }) => testIds.every((id) => dependsOn.includes(id))) &&
+		tasks.filter(({ role }) => role === "test").every(({ dependsOn }) => dependsOn.some((id) => roles.get(id) === "code")) &&
+		tasks.filter(({ role }) => role === "review").every(({ dependsOn }) => dependsOn.some((id) => roles.get(id) === "test"));
+}
+
+function summaryOf(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, 1_200) : undefined;
+}
+
+function resultKind(value: unknown): string | undefined {
+	return value !== null && typeof value === "object" && "kind" in value && typeof value.kind === "string" ? value.kind : undefined;
+}
+
+function resultSummary(value: unknown): string {
+	return value !== null && typeof value === "object" && "summary" in value && typeof value.summary === "string"
+		? value.summary : "代码差异和定向测试已完成审查。";
+}
+
+function resultReason(value: Record<string, unknown> | undefined, fallback = "Agent 未返回可执行结果。"): string {
+	return value !== undefined && typeof value.reason === "string" && value.reason.trim() !== ""
+		? value.reason.trim().slice(0, 600) : fallback;
+}
+
+function resultDigest(value: unknown): string | undefined {
+	return value !== null && typeof value === "object" && "kind" in value && value.kind === "test_result" &&
+		"digest" in value && typeof value.digest === "string" ? value.digest : undefined;
+}

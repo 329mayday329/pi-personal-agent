@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { ApprovalStore } from "./approval-store.ts";
 import { CodingRunStore, type CodingRunStatus } from "./coding-run-store.ts";
+import { CodingTaskStore, type CodingTestOutcome } from "./coding-task-store.ts";
 import { NotificationOutbox } from "./notification-outbox.ts";
 import type { TurnInput } from "./workflow-manager.ts";
 
@@ -24,6 +25,7 @@ export class EventInbox {
 	readonly approvals: ApprovalStore;
 	readonly checkpoints: AdaptiveCheckpoints;
 	readonly codingRuns: CodingRunStore;
+	readonly codingTasks: CodingTaskStore;
 
 	constructor(databasePath: string) {
 		this.#db = new DatabaseSync(databasePath);
@@ -40,6 +42,7 @@ export class EventInbox {
 		this.approvals = new ApprovalStore(this.#db, this.notifications);
 		this.checkpoints = new AdaptiveCheckpoints(this.#db);
 		this.codingRuns = new CodingRunStore(this.#db);
+		this.codingTasks = new CodingTaskStore(this.#db);
 	}
 
 	enqueue(sourceId: string, sessionId: string, turn: TurnInput, now: number): PersonalEvent {
@@ -171,6 +174,59 @@ export class EventInbox {
 		} catch (failure) {
 			this.#db.exec("ROLLBACK");
 			throw failure;
+		}
+	}
+
+	awaitCodingTest(
+		claim: EventClaim,
+		approval: { runId: string; workspaceId: string; revision: number; stepId: string; testId: string; digest: string; selection: { module: string; test: string } },
+		now: number,
+	): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			this.codingTasks.awaitForTest(claim.id, claim.lease, approval.runId, approval.workspaceId,
+				approval.revision, approval.stepId, approval.testId, approval.digest, approval.selection, now);
+			const result = this.#db.prepare(`
+				UPDATE events SET status = 'awaiting_approval', lease = NULL, expires_at = NULL
+				WHERE id = ? AND lease = ? AND status = 'running'
+			`).run(claim.id, claim.lease);
+			if (result.changes !== 1) throw new Error("coding_run_lease_lost");
+			this.codingRuns.setStatus(claim.id, "awaiting_approval", now);
+			this.notifications.enqueue(`${claim.id}:coding-test:${approval.testId}`,
+				`编码任务等待定向测试审批。runId=${approval.runId} testId=${approval.testId} digest=${approval.digest}。批准接口：POST /v1/coding-workspaces/${approval.workspaceId}/tests/${approval.testId}/approve`, now);
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	resumeCodingTest(workspaceId: string, testId: string, outcome: CodingTestOutcome, now: number): boolean {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const approval = this.codingTasks.approval(testId);
+			if (approval === undefined || approval.workspaceId !== workspaceId) {
+				this.#db.exec("COMMIT");
+				return false;
+			}
+			const resumed = this.#db.prepare(`
+				UPDATE events SET status = 'queued', available_at = ?, error = NULL
+				WHERE id = ? AND status = 'awaiting_approval' AND lease IS NULL
+			`).run(now, approval.eventId);
+			if (resumed.changes !== 1) {
+				this.#db.exec("COMMIT");
+				return false;
+			}
+			this.codingTasks.finishApproval(approval, outcome, now);
+			this.codingRuns.setStatus(approval.eventId, "queued", now);
+			const notice = `${approval.eventId}:coding-test-result:${testId}`;
+			this.notifications.enqueue(notice, outcome === "passed" ? "定向测试通过，编码任务已续跑。" :
+				"定向测试未通过，编码任务将根据结果重新规划。", now);
+			this.#db.exec("COMMIT");
+			return true;
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
 		}
 	}
 

@@ -122,6 +122,10 @@ export class CodingWorkspace {
 		return workspaceGit(this.root, ["diff", "--no-ext-diff", "--no-textconv", ...options, this.reference.baseline, "--"]);
 	}
 
+	async digest(): Promise<string> {
+		return createHash("sha256").update(this.reference.baseline).update(await this.diff(["--binary"])).digest("hex");
+	}
+
 	isSource(path: string): boolean {
 		return path.length <= 300 && SOURCE_PATH.test(path);
 	}

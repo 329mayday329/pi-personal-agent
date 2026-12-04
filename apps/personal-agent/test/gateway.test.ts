@@ -247,7 +247,7 @@ async function start(
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
 		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture, projectRepositories,
-		delegateRuntime, coding?.workspaces, coding?.tests);
+		delegateRuntime, coding?.workspaces, coding?.tests, inbox.checkpoints, inbox.codingRuns, inbox.codingTasks);
 	const contextEvolution = tools === undefined || evaluateContext === undefined
 		? undefined : new JavaContextEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const server = createGateway(
@@ -451,6 +451,59 @@ test("exposes the persisted Repo Coding run and workspace identity", async () =>
 	} finally {
 		await running.close();
 	}
+});
+
+test("test approval endpoint resumes the waiting Repo Coding event", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-coding-resume-route-"));
+	const source = join(dir, "source");
+	const file = "module/src/main/java/example/Counter.java";
+	await mkdir(join(source, "module/src/main/java/example"), { recursive: true });
+	await writeFile(join(source, file), "class Counter { int count() { return 2; } }\n");
+	const inbox = new EventInbox(join(dir, "inbox.sqlite"));
+	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", source]]));
+	const tests = new CodingTests(join(dir, "tests.sqlite"), async () => ({ kind: "passed", count: 1 }));
+	let running: Awaited<ReturnType<typeof start>> | undefined;
+	context.after(async () => {
+		tests.close();
+		if (running !== undefined) await running.close();
+		else inbox.close();
+		await rm(dir, { recursive: true, force: true });
+	});
+	const sessions = new SessionManager(":memory:", async () => "unused");
+	const sessionId = sessions.create();
+	const event = inbox.enqueue("coding-route-approval", sessionId, {
+		taskKind: "repo-coding", projectId: "shortlink", message: "审查计数修复", sourcePaths: [],
+	}, 100);
+	const run = inbox.codingRuns.byEvent(event.id);
+	assert.ok(run);
+	const claim = inbox.claim(100, 100);
+	assert.ok(claim);
+	const workspace = await workspaces.checkout("shortlink", run.workspaceId);
+	assert.ok(workspace);
+	inbox.codingRuns.setWorkspace(event.id, claim.lease, workspace.reference, 101);
+	const receipt = await tests.request(workspace, { module: "demo", test: "CounterTest" });
+	const plan = [
+		{ id: "code", role: "code" as const, objective: "检查现有代码", dependsOn: [] },
+		{ id: "test", role: "test" as const, objective: "运行回归测试", dependsOn: ["code"] },
+		{ id: "review", role: "review" as const, objective: "复核变更", dependsOn: ["test"] },
+	];
+	inbox.codingTasks.savePlan(event.id, claim.lease, run.runId, 1, "initial", await workspace.digest(), plan, 102);
+	inbox.codingTasks.startStep(event.id, claim.lease, run.runId, 1, "code", await workspace.digest(), 103);
+	inbox.codingTasks.finishStep(event.id, claim.lease, run.runId, 1, "code", "completed", { kind: "completed" }, 104);
+	inbox.codingTasks.startStep(event.id, claim.lease, run.runId, 1, "test", await workspace.digest(), 105);
+	inbox.awaitCodingTest(claim, {
+		runId: run.runId, workspaceId: run.workspaceId, revision: 1, stepId: "test", testId: receipt.id,
+		digest: receipt.digest, selection: receipt.selection,
+	}, 106);
+	running = await start(sessions, undefined, undefined, inbox, undefined, undefined, undefined, undefined, undefined, undefined,
+		{ workspaces, tests });
+	const response = await post(running.base,
+		`/v1/coding-workspaces/${run.workspaceId}/tests/${receipt.id}/approve`, { digest: receipt.digest });
+	assert.equal(response.status, 200);
+	assert.equal(((await response.json()) as { status: string }).status, "passed");
+	assert.equal(inbox.get(event.id)?.status, "queued");
+	assert.equal(inbox.codingRuns.get(run.runId)?.status, "queued");
+	assert.equal(inbox.codingTasks.latest(run.runId)?.steps[1]?.status, "completed");
 });
 
 test("manually starts one daily report per Beijing date and delivers it through Outbox", async () => {

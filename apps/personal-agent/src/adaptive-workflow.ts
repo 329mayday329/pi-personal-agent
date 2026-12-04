@@ -7,7 +7,7 @@ import { modelObject, type PlanTask, taskGraphOf } from "./task-graph.ts";
 import type { JavaSource } from "./tool-router.ts";
 
 export type DelegateRequest = {
-	role: "planner" | "subagent" | "reviewer";
+	role: "planner" | "subagent" | "reviewer" | "coder" | "test_designer" | "code_reviewer";
 	message: string;
 	context: string;
 	tools?: TurnTools;

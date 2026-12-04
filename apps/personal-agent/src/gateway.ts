@@ -67,7 +67,7 @@ export function createGateway(services: GatewayServices, token: string): Server 
 		try {
 			const coding = /^\/v1\/coding-workspaces\/([^/]+)(?:\/(tests|commit)(?:\/([^/]+)(\/approve)?)?)?$/.exec(request.url ?? "");
 			if (coding !== null && codingWorkspaces !== undefined) {
-				return await codingRoute(request, response, codingWorkspaces, codingTests, coding);
+				return await codingRoute(request, response, codingWorkspaces, codingTests, inbox, coding);
 			}
 			if (request.method === "POST" && request.url === "/v1/sessions") {
 				return json(response, 201, { sessionId: sessions.create() });
@@ -153,7 +153,8 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			const [, codingRunId] = /^\/v1\/coding-runs\/([a-f0-9-]{36})$/.exec(request.url ?? "") ?? [];
 			if (request.method === "GET" && codingRunId !== undefined) {
 				const run = inbox.codingRuns.get(codingRunId);
-				return run === undefined ? json(response, 404, { error: "coding_run_not_found" }) : json(response, 200, run);
+			return run === undefined ? json(response, 404, { error: "coding_run_not_found" }) :
+				json(response, 200, { ...run, steps: inbox.codingTasks.steps(run.runId) });
 			}
 			const [, eventId] = /^\/v1\/events\/([^/]+)$/.exec(request.url ?? "") ?? [];
 			if (request.method === "GET" && eventId !== undefined) {
@@ -307,7 +308,8 @@ export function createGateway(services: GatewayServices, token: string): Server 
 }
 
 async function codingRoute(
-	request: IncomingMessage, response: ServerResponse, workspaces: CodingWorkspaces, tests: CodingTests | undefined, route: RegExpExecArray,
+	request: IncomingMessage, response: ServerResponse, workspaces: CodingWorkspaces, tests: CodingTests | undefined,
+	inbox: EventInbox, route: RegExpExecArray,
 ): Promise<void> {
 	const [, workspaceId, action, testId, approval] = route;
 	const workspace = await workspaces.get(workspaceId!);
@@ -337,7 +339,15 @@ async function codingRoute(
 		const result = await workspaces.use(workspace, async () => await tests.approve(workspace, testId, digest) ?? null);
 		if (result === undefined) return json(response, 409, { error: "coding_workspace_busy" });
 		if (result === null) return json(response, 404, { error: "test_not_found" });
-		return result.kind === "conflict" ? json(response, 409, { error: result.reason }) : json(response, 200, result.receipt);
+		if (result.kind === "conflict") {
+			if (result.reason === "workspace_changed") inbox.resumeCodingTest(workspaceId!, testId, "failed", Date.now());
+			return json(response, 409, { error: result.reason });
+		}
+		if (result.receipt.status === "passed" || result.receipt.status === "failed" ||
+			result.receipt.status === "no_tests" || result.receipt.status === "interrupted") {
+			inbox.resumeCodingTest(workspaceId!, testId, result.receipt.status, Date.now());
+		}
+		return json(response, 200, result.receipt);
 	}
 	if (action === "commit" && testId === undefined) {
 		const id = "testId" in value ? value.testId : undefined;

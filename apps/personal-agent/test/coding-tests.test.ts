@@ -47,6 +47,7 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	}
 	assert.deepEqual(await tests.approve(workspace, stale.id, stale.digest), { kind: "conflict", reason: "workspace_changed" });
 	const receipt = await tests.request(workspace, selection);
+	assert.equal((await tests.request(workspace, selection)).id, receipt.id);
 	assert.deepEqual(await tests.commit(workspace, receipt.id, "修复计数回归"), { kind: "conflict", reason: "passing_test_required" });
 	const approved = await tests.approve(workspace, receipt.id, receipt.digest);
 	assert.deepEqual(approved, { kind: "receipt", receipt: { ...receipt, status: "passed", count: 1 } });

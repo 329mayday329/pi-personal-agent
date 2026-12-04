@@ -1,6 +1,8 @@
 // Checks model-generated task IDs and dependencies before the executor dispatches work.
 
 export type PlanTask = { id: string; objective: string; dependsOn: string[] };
+export type CodingRole = "code" | "test" | "review";
+export type CodingPlanTask = PlanTask & { role: CodingRole };
 
 export function modelObject(output: string): Record<string, unknown> | undefined {
 	const text = output.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i, "$1");
@@ -36,4 +38,19 @@ export function taskGraphOf(
 		}
 	}
 	return pending.every(({ id }) => reachable.has(id)) ? pending : undefined;
+}
+
+export function codingTaskGraphOf(
+	output: string, completed: ReadonlySet<string>, executed: ReadonlySet<string>, remainingBudget: number,
+): CodingPlanTask[] | undefined {
+	const graph = taskGraphOf(output, completed, executed, remainingBudget);
+	const value = modelObject(output);
+	if (graph === undefined || !Array.isArray(value?.tasks)) return undefined;
+	const roles = new Map<string, CodingRole>();
+	for (const node of value.tasks as unknown[]) {
+		if (node === null || typeof node !== "object" || !("id" in node) || typeof node.id !== "string" ||
+			!("role" in node) || (node.role !== "code" && node.role !== "test" && node.role !== "review")) return undefined;
+		roles.set(node.id, node.role);
+	}
+	return graph.map((task) => ({ ...task, role: roles.get(task.id)! }));
 }

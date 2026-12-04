@@ -103,3 +103,47 @@ test("Repo Coding keeps one run, workspace and profile across retries and proces
 		second.close();
 	}
 });
+
+test("parks a coding run for test approval and resumes the same DAG after restart", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-coding-approval-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const database = join(dir, "inbox.sqlite");
+	const first = new EventInbox(database);
+	const turn: TurnInput = { taskKind: "repo-coding", projectId: "shortlink", message: "修复回归", sourcePaths: [] };
+	const event = first.enqueue("coding-approval", "session", turn, 100);
+	const run = first.codingRuns.byEvent(event.id);
+	assert.ok(run);
+	const claim = first.claim(100, 100);
+	assert.ok(claim);
+	const plan = [
+		{ id: "implement", role: "code" as const, objective: "修改代码", dependsOn: [] },
+		{ id: "select-test", role: "test" as const, objective: "选择回归测试", dependsOn: ["implement"] },
+		{ id: "review", role: "review" as const, objective: "审查改动", dependsOn: ["select-test"] },
+	];
+	first.codingTasks.savePlan(event.id, claim.lease, run.runId, 1, "initial", "a".repeat(64), plan, 101);
+	first.codingTasks.startStep(event.id, claim.lease, run.runId, 1, "implement", "a".repeat(64), 102);
+	first.codingTasks.finishStep(event.id, claim.lease, run.runId, 1, "implement", "completed", { kind: "completed" }, 103);
+	first.codingTasks.startStep(event.id, claim.lease, run.runId, 1, "select-test", "b".repeat(64), 104);
+	first.awaitCodingTest(claim, {
+		runId: run.runId, workspaceId: run.workspaceId, revision: 1, stepId: "select-test",
+		testId: "test-receipt", digest: "b".repeat(64), selection: { module: "shortlink", test: "CounterTest" },
+	}, 105);
+	assert.equal(first.get(event.id)?.status, "awaiting_approval");
+	assert.equal(first.codingTasks.latest(run.runId)?.steps[1]?.status, "waiting_approval");
+	assert.match(first.notifications.pending(10)[0]?.message ?? "", /test-receipt/);
+	first.close();
+
+	const second = new EventInbox(database);
+	try {
+		assert.equal(second.codingRuns.get(run.runId)?.status, "awaiting_approval");
+		assert.equal(second.resumeCodingTest(run.workspaceId, "test-receipt", "passed", 110), true);
+		assert.equal(second.get(event.id)?.status, "queued");
+		assert.equal(second.codingTasks.latest(run.runId)?.steps[1]?.status, "completed");
+		const resumed = second.claim(110, 100);
+		assert.ok(resumed);
+		assert.equal(resumed.turn.workspaceId, run.workspaceId);
+		assert.equal(second.codingRuns.byEvent(event.id)?.runId, run.runId);
+	} finally {
+		second.close();
+	}
+});

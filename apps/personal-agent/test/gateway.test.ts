@@ -707,10 +707,17 @@ test("uses project memories across sessions and records only their IDs and versi
 test("reviews sourced memory after restart and reuses only accepted suggestions in the same project", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-capture-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));
+	const repo = join(dir, "repo");
+	await mkdir(repo);
 	const source = "class Cache { int ttlSeconds = 60; }";
-	await writeFile(join(dir, "Cache.java"), source);
+	await writeFile(join(repo, "Cache.java"), source);
+	await workspaceGit(repo, ["init", "--template="]);
+	await workspaceGit(repo, ["add", "--", "Cache.java"]);
+	await workspaceGit(repo, ["commit", "--no-gpg-sign", "-m", "保存测试源码版本"]);
 	const database = join(dir, "memory.sqlite");
-	const tools = new ToolRouter(await realpath(dir));
+	const tools = new ToolRouter(await realpath(repo));
+	const sourceRevision = (await tools.snapshot())?.revision;
+	assert.ok(sourceRevision);
 	const quote = "int ttlSeconds = 60;";
 	const preference = "以后先讲缓存架构";
 	const extract = Promise.withResolvers<string>();
@@ -776,13 +783,16 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 	try {
 		const [dismiss, fact] = await second.pending();
 		assert.equal(fact.traceId, traceId);
-		assert.deepEqual(fact.evidence, { kind: "source", label: "Cache.java", quote });
+		assert.deepEqual(fact.evidence, { kind: "source", label: "Cache.java", quote, sourceRevision });
 		assert.equal((await second.decide(fact.id, "invalid")).status, 400);
 		assert.equal((await second.decide(dismiss.id, "reject")).status, 200);
 		const approved = await second.decide(fact.id, "approve");
 		assert.equal(approved.status, 200);
 		const { memoryId } = await approved.json() as MemoryCandidate;
 		assert.ok(memoryId);
+		const acceptedMemory = second.memory.longTerm.recent()[0];
+		assert.equal(acceptedMemory.sourceRevision, sourceRevision);
+		assert.equal(acceptedMemory.sourceQuote, quote);
 		assert.equal(((await (await second.decide(fact.id, "approve")).json()) as MemoryCandidate).memoryId, memoryId);
 		assert.deepEqual(second.memory.longTerm.recent().map(({ id }) => id), [memoryId]);
 		assert.equal((await second.send("shortlink", preference)).status, 200);
@@ -892,11 +902,13 @@ test("evaluates pinned context variants and deploys only a verified project prof
 	memory.longTerm.add({
 		kind: "semantic", projectId, taskKind: "java-research",
 		title: "部署说明", content: "默认 60 秒，前缀为 cache:，默认开启。", source: "Config.java",
+		sourceType: "source", sourceRef: "Config.java", sourceQuote: "", sourceRevision: null,
 	}, 1, "测试记忆");
 	for (let index = 0; index < 6; index++) {
 		memory.longTerm.add({
 			kind: "profile", projectId, taskKind: "java-research",
 			title: `报告偏好 ${index}`, content: "报告使用简短列表。", source: "",
+			sourceType: "user", sourceRef: null, sourceQuote: "", sourceRevision: null,
 		}, index + 2, "测试记忆");
 	}
 	let calls = 0;
@@ -1000,6 +1012,7 @@ test("applies a new Profile to context, instructions, tool routing and actual co
 	memory.longTerm.add({
 		kind: "semantic", projectId: "shortlink-main", taskKind: "java-research",
 		title: "跳转模块", content: "特定参考事实", source: "Link.java:10",
+		sourceType: "source", sourceRef: "Link.java:10", sourceQuote: "", sourceRevision: null,
 	}, 1, "测试记忆");
 	const calls: string[] = [];
 	class MockTools extends ToolRouter {

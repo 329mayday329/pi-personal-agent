@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { LongTermMemory, MemoryDraft, MemoryKind } from "./long-term-memory.ts";
 
-export type MemoryEvidence = { kind: "user" | "source" | "answer"; label: string; quote: string };
+export type MemoryEvidence = { kind: "user" | "source" | "answer"; label: string; quote: string; sourceRevision?: string | null };
 export type MemoryProposal = { draft: Pick<MemoryDraft, "kind" | "title" | "content">; evidence: MemoryEvidence };
 export type MemoryDecision = "approve" | "reject";
 
@@ -102,6 +102,10 @@ function candidateOf(row: CandidateRow): MemoryCandidate {
 			title: row.title,
 			content: row.content,
 			source: `轨迹 ${row.trace_id} · ${evidence.label}`.slice(0, 300),
+			sourceType: evidence.kind,
+			sourceRef: `${row.trace_id}:${evidence.label}`.slice(0, 512),
+			sourceQuote: evidence.quote,
+			sourceRevision: evidence.sourceRevision ?? null,
 		},
 	};
 }

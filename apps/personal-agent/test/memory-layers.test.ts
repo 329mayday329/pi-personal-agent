@@ -71,6 +71,7 @@ test("migrates memory and revision kinds into four layers and normalizes pending
 		assert.equal(memory.add({
 			kind: "procedural", projectId: null, taskKind: "repo-research",
 			title: "已验证的分析流程", content: "先看入口，再追踪调用链。", source: "验证运行 run-42",
+		sourceType: "trajectory", sourceRef: "run-42", sourceQuote: "先看入口，再追踪调用链。", sourceRevision: null,
 		}, 30, "人工验证").kind, "procedural");
 
 		new LongTermMemory(database);

@@ -28,6 +28,7 @@ const memoryKindLabels = {
 	episodic: "事件记忆",
 	procedural: "程序性记忆",
 };
+const memorySourceTypeLabels = { user: "用户", source: "源码", answer: "回答", trajectory: "执行轨迹" };
 
 const errors = {
 	unauthorized: "令牌无效。",
@@ -104,7 +105,9 @@ memoryEditor.addEventListener("submit", async (event) => {
 	try {
 		if (editingMemory === undefined) await post("/v1/memories", draft);
 		else await request(`/v1/memories/${editingMemory.id}`, "PUT", {
-			...draft, version: editingMemory.version, reason: fields.reason.trim() || "用户编辑",
+			...draft, sourceType: editingMemory.sourceType, sourceRef: editingMemory.sourceRef,
+			sourceQuote: editingMemory.sourceQuote, sourceRevision: editingMemory.sourceRevision,
+			version: editingMemory.version, reason: fields.reason.trim() || "用户编辑",
 		});
 		memoryEditor.reset();
 		await refreshMemories();
@@ -169,7 +172,10 @@ function memoryRow(entry) {
 	const title = document.createElement("strong");
 	title.textContent = entry.title;
 	const detail = document.createElement("p");
-	detail.textContent = `${memoryKindLabels[entry.kind]} · 项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}${entry.source ? `\n来源：${entry.source}` : ""}`;
+	detail.textContent = `${memoryKindLabels[entry.kind]} · 项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}` +
+		`${entry.source ? `\n来源：${entry.source}` : ""}\n证据类型：${memorySourceTypeLabels[entry.sourceType]}` +
+		`${entry.sourceQuote ? `\n证据摘录：${entry.sourceQuote}` : ""}` +
+		`${entry.sourceRevision ? `\n仓库版本：${entry.sourceRevision}` : ""}`;
 	const edit = document.createElement("button");
 	const showHistory = document.createElement("button");
 	const revisions = document.createElement("ol");
@@ -212,7 +218,10 @@ function memoryRevisionRow(revision) {
 	const title = document.createElement("strong");
 	const detail = document.createElement("p");
 	title.textContent = `v${revision.version} · ${memoryKindLabels[revision.kind]} · ${revision.reason}`;
-	detail.textContent = `${revision.title}\n${revision.content}\n修改时间：${new Date(revision.changedAt).toLocaleString("zh-CN")}`;
+	detail.textContent = `${revision.title}\n${revision.content}\n来源类型：${memorySourceTypeLabels[revision.sourceType]}` +
+		`${revision.sourceQuote ? `\n证据摘录：${revision.sourceQuote}` : ""}` +
+		`${revision.sourceRevision ? `\n仓库版本：${revision.sourceRevision}` : ""}` +
+		`\n修改时间：${new Date(revision.changedAt).toLocaleString("zh-CN")}`;
 	row.append(title, detail);
 	return row;
 }

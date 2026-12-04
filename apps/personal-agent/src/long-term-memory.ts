@@ -6,6 +6,7 @@ import type { TaskKind } from "./context-engine.ts";
 import type { MemoryRanking } from "./harness-profile.ts";
 
 export type MemoryKind = "profile" | "semantic" | "episodic" | "procedural";
+export type MemorySourceType = "user" | "source" | "answer" | "trajectory";
 export type MemoryDraft = {
 	kind: MemoryKind;
 	projectId: string | null;
@@ -13,14 +14,18 @@ export type MemoryDraft = {
 	title: string;
 	content: string;
 	source: string;
+	sourceType: MemorySourceType;
+	sourceRef: string | null;
+	sourceQuote: string;
+	sourceRevision: string | null;
 };
 export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt: number };
 export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 
-const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, updated_at AS updatedAt";
-const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, reason, changed_at AS changedAt";
+const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
+const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, reason, changed_at AS changedAt";
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
@@ -30,19 +35,36 @@ export class LongTermMemory {
 		db.exec(`
 			CREATE TABLE IF NOT EXISTS memories (
 				id TEXT PRIMARY KEY, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
-				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL, updated_at INTEGER NOT NULL
+				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
+				source_type TEXT NOT NULL DEFAULT 'user', source_ref TEXT, source_quote TEXT NOT NULL DEFAULT '',
+				source_revision TEXT, updated_at INTEGER NOT NULL
 			);
 			CREATE INDEX IF NOT EXISTS memory_scope ON memories(project_id, task_kind, updated_at);
 			CREATE TABLE IF NOT EXISTS memory_revisions (
 				memory_id TEXT NOT NULL, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
 				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
+				source_type TEXT NOT NULL DEFAULT 'user', source_ref TEXT, source_quote TEXT NOT NULL DEFAULT '', source_revision TEXT,
 				reason TEXT NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY(memory_id, version)
 			);
 			CREATE TABLE IF NOT EXISTS memory_revision_migrations (id INTEGER PRIMARY KEY);
 			CREATE TABLE IF NOT EXISTS memory_layer_migrations (id INTEGER PRIMARY KEY);
+			CREATE TABLE IF NOT EXISTS memory_provenance_migrations (id INTEGER PRIMARY KEY);
 		`);
+		this.#migrateProvenanceColumns();
 		this.#migrateRevisionBaseline();
 		this.#migrateMemoryLayers();
+		this.#migrateMemoryProvenance();
+	}
+
+	#migrateProvenanceColumns(): void {
+		for (const table of ["memories", "memory_revisions"] as const) {
+			const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+			const names = new Set(columns.map(({ name }) => name));
+			if (!names.has("source_type")) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN source_type TEXT NOT NULL DEFAULT 'user'`);
+			if (!names.has("source_ref")) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN source_ref TEXT`);
+			if (!names.has("source_quote")) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN source_quote TEXT NOT NULL DEFAULT ''`);
+			if (!names.has("source_revision")) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN source_revision TEXT`);
+		}
 	}
 
 	#migrateRevisionBaseline(): void {
@@ -52,9 +74,11 @@ export class LongTermMemory {
 			if (migration === undefined) {
 				this.#db.prepare(`
 					INSERT OR IGNORE INTO memory_revisions (
-						memory_id, version, kind, project_id, task_kind, title, content, source, reason, changed_at
+						memory_id, version, kind, project_id, task_kind, title, content, source,
+						source_type, source_ref, source_quote, source_revision, reason, changed_at
 					)
-					SELECT id, version, kind, project_id, task_kind, title, content, source, '迁移前版本基线', updated_at FROM memories
+					SELECT id, version, kind, project_id, task_kind, title, content, source,
+						source_type, source_ref, source_quote, source_revision, '迁移前版本基线', updated_at FROM memories
 				`).run();
 				this.#db.prepare("INSERT INTO memory_revision_migrations (id) VALUES (1)").run();
 			}
@@ -91,6 +115,32 @@ export class LongTermMemory {
 		}
 	}
 
+	#migrateMemoryProvenance(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const migration = this.#db.prepare("SELECT id FROM memory_provenance_migrations WHERE id = 1").get();
+			if (migration === undefined) {
+				for (const table of ["memories", "memory_revisions"] as const) {
+					this.#db.exec(`
+						UPDATE ${table}
+						SET source_type = CASE kind
+							WHEN 'profile' THEN 'user'
+							WHEN 'semantic' THEN 'source'
+							WHEN 'episodic' THEN 'answer'
+							ELSE source_type
+						END,
+						source_ref = CASE WHEN source = '' THEN NULL ELSE source END
+					`);
+				}
+				this.#db.prepare("INSERT INTO memory_provenance_migrations (id) VALUES (1)").run();
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
 	recent(): MemoryEntry[] {
 		return this.#db.prepare(`SELECT ${SELECT} FROM memories ORDER BY updated_at DESC, rowid DESC LIMIT 100`)
 			.all() as MemoryEntry[];
@@ -98,13 +148,15 @@ export class LongTermMemory {
 
 	add(draft: MemoryDraft, now: number, reason: string): MemoryEntry {
 		const id = randomUUID();
-		const { kind, projectId, taskKind, title, content, source } = draft;
+		const { kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision } = draft;
 		this.#db.exec("SAVEPOINT memory_add");
 		try {
 			this.#db.prepare(`
-				INSERT INTO memories (id, version, kind, project_id, task_kind, title, content, source, updated_at)
-				VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)
-			`).run(id, kind, projectId, taskKind, title, content, source, now);
+				INSERT INTO memories (
+					id, version, kind, project_id, task_kind, title, content, source,
+					source_type, source_ref, source_quote, source_revision, updated_at
+				) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`).run(id, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, now);
 			this.#recordRevision(id, 1, draft, reason, now);
 			this.#db.exec("RELEASE memory_add");
 			return { ...draft, id, version: 1, updatedAt: now };
@@ -116,14 +168,14 @@ export class LongTermMemory {
 	}
 
 	update(id: string, version: number, draft: MemoryDraft, now: number, reason: string): MemoryEntry | undefined {
-		const { kind, projectId, taskKind, title, content, source } = draft;
+		const { kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision } = draft;
 		this.#db.exec("SAVEPOINT memory_update");
 		try {
 			const entry = this.#db.prepare(`
 				UPDATE memories SET version = version + 1, kind = ?, project_id = ?, task_kind = ?,
-					title = ?, content = ?, source = ?, updated_at = ?
+					title = ?, content = ?, source = ?, source_type = ?, source_ref = ?, source_quote = ?, source_revision = ?, updated_at = ?
 				WHERE id = ? AND version = ? RETURNING ${SELECT}
-			`).get(kind, projectId, taskKind, title, content, source, now, id, version) as MemoryEntry | undefined;
+			`).get(kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, now, id, version) as MemoryEntry | undefined;
 			if (entry !== undefined) this.#recordRevision(id, entry.version, draft, reason, now);
 			this.#db.exec("RELEASE memory_update");
 			return entry;
@@ -189,11 +241,13 @@ export class LongTermMemory {
 	}
 
 	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
-		const { kind, projectId, taskKind, title, content, source } = draft;
+		const { kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision } = draft;
 		this.#db.prepare(`
-			INSERT INTO memory_revisions (memory_id, version, kind, project_id, task_kind, title, content, source, reason, changed_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, reason, changedAt);
+			INSERT INTO memory_revisions (
+				memory_id, version, kind, project_id, task_kind, title, content, source,
+				source_type, source_ref, source_quote, source_revision, reason, changed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, reason, changedAt);
 	}
 }
 
@@ -204,14 +258,26 @@ export function memoryDraftOf(value: unknown): MemoryDraft | undefined {
 	const projectId = "projectId" in value ? value.projectId : null;
 	const taskKind = "taskKind" in value ? value.taskKind : null;
 	const source = "source" in value ? value.source : "";
+	const sourceType = "sourceType" in value ? value.sourceType :
+		value.kind === "profile" ? "user" : value.kind === "semantic" ? "source" :
+			value.kind === "episodic" ? "answer" : "trajectory";
+	const sourceRef = "sourceRef" in value ? value.sourceRef :
+		typeof source === "string" && source.trim() !== "" ? source.trim() : null;
+	const sourceQuote = "sourceQuote" in value ? value.sourceQuote : "";
+	const sourceRevision = "sourceRevision" in value ? value.sourceRevision : null;
 	if (
 		(projectId !== null && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) ||
 		(projectId === null && value.kind !== "profile" && value.kind !== "procedural") ||
 		(taskKind !== null && taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "calendar") ||
 		!("title" in value) || typeof value.title !== "string" || value.title.trim() === "" || value.title.length > 120 ||
 		!("content" in value) || typeof value.content !== "string" || value.content.trim() === "" || value.content.length > 1000 ||
-		typeof source !== "string" || source.length > 300
+		typeof source !== "string" || source.length > 300 ||
+		(sourceType !== "user" && sourceType !== "source" && sourceType !== "answer" && sourceType !== "trajectory") ||
+		(sourceRef !== null && (typeof sourceRef !== "string" || sourceRef.trim() === "" || sourceRef.length > 512)) ||
+		typeof sourceQuote !== "string" || sourceQuote.length > 1000 ||
+		(sourceRevision !== null && (typeof sourceRevision !== "string" || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(sourceRevision)))
 	) return undefined;
 	return { kind: value.kind, projectId: projectId?.trim() ?? null, taskKind, title: value.title.trim(),
-		content: value.content.trim(), source: source.trim() };
+		content: value.content.trim(), source: source.trim(), sourceType, sourceRef: sourceRef?.trim() ?? null,
+		sourceQuote: sourceQuote.trim(), sourceRevision };
 }

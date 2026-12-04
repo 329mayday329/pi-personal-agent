@@ -247,7 +247,9 @@ export function createWorkflow(
 			checkpoints.save(eventId, lease, { kind: "delivered", traceId, reply: result.reply });
 		}
 		if (result.kind === "completed" && capture !== undefined) {
-			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply, sources: capture.sources });
+			const snapshot = await repository;
+			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply,
+				sourceRevision: snapshot?.clean ? snapshot.revision : null, sources: capture.sources });
 		}
 		return { ...result, traceId, workspace: workspace?.reference };
 	};

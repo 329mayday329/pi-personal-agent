@@ -26,17 +26,20 @@ test("preserves memory revision reasons and migrates the current legacy version"
 	const memory = new LongTermMemory(database);
 	assert.deepEqual(memory.revisions("legacy")?.map((revision) => ({ ...revision })), [{
 		memoryId: "legacy", version: 4, kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",
-		title: "旧事实", content: "当前内容", source: "Cache.ts:4", reason: "迁移前版本基线", changedAt: 40,
+		title: "旧事实", content: "当前内容", source: "Cache.ts:4", sourceType: "source", sourceRef: "Cache.ts:4",
+		sourceQuote: "", sourceRevision: null, reason: "迁移前版本基线", changedAt: 40,
 	}]);
 	const revisedDraft = {
 		kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",
-		title: "旧事实", content: "修订内容", source: "Cache.ts:5",
+		title: "旧事实", content: "修订内容", source: "Cache.ts:5", sourceType: "source" as const,
+		sourceRef: "Cache.ts:5", sourceQuote: "修订内容", sourceRevision: "a".repeat(40),
 	} as const;
 	const updated = memory.update("legacy", 4, revisedDraft, 50, "核对了新源码版本");
 	assert.equal(updated?.version, 5);
 	assert.deepEqual(memory.revisions("legacy")?.map(({ version, reason }) => [version, reason]), [
 		[4, "迁移前版本基线"], [5, "核对了新源码版本"],
 	]);
+	assert.equal(memory.revisions("legacy")?.[1].sourceRevision, revisedDraft.sourceRevision);
 	assert.equal(memory.update("legacy", 4, revisedDraft, 60, "过期编辑"), undefined);
 	assert.equal(memory.delete("legacy"), true);
 	assert.equal(memory.revisions("legacy"), undefined);

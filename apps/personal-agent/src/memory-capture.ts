@@ -22,6 +22,7 @@ export type MemoryCaptureInput = {
 	projectId: string;
 	message: string;
 	reply: string;
+	sourceRevision?: string | null;
 	sources: readonly MemorySource[];
 };
 
@@ -43,10 +44,10 @@ export class MemoryCapture {
 				kind: "source" as const, label, text: text.slice(0, SOURCE_CHARS),
 			})),
 		];
-		const { traceId, projectId } = input;
+		const { traceId, projectId, sourceRevision } = input;
 		this.#queue = this.#queue.then(async () => {
 			const output = await this.#run(JSON.stringify({ sources }), SYSTEM_CONTEXT);
-			this.#store.propose(traceId, projectId, proposalsOf(output, projectId, sources));
+			this.#store.propose(traceId, projectId, proposalsOf(output, projectId, sources, sourceRevision ?? null));
 		}).catch(() => {
 			// A failed extraction must leave the completed analysis available and the queue usable.
 			console.warn("Memory candidate extraction failed", traceId);
@@ -58,7 +59,12 @@ export class MemoryCapture {
 	}
 }
 
-function proposalsOf(output: string, projectId: string, sources: readonly EvidenceInput[]): MemoryProposal[] {
+function proposalsOf(
+	output: string,
+	projectId: string,
+	sources: readonly EvidenceInput[],
+	sourceRevision: string | null,
+): MemoryProposal[] {
 	const normalized = output.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
 	const value: unknown = JSON.parse(normalized);
 	if (!Array.isArray(value)) throw new Error("invalid_memory_candidates");
@@ -74,7 +80,9 @@ function proposalsOf(output: string, projectId: string, sources: readonly Eviden
 		if (draft === undefined || draft.kind === "procedural") continue;
 		const expectedKind = draft.kind === "profile" ? "user" : draft.kind === "semantic" ? "source" : "answer";
 		if (source.kind === expectedKind) {
-			proposals.push({ draft, evidence: { kind: source.kind, label: source.label, quote } });
+			proposals.push({ draft, evidence: {
+				kind: source.kind, label: source.label, quote, sourceRevision: source.kind === "source" ? sourceRevision : null,
+			} });
 		}
 	}
 	return proposals;

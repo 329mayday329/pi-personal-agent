@@ -1,0 +1,11 @@
+{
+	"name": "@pi/personal-agent",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@azure/identity": "4.14.1",
+		"imapflow": "2.10.2",
+		"postal-mime": "4.1.4"
+	}
+}

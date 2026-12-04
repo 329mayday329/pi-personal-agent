@@ -9,10 +9,13 @@ import { EvolutionEngine } from "./evolution-engine.ts";
 import { createGateway } from "./gateway.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiRuntime } from "./pi-runtime.ts";
+import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
 import { SessionManager } from "./session-manager.ts";
 import { ToolRouter } from "./tool-router.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
+import { createRecruitingEmailClassifier } from "./recruiting-email.ts";
+import { startQqMailWatcher } from "./qq-mail-watcher.ts";
 import { startWorker } from "./worker.ts";
 import { createWorkflow } from "./workflow-manager.ts";
 
@@ -32,6 +35,22 @@ if (!token || token.length < 32 || !values["pi-entry"] || !/^\d{1,5}$/.test(valu
 		"Set PERSONAL_AGENT_TOKEN (at least 32 characters) and pass --pi-entry <path> [--data-dir <path>] [--port <0–65535>].",
 	);
 }
+
+const qqAddress = process.env.QQ_MAIL_ADDRESS;
+const qqAppPassword = process.env.QQ_MAIL_APP_PASSWORD;
+const outlookClientId = process.env.OUTLOOK_CLIENT_ID;
+const mailSettings = [qqAddress, qqAppPassword, outlookClientId];
+if (mailSettings.some((value) => value !== undefined) && mailSettings.some((value) => value === undefined)) {
+	throw new Error("Set QQ_MAIL_ADDRESS, QQ_MAIL_APP_PASSWORD, and OUTLOOK_CLIENT_ID together to enable recruiting mail automation.");
+}
+const mailIntegration = qqAddress !== undefined && qqAppPassword !== undefined && outlookClientId !== undefined
+	? {
+		kind: "enabled" as const,
+		address: qqAddress,
+		appPassword: qqAppPassword,
+		addCalendarEvent: await createOutlookCalendarWriter(outlookClientId, process.env.OUTLOOK_TENANT_ID ?? "common"),
+	}
+	: { kind: "disabled" as const };
 
 const dataDir = resolve(values["data-dir"]);
 const sessionDir = join(dataDir, "pi-sessions");
@@ -60,6 +79,36 @@ server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
 const worker = startWorker(inbox, execute);
+let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
+if (mailIntegration.kind === "enabled") {
+	const classifyEmail = createRecruitingEmailClassifier(resolve(values["pi-entry"]!), process.cwd());
+	mailWatcher = startQqMailWatcher(
+		{ address: mailIntegration.address, appPassword: mailIntegration.appPassword },
+		join(dataDir, "mail-cursor.sqlite"),
+		inbox.notifications,
+		async (email) => {
+			const decision = await classifyEmail(email);
+			if (decision.kind === "ignore") return;
+			if (decision.kind === "review") {
+				inbox.notifications.enqueue(email.sourceId, `招聘邮件需要确认：${email.subject}。${decision.reason}`, Date.now());
+				return;
+			}
+			const labels = {
+				interview: "面试",
+				written_test: "笔试",
+				assessment: "测评",
+				deadline: "测评截止",
+			} as const;
+			await mailIntegration.addCalendarEvent(email, decision.event);
+			const time = decision.event.time === null ? "全天" : decision.event.time;
+			inbox.notifications.enqueue(
+				email.sourceId,
+				`已将${labels[decision.event.category]}加入 Outlook 日历：${decision.event.title}，${decision.event.date} ${time}。`,
+				Date.now(),
+			);
+		},
+	);
+}
 const timer = setInterval(() => scheduler.tick(Date.now()), 1000);
 console.log("Personal Agent gateway listening", server.address());
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => server.close());
@@ -69,7 +118,7 @@ try {
 	clearInterval(timer);
 	if (server.listening) server.close();
 	try {
-		await Promise.all([closed, worker.close()]);
+		await Promise.all([closed, worker.close(), mailWatcher?.close()]);
 	} finally {
 		evolution.close();
 		trajectories.close();

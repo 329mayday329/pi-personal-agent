@@ -42,6 +42,26 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 对于异步事件和定时任务，可加 `"notify":true`。非空结果和事件完成状态会在一个事务中保存。`GET /v1/notifications` 读取待确认通知，`POST /v1/notifications/<eventId>/acknowledge` 确认已读。默认只保留可查询的事件结果。外部渠道仍待接入。
 
+## QQ 求职邮件与 Outlook 日历
+
+启动前设置以下环境变量。QQ 邮箱需要先启用 IMAP，并生成邮箱授权码；不要填 QQ 登录密码。`OUTLOOK_CLIENT_ID` 是你在 Microsoft Entra 应用注册中创建的客户端 ID。
+
+```powershell
+$env:QQ_MAIL_ADDRESS = "你的QQ邮箱地址"
+$env:QQ_MAIL_APP_PASSWORD = "QQ邮箱授权码"
+$env:OUTLOOK_CLIENT_ID = "Microsoft应用客户端ID"
+# 可选：组织账户使用租户 ID；个人 Microsoft 账户默认使用 common
+$env:OUTLOOK_TENANT_ID = "common"
+```
+
+Microsoft 应用注册需允许公共客户端设备代码登录，支持你要登录的 Microsoft 账户类型，并添加委派权限 `User.Read`、`Calendars.ReadWrite`。启动邮件功能时，终端会显示一次性登录指引；运行期间复用令牌，重启后需要重新登录。日历写入通过 [Microsoft Graph](https://learn.microsoft.com/graph/api/calendar-post-events)，日程会同步到同一账户的 Outlook for Windows 日历。
+
+QQ 接入使用 `imap.qq.com:993` TLS 和 IMAP IDLE。它不会定时轮询邮箱；只有 IDLE 通知收件箱变化后才取新邮件。若服务器未公布 IDLE 能力，程序会停止读取并重连，不会改用轮询。断线恢复时会按本地保存的 UID 补取断线期间的新邮件。首次启用只处理之后到达的新邮件，不回溯已有邮件。只监听 INBOX，以只读方式取件，不会更改邮件已读状态。
+
+新邮件正文交给 Pi 当前配置的模型分类和提取；Pi 使用无会话、无工具模式，正文不会保存在 Pi 会话记录中。未识别、日期不清楚、存在多个候选时段或分类置信度不足的邮件不会写入日历，而会进入本地通知待确认。未提供时间的明确日期会创建全天日程；精确时间按北京时间写入。正文超过 1 MB 或模型处理失败时会保留本地通知，供手动检查。
+
+邮件与日历功能需要此进程持续运行。QQ IMAP 服务器实际是否发送 IDLE 新邮件通知、Microsoft 账户授权和日历写入，都需在设置凭据后验证。
+
 ## 轨迹与反馈
 
 同步消息响应包含 `traceId`。`GET /v1/trajectories` 返回最近 100 条执行轨迹，异步运行可通过 `eventId` 关联。记录任务类型、实际读取的偏好快照、请求的源码文件数、耗时和结果状态。提示词和回答由 Pi 会话保存。

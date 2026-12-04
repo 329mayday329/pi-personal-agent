@@ -38,7 +38,7 @@ export class JavaContextEvolution {
 		const ranking = snapshot.config.context?.memoryRanking;
 		if (ranking === "source-first") return { kind: "unchanged" } as const;
 		const reviewed = new Map<string, Trajectory>();
-		for (const trace of this.#trajectories.reviewedJavaRuns(100)) {
+		for (const trace of this.#trajectories.reviewedRuns("java-research", 100)) {
 			if (trace.profileSnapshot?.projectId === projectId && trace.outcome === "completed" &&
 				trace.taskFingerprint !== undefined && !reviewed.has(trace.taskFingerprint)) reviewed.set(trace.taskFingerprint, trace);
 		}

@@ -15,6 +15,7 @@ import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { profileConfigOf, profileScopeOf } from "./profile-input.ts";
 import type { Scheduler } from "./scheduler.ts";
+import type { PolicyEvolution } from "./policy-evolution.ts";
 import type { SessionManager } from "./session-manager.ts";
 import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
 import { renderDailyIntelligenceReport } from "./daily-intelligence.ts";
@@ -38,13 +39,14 @@ type GatewayServices = {
 	bilibiliBrowser?: BilibiliBrowserClient;
 	dailyIntelligenceStore: DailyIntelligenceStore;
 	contextEvolution?: JavaContextEvolution;
+	policyEvolution?: PolicyEvolution;
 	codingWorkspaces?: CodingWorkspaces;
 	codingTests?: CodingTests;
 };
 
 export function createGateway(services: GatewayServices, token: string): Server {
 	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore,
-		contextEvolution, codingWorkspaces, codingTests } = services;
+		contextEvolution, policyEvolution, codingWorkspaces, codingTests } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -225,27 +227,32 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "PUT" && request.url === "/v1/evolution/java-research/active") {
 				return await changeProfile(request, response, evolution);
 			}
-			if (request.method === "POST" && request.url === "/v1/evolution/java-context") {
-				if (contextEvolution === undefined) return json(response, 503, { error: "repository_not_configured" });
+			if (request.method === "POST" && (request.url === "/v1/evolution/java-context" || request.url === "/v1/evolution/repo-policy")) {
+				const kind = request.url === "/v1/evolution/java-context" ? "java" : "repository";
+				const experimenter = kind === "java" ? contextEvolution : policyEvolution;
+				if (experimenter === undefined) return json(response, 503, { error: "repository_not_configured" });
 				const input = await readJson(request);
 				if (input.kind === "too_large") return json(response, 413, { error: "experiment_too_large" });
-				const experiment = input.kind === "json" ? contextExperimentOf(input.value) : undefined;
+				const experiment = input.kind === "json" ? contextExperimentOf(input.value, kind) : undefined;
 				if (experiment === undefined) return json(response, 400, { error: "invalid_context_experiment" });
 				try {
-					const result = await contextEvolution.propose(experiment);
+					const result = await experimenter.propose(experiment);
 					return json(response, result.kind === "busy" || result.kind === "base_changed" ? 409 : 200, result);
 				} catch {
 					return json(response, 502, { error: "context_experiment_failed" });
 				}
 			}
-			if (request.method === "GET" && request.url?.startsWith("/v1/evolution/java-context?")) {
+			if (request.method === "GET" && (request.url?.startsWith("/v1/evolution/java-context?") ||
+				request.url?.startsWith("/v1/evolution/repo-policy?"))) {
 				const projectId = new URL(request.url, "http://127.0.0.1").searchParams.get("projectId");
 				if (!projectIdOf(projectId)) return json(response, 400, { error: "invalid_project_id" });
-				const scope = { kind: "project", projectId } as const;
+				const scope = request.url.startsWith("/v1/evolution/java-context?")
+					? { kind: "project", projectId } as const : { kind: "project-task", projectId, taskKind: "repo-research" } as const;
 				return json(response, 200, { active: evolution.active(scope), candidates: evolution.history(scope) });
 			}
-			if (request.method === "PUT" && request.url === "/v1/evolution/java-context/active") {
-				return await changeJavaContext(request, response, evolution);
+			if (request.method === "PUT" && (request.url === "/v1/evolution/java-context/active" || request.url === "/v1/evolution/repo-policy/active")) {
+				return await changeEvaluatedProfile(request, response, evolution,
+					request.url === "/v1/evolution/java-context/active" ? "java-context" : "repo-policy");
 			}
 			const [, traceId] = /^\/v1\/trajectories\/([^/]+)\/feedback$/.exec(request.url ?? "") ?? [];
 			if (request.method === "PUT" && traceId !== undefined) {
@@ -407,7 +414,9 @@ async function changeProfile(request: IncomingMessage, response: ServerResponse,
 	return json(response, 200, { active: evolution.active() });
 }
 
-async function changeJavaContext(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {
+async function changeEvaluatedProfile(
+	request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine, kind: "java-context" | "repo-policy",
+): Promise<void> {
 	const input = await readJson(request);
 	if (input.kind === "too_large") return json(response, 413, { error: "approval_too_large" });
 	const value = input.kind === "json" ? input.value : undefined;
@@ -420,10 +429,13 @@ async function changeJavaContext(request: IncomingMessage, response: ServerRespo
 		return json(response, 400, { error: "invalid_profile_version" });
 	}
 	if (value.decision === "approve" && version === null) return json(response, 400, { error: "invalid_profile_version" });
-	const deployed = value.decision === "approve" && version !== null
-		? evolution.approveJavaContext(value.projectId, version, now)
-		: evolution.rollbackJavaContext(value.projectId, version, now);
-	return deployed ? json(response, 200, { active: evolution.active({ kind: "project", projectId: value.projectId }) }) :
+	const scope = kind === "java-context" ? { kind: "project", projectId: value.projectId } as const :
+		{ kind: "project-task", projectId: value.projectId, taskKind: "repo-research" } as const;
+	const deployed = scope.kind === "project" ? value.decision === "approve" && version !== null
+		? evolution.approveJavaContext(value.projectId, version, now) : evolution.rollbackJavaContext(value.projectId, version, now)
+		: value.decision === "approve" && version !== null
+		? evolution.approvePolicy(value.projectId, version, now) : evolution.selectProfile(scope, version, now);
+	return deployed ? json(response, 200, { active: evolution.active(scope) }) :
 		json(response, 409, { error: "candidate_not_approvable" });
 }
 

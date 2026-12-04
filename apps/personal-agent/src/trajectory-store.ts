@@ -89,17 +89,17 @@ export class TrajectoryStore {
 		return result.changes !== 0;
 	}
 
-	reviewedJavaRuns(limit: number): Trajectory[] {
+	reviewedRuns(taskKind: TaskKind, limit: number): Trajectory[] {
 		const rows = this.#db.prepare(`
 			SELECT id, trace, feedback, review FROM trajectories
 			JOIN trajectory_reviews ON run_id = trajectories.id
-			WHERE task_kind = 'java-research' ORDER BY trajectories.rowid DESC LIMIT ?
-		`).all(limit) as TraceRow[];
+			WHERE task_kind = ? ORDER BY trajectories.rowid DESC LIMIT ?
+		`).all(taskKind, limit) as TraceRow[];
 		return rows.map(trajectoryOf);
 	}
 
 	dataset(limit: number): DatasetRun[] {
-		return this.reviewedJavaRuns(limit).flatMap((trace) => trace.run === undefined || trace.review === undefined ? [] : [{
+		return this.reviewedRuns("java-research", limit).flatMap((trace) => trace.run === undefined || trace.review === undefined ? [] : [{
 			runId: trace.id,
 			profileVersions: trace.profileSnapshot?.profileVersions.map(({ version }) => version) ?? [],
 			finalOutcome: trace.outcome,

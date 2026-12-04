@@ -14,7 +14,8 @@ export type ProfileScope =
 	| { kind: "global" }
 	| { kind: "user"; userId: string }
 	| { kind: "task"; taskKind: string }
-	| { kind: "project"; projectId: string };
+	| { kind: "project"; projectId: string }
+	| { kind: "project-task"; projectId: string; taskKind: "repo-research" };
 
 export type ProfileReference = {
 	profileId: string;

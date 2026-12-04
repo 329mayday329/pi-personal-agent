@@ -14,6 +14,7 @@ import { MemoryCapture } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
 import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
+import { PolicyEvolution } from "./policy-evolution.ts";
 import { Scheduler } from "./scheduler.ts";
 import { DailyIntelligence } from "./daily-intelligence.ts";
 import { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
@@ -112,9 +113,13 @@ const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, createGi
 scheduler.ensureDailyIntelligence(Date.now());
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
 const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
+const evaluation = createPiEvaluationRuntime(piEntry, process.cwd());
+const resolveRepository = (projectId: string) => repositoryFor(toolRouter, projectRepositories, projectId);
 const contextEvolution = toolRouter === undefined && projectRepositories.size === 0 ? undefined : new JavaContextEvolution(
-	evolution, trajectories, memory, (projectId) => repositoryFor(toolRouter, projectRepositories, projectId),
-	createPiEvaluationRuntime(piEntry, process.cwd()),
+	evolution, trajectories, memory, resolveRepository, evaluation,
+);
+const policyEvolution = toolRouter === undefined && projectRepositories.size === 0 ? undefined : new PolicyEvolution(
+	evolution, trajectories, memory, resolveRepository, evaluation,
 );
 const execute = createWorkflow(
 	sessions,
@@ -134,7 +139,7 @@ const execute = createWorkflow(
 	inbox.checkpoints,
 );
 const server = createGateway(
-	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution,
+	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution, policyEvolution,
 		codingWorkspaces, codingTests }, token,
 );
 const listening = once(server, "listening");

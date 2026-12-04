@@ -2,7 +2,10 @@
 
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import { type HarnessProfileConfig, OWNER_PROFILE_ID, type ProfileScope } from "./harness-profile.ts";
-import { CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
+import {
+	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
+	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
+} from "./runtime-tools.ts";
 
 type Check = (value: unknown) => boolean;
 type Schema = { [key: string]: Schema | Check };
@@ -13,7 +16,7 @@ const integer = (min: number, max: number): Check =>
 const uniqueList = (element: Check): Check => (value) =>
 	Array.isArray(value) && value.length <= 8 && new Set(value).size === value.length && value.every(element);
 const tool = oneOf(JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, CALENDAR_REQUEST,
-	CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY);
+	CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY, CODING_TEST_REQUEST, CODING_TEST_STATUS);
 const detail = oneOf("concise", "balanced", "detailed");
 const CONFIG: Schema = {
 	context: {
@@ -41,6 +44,12 @@ export function profileScopeOf(value: unknown): ProfileScope | undefined {
 		case "project":
 			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 && value.projectId.trim() !== "") {
 				return { kind: "project", projectId: value.projectId.trim() };
+			}
+			return undefined;
+		case "project-task":
+			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 && value.projectId.trim() !== "" &&
+				"taskKind" in value && value.taskKind === "repo-research") {
+				return { kind: "project-task", projectId: value.projectId.trim(), taskKind: value.taskKind };
 			}
 	}
 	return undefined;

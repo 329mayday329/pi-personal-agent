@@ -113,7 +113,7 @@ export class ProfileStore {
 	}
 
 	createCandidate(input: NewProfileCandidate): ProfileRecord {
-		const experiment = input.evaluation.contextExperiment;
+		const experiment = input.evaluation.contextExperiment ?? input.evaluation.policyExperiment;
 		const provenance: HarnessProfileVersion["provenance"] = input.source === "user" ? { source: "user" } : experiment === undefined
 			? { source: "evolution", trajectoryIds: [...input.trainingIds, ...input.heldOutIds] }
 			: { source: "evolution", trajectoryIds: input.trainingIds, evaluationRunId: experiment.id };
@@ -272,6 +272,8 @@ function scopeKey(scope: ProfileScope): string {
 			return scope.taskKind;
 		case "project":
 			return scope.projectId;
+		case "project-task":
+			return scope.projectId;
 	}
 }
 
@@ -290,6 +292,8 @@ function recordOf(row: ProfileRow): ProfileRecord {
 				return { kind: "task", taskKind: row.scope_key };
 			case "project":
 				return { kind: "project", projectId: row.scope_key };
+			case "project-task":
+				return { kind: "project-task", projectId: row.scope_key, taskKind: "repo-research" };
 		}
 	})();
 	return {

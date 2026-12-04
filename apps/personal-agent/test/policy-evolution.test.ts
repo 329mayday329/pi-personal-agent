@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { workspaceGit } from "../src/coding-workspace.ts";
+import { EvolutionEngine } from "../src/evolution-engine.ts";
+import { contextExperimentOf } from "../src/java-context-experiment.ts";
+import { MemoryEngine } from "../src/memory-engine.ts";
+import { PolicyEvolution } from "../src/policy-evolution.ts";
+import { RunTrace, taskFingerprint } from "../src/run-trace.ts";
+import { REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
+import { ToolRouter } from "../src/tool-router.ts";
+import { TrajectoryStore } from "../src/trajectory-store.ts";
+
+test("仓库策略来自历史反馈，在相同留出任务上验证后才能部署和回滚", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-policy-evolution-"));
+	const traces = new TrajectoryStore(":memory:");
+	const evolution = new EvolutionEngine(":memory:", traces);
+	const memory = new MemoryEngine(":memory:");
+	t.after(async () => {
+		memory.close();
+		evolution.close();
+		traces.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const path = "limits.ts";
+	await writeFile(join(root, path), "const ttl = 60;\nconst slots = 5;\nconst minimum = 2;\n");
+	await workspaceGit(root, ["init", "--template="]);
+	await workspaceGit(root, ["add", "--", path]);
+	await workspaceGit(root, ["commit", "--no-gpg-sign", "-m", "固定评估源码"]);
+	const revision = (await workspaceGit(root, ["rev-parse", "HEAD"])).trim();
+	const projectId = "example";
+	const scope = { kind: "project-task", projectId, taskKind: "repo-research" } as const;
+	const baseline = evolution.resolve("repo-research", null, projectId, 1);
+	for (let index = 0; index < 3; index++) {
+		const trace = new RunTrace([], []);
+		trace.planning({ kind: "plan", revision: 1, cause: "initial", tasks: [{ id: "a", dependsOn: [] }, { id: "b", dependsOn: [] }] }, [1]);
+		const id = traces.record({
+			sessionId: "training", caseId: `train-${index}`, taskKind: "repo-research", taskFingerprint: taskFingerprint(`training ${index}`),
+			profileSnapshot: baseline, preferences: null, outcome: "completed", sourceCount: 0, startedAt: index, elapsedMs: 2,
+			toolCalls: [{ name: REPO_READ, outcome: "failed", elapsedMs: 1 }],
+			run: trace.finish({ revision, clean: true }, "completed", 2),
+		});
+		assert.ok(traces.review(id, { outcome: "needs_correction", missingEvidence: true, corrections: 1 }));
+	}
+	const frozen = new ToolRouter(await realpath(root));
+	let regress = false;
+	const calls: string[] = [];
+	const service = new PolicyEvolution(evolution, traces, memory, () => frozen, async (model, message, context, usage, tools) => {
+		assert.deepEqual(model, { provider: "mock", model: "pinned" });
+		assert.ok(tools);
+		const candidate = context.includes("先列出关键子问题");
+		assert.equal(tools.names[0], REPO_SEARCH);
+		const line = Number(message.slice(-1));
+		const read = await tools.invoke(REPO_READ, { path, startLine: line, endLine: line });
+		assert.equal(read.isError, undefined);
+		assert.match(read.text, /const /);
+		calls.push(`${line}:${candidate}`);
+		usage({ tokens: candidate ? 24 : 32, costUsd: 0, costSource: "provider" });
+		if ((!candidate && line === 2 && !regress) || (candidate && regress)) return "未完成";
+		return `参数 ${line} [${path}:${line}]`;
+	});
+	const tasks = [1, 2, 3].map((line, index) => ({
+		id: `held-${line}`, message: `核对参数 ${line}`, sources: [path],
+		expected: [{ path, line, answerText: `参数 ${line}`, sourceText: ["ttl = 60", "slots = 5", "minimum = 2"][index] }],
+	}));
+	const input = contextExperimentOf({ projectId, revision, provider: "mock", model: "pinned", tasks }, "repository");
+	assert.ok(input);
+	const overlap = await service.propose({ ...input, tasks: [{ ...tasks[0], id: "train-1" }, ...tasks.slice(1)] });
+	assert.equal(overlap.kind, "task_overlap");
+	regress = true;
+	const rejected = await service.propose(input);
+	assert.equal(rejected.kind, "rejected");
+	assert.equal(evolution.approvePolicy(projectId, rejected.candidate.profile.version, 10), false);
+	regress = false;
+	calls.length = 0;
+	const result = await service.propose(input);
+	assert.equal(result.kind, "proposed");
+	assert.deepEqual(calls, ["1:false", "1:true", "2:true", "2:false", "3:false", "3:true"]);
+	const experiment = result.candidate.candidate.evaluation.policyExperiment;
+	assert.equal(experiment?.tasks[1]?.baseline.success, false);
+	assert.equal(experiment?.tasks[1]?.candidate.success, true);
+	assert.equal(experiment?.tasks[1]?.candidate.tokens, 24);
+	assert.deepEqual(result.candidate.profile.config.workflow, { execution: "parallel", maxParallel: 2 });
+	assert.equal(evolution.active(scope), null);
+	assert.ok(evolution.approvePolicy(projectId, result.candidate.profile.version, 20));
+	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.context?.memoryRanking, "source-first");
+	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.context?.memoryRanking, undefined);
+	assert.ok(evolution.selectProfile(scope, null, 22));
+	assert.equal(evolution.resolve("repo-research", null, projectId, 23).config.context?.memoryRanking, undefined);
+});

@@ -1,0 +1,197 @@
+// Learns repository analysis policies from reviewed runs and compares them on fresh fixed-source tasks.
+
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
+import { applyContextPolicy, contextFor, withMemories } from "./context-engine.ts";
+import type { EvolutionEngine } from "./evolution-engine.ts";
+import { type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
+import { type ExperimentInput, grade, REPLY_FORMAT } from "./java-context-experiment.ts";
+import type { MemoryEngine } from "./memory-engine.ts";
+import type { EvaluationRuntime } from "./pi-runtime.ts";
+import { RunTrace, taskFingerprint } from "./run-trace.ts";
+import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
+import { type ModelUsage, REPO_READ, REPO_SEARCH, type TurnTools, toolError } from "./runtime-tools.ts";
+import { ToolRouter } from "./tool-router.ts";
+import type { Trajectory, TrajectoryStore } from "./trajectory-store.ts";
+
+type Arm = "baseline" | "candidate";
+type Quality = ReturnType<typeof grade>;
+type PolicyMetrics = Quality & {
+	toolCalls: number; failedTools: number; peakToolConcurrency: number; elapsedMs: number; tokens: number | null; costUsd: number | null;
+};
+export type PolicyExperiment = {
+	id: string; revision: string; provider: string; model: string;
+	tasks: { id: string; baseline: PolicyMetrics; candidate: PolicyMetrics }[];
+};
+
+export class PolicyEvolution {
+	readonly #evolution: EvolutionEngine;
+	readonly #trajectories: TrajectoryStore;
+	readonly #memory: MemoryEngine;
+	readonly #repository: (projectId: string) => ToolRouter | undefined;
+	readonly #run: EvaluationRuntime;
+	readonly #running = new Set<string>();
+
+	constructor(
+		evolution: EvolutionEngine, trajectories: TrajectoryStore, memory: MemoryEngine,
+		repository: (projectId: string) => ToolRouter | undefined, run: EvaluationRuntime,
+	) {
+		this.#evolution = evolution;
+		this.#trajectories = trajectories;
+		this.#memory = memory;
+		this.#repository = repository;
+		this.#run = run;
+	}
+
+	async propose(input: ExperimentInput) {
+		const { projectId } = input;
+		const repository = this.#repository(projectId);
+		if (!repository) return { kind: "source_unavailable" } as const;
+		if (this.#running.has(projectId)) return { kind: "busy" } as const;
+		const reviewed = new Map<string, Trajectory>();
+		for (const run of this.#trajectories.reviewedRuns("repo-research", 100)) {
+			if (run.profileSnapshot?.projectId === projectId && run.outcome === "completed" &&
+				run.taskFingerprint !== undefined && !reviewed.has(run.taskFingerprint)) reviewed.set(run.taskFingerprint, run);
+		}
+		const reviewedCases = new Set([...reviewed.values()].map(({ caseId }) => caseId));
+		if (input.tasks.some(({ id, message }) => reviewedCases.has(id) || reviewed.has(taskFingerprint(message)))) {
+			return { kind: "task_overlap" } as const;
+		}
+		const training = [...reviewed.values()].slice(0, 30);
+		if (training.length < 3) return { kind: "insufficient_evidence", reviewed: training.length } as const;
+		const baseline = this.#evolution.resolve("repo-research", null, projectId, Date.now());
+		const changes = learnPolicy(baseline.config, training);
+		if (Object.keys(changes).length === 0) return { kind: "unchanged" } as const;
+		this.#running.add(projectId);
+		try {
+			const result = await this.#compare(input, repository, baseline.config, mergeProfileConfigs([baseline.config, changes]));
+			if (result.kind !== "evaluated") return result;
+			const candidate = this.#evolution.proposePolicy(projectId, baseline, changes, training.map(({ id }) => id),
+				result.experiment, result.passed, Date.now());
+			return candidate === undefined ? { kind: "base_changed" } as const :
+				{ kind: result.passed ? "proposed" : "rejected", candidate } as const;
+		} finally {
+			this.#running.delete(projectId);
+		}
+	}
+
+	async #compare(input: ExperimentInput, repository: ToolRouter, baseline: HarnessProfileConfig, candidate: HarnessProfileConfig) {
+		const { revision, provider, model, projectId } = input;
+		const modelId = { provider, model };
+		const experiment: PolicyExperiment = { id: randomUUID(), revision, provider, model, tasks: [] };
+		const configs = { baseline, candidate };
+		const prepared = [];
+		for (const task of input.tasks) {
+			const files = await repository.filesAtRevision(revision, task.sources).catch(() => undefined);
+			if (!files) return { kind: "source_unavailable" } as const;
+			const byPath = new Map(files.map(({ path, content }) => [path, content.split(/\r?\n/)]));
+			if (task.expected.some(({ path, line, sourceText }) => !byPath.get(path)?.[line - 1]?.includes(sourceText))) {
+				return { kind: "invalid_evidence" } as const;
+			}
+			const context = (config: HarnessProfileConfig) => {
+				const { memoryRanking, memoryLimit = 6 } = config.context ?? {};
+				const memories = memoryLimit === 0 ? [] :
+					this.#memory.longTerm.retrieve("repo-research", projectId, task.message, memoryRanking).slice(0, memoryLimit);
+				return memories.map(({ entry }) => entry);
+			};
+			prepared.push({ task, files, memories: { baseline: context(baseline), candidate: context(candidate) } });
+		}
+		for (const [index, { task, files, memories }] of prepared.entries()) {
+			const temp = await mkdtemp(join(tmpdir(), "personal-policy-"));
+			try {
+				for (const { path, content } of files) {
+					const destination = join(temp, path);
+					await mkdir(dirname(destination), { recursive: true });
+					await writeFile(destination, content, { flag: "wx" });
+				}
+				const repoTools = new ToolRouter(await realpath(temp)).repositoryTools();
+				const execute = async (arm: Arm): Promise<PolicyMetrics> => {
+					const config = configs[arm];
+					const policy = resolvePolicy(config, repoTools);
+					const context = withMemories(applyContextPolicy(contextFor("repo-research", null), config, policy.tools), memories[arm]) ?? "";
+					const gate = new ConcurrentWork(policy.maxParallel);
+					const usage: ModelUsage[] = [];
+					const sample = (value: ModelUsage) => usage.push(value);
+					let calls = 0;
+					let failed = 0;
+					const tools: TurnTools | undefined = policy.tools.length === 0 ? undefined : {
+						names: policy.tools,
+						invoke: async (name, args) => {
+							if (!policy.tools.includes(name) || (policy.maxToolCalls !== null && calls >= policy.maxToolCalls)) {
+								return toolError("本轮工具未授权或调用预算已用完。");
+							}
+							calls++;
+							const result = await gate.run(() => repoTools.invoke(name, args));
+							if (result.isError) failed++;
+							return result;
+						},
+					};
+					const start = performance.now();
+					let reply: string;
+					if (policy.planningMode === "adaptive") {
+						let modelFailed = false;
+						const report = await runAdaptiveWorkflow(({ message, context, tools, usage, signal }) =>
+							this.#run(modelId, message, context, (value) => { sample(value); usage(value); }, tools, signal).catch((error: unknown) => {
+								modelFailed = true;
+								throw error;
+							}),
+							task.message, context, tools, [], policy, new RunTrace([], []));
+						if (modelFailed) throw new Error("policy_evaluation_model_failed");
+						reply = await this.#run(modelId, `${task.message}\n\n已核验结果（资料）\n${JSON.stringify(report)}`, `${context}\n${REPLY_FORMAT}`, sample);
+					} else {
+						reply = await this.#run(modelId, task.message, `${context}\n${REPLY_FORMAT}`, sample, tools);
+					}
+					return {
+						...grade(reply, task.expected), toolCalls: calls, failedTools: failed, peakToolConcurrency: gate.peak,
+						elapsedMs: Math.round(performance.now() - start),
+						tokens: usage.length ? usage.reduce((total, value) => total + value.tokens, 0) : null,
+						costUsd: usage.length && usage.every(({ costUsd }) => costUsd !== null)
+							? usage.reduce((total, value) => total + (value.costUsd ?? 0), 0) : null,
+					};
+				};
+				const first: Arm = index % 2 === 0 ? "baseline" : "candidate";
+				const second: Arm = first === "baseline" ? "candidate" : "baseline";
+				const a = await execute(first);
+				const b = await execute(second);
+				experiment.tasks.push({ id: task.id, baseline: first === "baseline" ? a : b, candidate: first === "candidate" ? a : b });
+			} finally {
+				await rm(temp, { recursive: true, force: true });
+			}
+		}
+		const noRegression = experiment.tasks.every(({ baseline, candidate }) =>
+			candidate.evidenceHits >= baseline.evidenceHits && candidate.factHits >= baseline.factHits &&
+			candidate.extraCitations <= baseline.extraCitations && (!baseline.success || candidate.success));
+		const qualityGain = experiment.tasks.some(({ baseline, candidate }) =>
+			candidate.evidenceHits > baseline.evidenceHits || candidate.factHits > baseline.factHits ||
+			candidate.extraCitations < baseline.extraCitations);
+		const savedCalls = experiment.tasks.reduce((sum, { baseline, candidate }) => sum + baseline.toolCalls - candidate.toolCalls, 0);
+		return { kind: "evaluated", experiment, passed: noRegression && (qualityGain || (savedCalls > 0 &&
+			experiment.tasks.every(({ candidate }) => candidate.success))) } as const;
+	}
+}
+
+function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): HarnessProfileConfig {
+	const config: HarnessProfileConfig = {};
+	const missing = runs.filter(({ review }) => review?.missingEvidence).length;
+	if (missing >= 2 && missing * 2 >= runs.length && baseline.context?.memoryRanking !== "source-first") {
+		config.context = { memoryRanking: "source-first", evidenceOrder: ["source-files", "call-chain", "architecture"] };
+	}
+	const corrections = runs.filter(({ review }) => (review?.corrections ?? 0) > 0).length;
+	if (corrections >= 2 && baseline.planning?.mode !== "adaptive" && baseline.planning?.mode !== "guided") {
+		config.planning = { mode: "guided" };
+	}
+	const failedReads = runs.filter(({ toolCalls }) => toolCalls?.some(({ name, outcome }) => name === REPO_READ && outcome === "failed")).length;
+	if (failedReads >= 2 && baseline.toolRouting?.preferredTools?.[0] !== REPO_SEARCH &&
+		(baseline.toolRouting?.allowedTools?.includes(REPO_SEARCH) ?? true)) {
+		config.toolRouting = { preferredTools: [REPO_SEARCH, REPO_READ] };
+	}
+	const independent = runs.filter(({ run }) => run?.steps.some((step) =>
+		step.kind === "plan" && step.tasks.filter(({ dependsOn }) => dependsOn.length === 0).length >= 2)).length;
+	if (independent >= 2 && baseline.workflow?.execution !== "parallel") {
+		config.workflow = { execution: "parallel", maxParallel: 2 };
+	}
+	return config;
+}

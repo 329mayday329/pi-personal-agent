@@ -2,6 +2,7 @@
 
 import type { JavaResearchPreferences } from "./harness-profile.ts";
 import type { ContextExperiment } from "./java-context-experiment.ts";
+import type { PolicyExperiment } from "./policy-evolution.ts";
 import type { ResearchFeedback } from "./trajectory-store.ts";
 
 export const RESEARCH_KEYS = ["architectureFirst", "traceCalls", "conciseCode", "interviewSummary"] as const;
@@ -10,6 +11,7 @@ type ResearchKey = (typeof RESEARCH_KEYS)[number];
 export type Evaluation = {
 	passed: boolean;
 	contextExperiment?: ContextExperiment;
+	policyExperiment?: PolicyExperiment;
 	scores: { key: ResearchKey; observations: number; baseline: number; candidate: number }[];
 };
 

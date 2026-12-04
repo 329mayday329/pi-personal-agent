@@ -30,11 +30,12 @@ export function createPiDelegateRuntime(piEntry: string, cwd: string): DelegateR
 export type EvaluationModel = { provider: string; model: string };
 export type EvaluationRuntime = (
 	model: EvaluationModel, message: string, context: string, onUsage: (usage: ModelUsage) => void,
+	tools?: TurnTools, signal?: AbortSignal,
 ) => Promise<string>;
 
 export function createPiEvaluationRuntime(piEntry: string, cwd: string): EvaluationRuntime {
-	return (model, message, context, onUsage) =>
-		runPi(piEntry, cwd, message, context, { kind: "ephemeral" }, undefined, onUsage, model);
+	return (model, message, context, onUsage, tools, signal) =>
+		runPi(piEntry, cwd, message, context, { kind: "ephemeral" }, tools, onUsage, model, signal);
 }
 
 type SessionMode = { kind: "persistent"; sessionId: string; sessionDir: string } | { kind: "ephemeral" };

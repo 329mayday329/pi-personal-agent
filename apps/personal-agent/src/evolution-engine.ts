@@ -15,6 +15,7 @@ import {
 	type ProfileScope,
 } from "./harness-profile.ts";
 import type { ContextExperiment } from "./java-context-experiment.ts";
+import type { PolicyExperiment } from "./policy-evolution.ts";
 import { ProfileStore, type ProfileRecord } from "./profile-store.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 
@@ -121,6 +122,34 @@ export class EvolutionEngine {
 		return this.#profiles.deploy(scope, version, now);
 	}
 
+	proposePolicy(
+		projectId: string, baseline: HarnessProfileSnapshot, changes: HarnessProfileConfig,
+		trainingIds: string[], experiment: PolicyExperiment, passed: boolean, now: number,
+	): ProfileRecord | undefined {
+		const scope: ProfileScope = { kind: "project-task", projectId, taskKind: "repo-research" };
+		if (!this.#matchesPolicyBase(projectId, baseline.profileVersions)) return undefined;
+		const active = this.active(scope);
+		return this.#profiles.createCandidate({
+			scope, baseVersion: active?.profile.version ?? null,
+			config: mergeProfileConfigs([active?.profile.config ?? {}, changes]), parentVersions: baseline.profileVersions,
+			trainingIds, heldOutIds: experiment.tasks.map(({ id }) => id),
+			evaluation: { passed, scores: [], policyExperiment: experiment }, createdAt: now,
+		});
+	}
+
+	approvePolicy(projectId: string, version: number, now: number): boolean {
+		const scope: ProfileScope = { kind: "project-task", projectId, taskKind: "repo-research" };
+		const candidate = this.#profiles.get(scope, version);
+		return candidate?.candidate.status === "proposed" && candidate.candidate.evaluation.policyExperiment !== undefined &&
+			this.#matchesPolicyBase(projectId, candidate.profile.parentVersions) && this.#profiles.approve(scope, version, now);
+	}
+
+	#matchesPolicyBase(projectId: string, expected: ProfileReference[]): boolean {
+		const actual = this.resolve("repo-research", null, projectId, Date.now()).profileVersions;
+		return actual.length === expected.length && actual.every(({ profileId, version }, index) =>
+			profileId === expected[index]?.profileId && version === expected[index]?.version);
+	}
+
 	resolve(
 		taskKind: string,
 		explicitPreferences: JavaResearchPreferences | null,
@@ -131,14 +160,11 @@ export class EvolutionEngine {
 		const user = this.#profiles.active({ kind: "user", userId: OWNER_PROFILE_ID });
 		const task = this.#profiles.active({ kind: "task", taskKind });
 		const project = projectId === undefined ? null : this.#profiles.active({ kind: "project", projectId });
-		const records = [global, user, task, project].filter((record): record is ProfileRecord => record !== null);
-		const configs = [
-			...(global === null ? [] : [global.profile.config]),
-			...(user === null ? [] : [user.profile.config]),
-			...(task === null ? [] : [task.profile.config]),
-			...(project === null ? [] : [project.profile.config]),
-			...(explicitPreferences === null ? [] : [configForJavaResearch(explicitPreferences)]),
-		];
+		const projectTask = projectId !== undefined && taskKind === "repo-research"
+			? this.#profiles.active({ kind: "project-task", projectId, taskKind }) : null;
+		const records = [global, user, task, project, projectTask].filter((record): record is ProfileRecord => record !== null);
+		const configs = records.map(({ profile }) => profile.config);
+		if (explicitPreferences !== null) configs.push(configForJavaResearch(explicitPreferences));
 		const profileVersions: ProfileReference[] = records.map(({ profile }) => ({
 			profileId: profile.profileId,
 			version: profile.version,

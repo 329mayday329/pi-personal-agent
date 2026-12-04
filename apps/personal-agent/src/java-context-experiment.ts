@@ -23,21 +23,26 @@ export type ContextExperiment = {
 };
 
 const ARM_ORDER: readonly Group[] = ["baseline", "memory", "candidate"];
-const REPLY_FORMAT = "用简短事实句回答，每行一条，每条以 [仓库相对路径:行号] 标注证据。";
+export const REPLY_FORMAT = "用简短事实句回答，每行一条，每条以 [仓库相对路径:行号] 标注证据。";
 
-export function contextExperimentOf(value: unknown): ExperimentInput | undefined {
+export function contextExperimentOf(value: unknown, sourceKind: "java" | "repository" = "java"): ExperimentInput | undefined {
 	const record = objectOf(value);
 	if (record === undefined || !projectIdOf(record.projectId) || typeof record.revision !== "string" ||
 		!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(record.revision) || !modelIdentifier(record.provider) ||
 		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > 6) return undefined;
 	const tasks: BenchmarkTask[] = [];
+	const sourcePath = (path: unknown): path is string =>
+		typeof path === "string" && path.length <= 300 &&
+		(sourceKind === "java" ? path.endsWith(".java") : /\.(?:java|kt|py|ts|tsx|js|mjs|jsx|go|rs|cs|c|cpp|h|md)$/i.test(path)) &&
+		path.split("/").every((segment) => segment !== "." && segment !== ".." && /^[\p{L}\p{N}_.$-]+$/u.test(segment) &&
+			(sourceKind === "java" || (!segment.startsWith(".") && segment !== "node_modules")));
 	const ids = new Set<string>();
 	const fingerprints = new Set<string>();
 	for (const raw of record.tasks as unknown[]) {
 		const task = objectOf(raw);
 		if (task === undefined || !modelIdentifier(task.id) || !boundedText(task.message, 2_000) ||
 			!Array.isArray(task.sources) || task.sources.length < 1 || task.sources.length > 8 ||
-			!task.sources.every(javaPath) || !Array.isArray(task.expected) || task.expected.length < 1 || task.expected.length > 8) return undefined;
+			!task.sources.every(sourcePath) || !Array.isArray(task.expected) || task.expected.length < 1 || task.expected.length > 8) return undefined;
 		const fingerprint = taskFingerprint(task.message);
 		if (ids.has(task.id) || fingerprints.has(fingerprint)) return undefined;
 		ids.add(task.id);
@@ -46,7 +51,7 @@ export function contextExperimentOf(value: unknown): ExperimentInput | undefined
 		const expected: ExpectedFact[] = [];
 		for (const rawFact of task.expected as unknown[]) {
 			const fact = objectOf(rawFact);
-			if (fact === undefined || !boundedText(fact.answerText, 200) || !boundedText(fact.sourceText, 240) || !javaPath(fact.path) ||
+			if (fact === undefined || !boundedText(fact.answerText, 200) || !boundedText(fact.sourceText, 240) || !sourcePath(fact.path) ||
 				!sources.includes(fact.path) || typeof fact.line !== "number" || !Number.isSafeInteger(fact.line) || fact.line < 1) return undefined;
 			if (expected.some((item) => item.answerText === fact.answerText && item.path === fact.path && item.line === fact.line)) return undefined;
 			expected.push({ answerText: fact.answerText, path: fact.path, line: fact.line, sourceText: fact.sourceText });
@@ -121,7 +126,7 @@ export async function runContextExperiment(
 	return { kind: "evaluated", experiment, passed: noRegression && improved };
 }
 
-function grade(reply: string, expected: ExpectedFact[]): Omit<TaskResult, "group" | "elapsedMs" | "tokens" | "costUsd"> {
+export function grade(reply: string, expected: ExpectedFact[]): Omit<TaskResult, "group" | "elapsedMs" | "tokens" | "costUsd"> {
 	const lines = reply.toLowerCase().split(/\r?\n/);
 	const citations = new Set<string>();
 	for (const match of reply.matchAll(/\[([^\]\r\n]+:[1-9]\d*)\]/g)) citations.add(match[1]);
@@ -148,9 +153,4 @@ function boundedText(value: unknown, max: number): value is string {
 
 function modelIdentifier(value: unknown): value is string {
 	return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/.test(value);
-}
-
-function javaPath(value: unknown): value is string {
-	return typeof value === "string" && value.length <= 300 && value.endsWith(".java") &&
-		value.split("/").every((segment) => segment !== "." && segment !== ".." && /^[\p{L}\p{N}_.$-]+$/u.test(segment));
 }

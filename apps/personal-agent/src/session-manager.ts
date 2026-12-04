@@ -2,9 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { TurnTools } from "./runtime-tools.ts";
+import type { ModelUsage, TurnTools } from "./runtime-tools.ts";
 
-export type AgentRuntime = (sessionId: string, message: string, systemContext?: string, tools?: TurnTools) => Promise<string>;
+export type AgentRuntime = (
+	sessionId: string, message: string, systemContext?: string, tools?: TurnTools, onUsage?: (usage: ModelUsage) => void,
+) => Promise<string>;
 
 export type SessionTurn = { kind: "completed"; reply: string } | { kind: "missing" } | { kind: "busy" };
 type ProjectScope =
@@ -51,12 +53,14 @@ export class SessionManager {
 		return { kind: "scoped", projectId: requested };
 	}
 
-	async run(sessionId: string, message: string, systemContext?: string, tools?: TurnTools): Promise<SessionTurn> {
+	async run(
+		sessionId: string, message: string, systemContext?: string, tools?: TurnTools, onUsage?: (usage: ModelUsage) => void,
+	): Promise<SessionTurn> {
 		if (!this.has(sessionId)) return { kind: "missing" };
 		if (this.#active.has(sessionId)) return { kind: "busy" };
 		this.#active.add(sessionId);
 		try {
-			return { kind: "completed", reply: await this.#runtime(sessionId, message, systemContext, tools) };
+			return { kind: "completed", reply: await this.#runtime(sessionId, message, systemContext, tools, onUsage) };
 		} finally {
 			this.#active.delete(sessionId);
 		}

@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
+import { replayJavaRun, type RunReview } from "./java-run-trace.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -170,6 +171,25 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "GET" && request.url === "/v1/trajectories") {
 				return json(response, 200, { trajectories: trajectories.recent(100) });
 			}
+			if (request.method === "GET" && request.url === "/v1/trajectory-dataset/java-research") {
+				return json(response, 200, { schemaVersion: 1, runs: trajectories.dataset(100) });
+			}
+			const [, runId, runAction] = /^\/v1\/trajectories\/([^/]+)\/(review|replay)$/.exec(request.url ?? "") ?? [];
+			if (runId !== undefined) {
+				if (request.method === "GET" && runAction === "replay") {
+					const run = trajectories.get(runId)?.javaRun;
+					return run === undefined ? json(response, 404, { error: "java_run_not_found" }) :
+						json(response, 200, { runId, ...replayJavaRun(run), steps: run.steps });
+				}
+				if (request.method === "PUT" && runAction === "review") {
+					const input = await readJson(request);
+					if (input.kind === "too_large") return json(response, 413, { error: "review_too_large" });
+					const review = input.kind === "json" ? runReviewOf(input.value) : undefined;
+					if (review === undefined) return json(response, 400, { error: "invalid_run_review" });
+					return trajectories.review(runId, review) ? json(response, 200, { runId, review }) :
+						json(response, 404, { error: "java_run_not_found" });
+				}
+			}
 			if (request.url === "/v1/evolution/java-research") {
 				if (request.method === "GET") return json(response, 200, { active: evolution.active(), candidates: evolution.history() });
 				if (request.method === "POST") return json(response, 200, evolution.evolve(Date.now()));
@@ -277,6 +297,15 @@ function feedbackOf(value: unknown): ResearchFeedback | undefined {
 		RESEARCH_KEYS.some((researchKey) => researchKey === key) && typeof flag === "boolean"
 	)) return undefined;
 	return Object.fromEntries(entries);
+}
+
+function runReviewOf(value: unknown): RunReview | undefined {
+	if (value === null || typeof value !== "object" ||
+		!("outcome" in value) || (value.outcome !== "accepted" && value.outcome !== "needs_correction") ||
+		!("missingEvidence" in value) || typeof value.missingEvidence !== "boolean" ||
+		!("corrections" in value) || typeof value.corrections !== "number" ||
+		!Number.isSafeInteger(value.corrections) || value.corrections < 0) return undefined;
+	return { outcome: value.outcome, missingEvidence: value.missingEvidence, corrections: value.corrections };
 }
 
 async function scheduleTimer(

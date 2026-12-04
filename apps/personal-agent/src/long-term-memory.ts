@@ -15,6 +15,7 @@ export type MemoryDraft = {
 };
 export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
+export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, updated_at AS updatedAt";
 
@@ -60,7 +61,7 @@ export class LongTermMemory {
 		return this.#db.prepare("DELETE FROM memories WHERE id = ?").run(id).changes !== 0;
 	}
 
-	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string): MemoryEntry[] {
+	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string): MemorySelection[] {
 		const candidates = this.#db.prepare(`
 			SELECT ${SELECT} FROM memories
 			WHERE (project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)
@@ -72,14 +73,18 @@ export class LongTermMemory {
 			.map((entry) => {
 				const title = entry.title.toLowerCase();
 				const matches = query.includes(title) || terms.some((term) => title.includes(term));
-				const score = Number(entry.projectId !== null) * 4 + Number(entry.taskKind !== null) * 2
-					+ Number(entry.kind === "preference" || entry.kind === "task_progress") + Number(matches) * 4;
-				return { entry, score, matches };
+				const scoped = entry.projectId !== null;
+				const task = entry.taskKind !== null;
+				const preferred = entry.kind === "preference" || entry.kind === "task_progress";
+				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(matches) * 4;
+				const reasons = [scoped ? "same_project" : "global", ...(task ? ["same_task"] : []),
+					...(matches ? ["title_match"] : []), ...(preferred ? ["priority_kind"] : [])];
+				return { entry, score, matches, reasons };
 			})
 			.filter(({ entry, matches }) => entry.kind !== "delivered_result" || matches)
 			.sort((left, right) => right.score - left.score)
 			.slice(0, 6)
-			.map(({ entry }) => entry);
+			.map(({ entry, reasons }) => ({ entry, reasons }));
 	}
 }
 

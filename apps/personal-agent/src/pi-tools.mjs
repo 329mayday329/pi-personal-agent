@@ -4,6 +4,12 @@ import { JAVA_READ, JAVA_SEARCH } from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
 export default function registerTools(pi) {
+	pi.on("message_end", ({ message }) => {
+		if (message.role === "assistant") {
+			const { totalTokens, cost } = message.usage;
+			process.send({ kind: "model_usage", tokens: totalTokens, costUsd: cost.total, billed: cost.totalFromProvider === true });
+		}
+	});
 	let nextId = 0;
 	const pending = new Map();
 	process.on("message", (reply) => {

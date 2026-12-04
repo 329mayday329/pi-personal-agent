@@ -33,7 +33,7 @@ if (message === "@follow-java-call") {
 	if (values.extension !== fileURLToPath(new URL("../src/pi-tools.mjs", import.meta.url))) {
 		throw new Error("Expected the gateway tool extension.");
 	}
-	install({ registerTool: (tool) => registered.set(tool.name, tool) });
+	install({ registerTool: (tool) => registered.set(tool.name, tool), on: () => {} });
 	const call = (name, args) => {
 		if (!values.tools.split(",").includes(name)) throw new Error(`Tool not offered: ${name}`);
 		return registered.get(name).execute(name, args);
@@ -43,6 +43,7 @@ if (message === "@follow-java-call") {
 	const [path, line] = evidence.split(":");
 	const read = await call("personal_java_read", { path, startLine: Number(line), endLine: Number(line) });
 	const denied = await call("personal_java_read", { path: "jump/Private.java", startLine: 1, endLine: 1 });
+	process.send({ kind: "model_usage", tokens: 85, costUsd: 0.001, billed: false });
 	console.log(evidence, read.content[0].text, denied.isError, denied.content[0].text);
 	if (process.connected) process.disconnect();
 } else {

@@ -1,15 +1,19 @@
 // Routes bounded Java source searches and reads within the configured repository.
 
+import { execFile } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { buffer } from "node:stream/consumers";
+import { promisify } from "node:util";
+import type { RepoSnapshot } from "./java-run-trace.ts";
 import { JAVA_READ, JAVA_SEARCH, type ToolOutput, toolError } from "./runtime-tools.ts";
 
 export const MAX_JAVA_SOURCES = 8;
 const MAX_FILE_BYTES = 32 * 1024;
 const MAX_SEARCH_ENTRIES = 5000;
 const MAX_SEARCH_MATCHES = 30;
+const git = promisify(execFile);
 
 type JavaSource = { path: string; content: string };
 export type JavaSources =
@@ -24,6 +28,18 @@ export class ToolRouter {
 
 	constructor(canonicalRoot: string) {
 		this.#root = canonicalRoot;
+	}
+
+	async snapshot(): Promise<RepoSnapshot | null> {
+		const options = { cwd: this.#root, timeout: 3_000, windowsHide: true };
+		try {
+			const { stdout } = await git("git", ["rev-parse", "--verify", "HEAD"], options);
+			const { stdout: status } = await git("git", ["status", "--porcelain", "--", "."], options);
+			return { revision: stdout.trim(), clean: status.length === 0 };
+		} catch {
+			// Java files can be analyzed from directories without an available Git revision.
+			return null;
+		}
 	}
 
 	async invoke(name: string, args: unknown): Promise<ToolOutput> {

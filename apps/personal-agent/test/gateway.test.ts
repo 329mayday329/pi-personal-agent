@@ -16,6 +16,7 @@ import type { BilibiliBrowserClient } from "../src/daily-intelligence.ts";
 import type { DailyIntelligenceReport } from "../src/daily-intelligence.ts";
 import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { createGateway } from "../src/gateway.ts";
+import { replayJavaRun } from "../src/java-run-trace.ts";
 import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
@@ -181,7 +182,7 @@ test("allows a Pi turn to search and read Java with line numbers and records the
 		const route = `/v1/sessions/${sessions.create()}/messages`;
 		const response = await post(running.base, route, { message: "@follow-java-call", taskKind: "java-research" });
 		assert.equal(response.status, 200);
-		const { reply } = (await response.json()) as { reply: string };
+		const { reply, traceId } = (await response.json()) as { reply: string; traceId: string };
 		assert.match(reply, /Service\.java:2: void start\(\) \{ run\(\); \}/);
 		assert.match(reply, /2:   void start\(\) \{ run\(\); \} true invalid_source/);
 		assert.doesNotMatch(reply, /privateData/);
@@ -190,6 +191,30 @@ test("allows a Pi turn to search and read Java with line numbers and records the
 			["personal_java_read", "completed"],
 			["personal_java_read", "failed"],
 		]);
+		const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+		const url = `${running.base}/v1/trajectories/${traceId}`;
+		const replayResponse = await fetch(`${url}/replay`, { headers });
+		assert.equal(replayResponse.status, 200);
+		const replay = await replayResponse.json() as { outcome: string; toolSteps: number; divergences: number[] };
+		assert.equal(replay.outcome, "completed");
+		assert.equal(replay.toolSteps, 3);
+		assert.deepEqual(replay.divergences, []);
+		const run = running.trajectories.get(traceId)?.javaRun;
+		assert.ok(run);
+		assert.deepEqual(run.steps.find((step) => step.kind === "model")?.usage, {
+			tokens: 85, costUsd: 0.001, costSource: "catalog",
+		});
+		const divergent = replayJavaRun(run, (step) => step.action.name === "search"
+			? { kind: "failed", reason: "execution_failed" }
+			: step.observation);
+		assert.equal(divergent.divergences.length, 1);
+		const review = await fetch(`${url}/review`, { method: "PUT", headers,
+			body: JSON.stringify({ outcome: "needs_correction", missingEvidence: true, corrections: 1 }) });
+		assert.equal(review.status, 200);
+		const dataset = await (await fetch(`${running.base}/v1/trajectory-dataset/java-research`, { headers })).text();
+		assert.match(dataset, /needs_correction/);
+		assert.match(dataset, new RegExp(traceId));
+		assert.doesNotMatch(dataset, /start\(\)|Private\.java|Service\.java|@follow-java-call/);
 	} finally {
 		await running.close();
 	}

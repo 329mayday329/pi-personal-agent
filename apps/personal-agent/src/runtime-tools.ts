@@ -16,6 +16,8 @@ export type ToolTrace = {
 	elapsedMs: number;
 };
 
+export type ModelUsage = { tokens: number; costUsd: number | null; costSource: "provider" | "catalog" | "unavailable" };
+
 export function toolError(text: string): ToolOutput {
 	return { text, isError: true };
 }

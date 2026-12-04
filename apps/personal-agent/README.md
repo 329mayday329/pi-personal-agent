@@ -84,6 +84,12 @@ API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`�
 
 每条新轨迹还会保存任务开始时解析出的 Profile 版本引用、合并配置和捕获时间。任务运行期间部署的新版本只会影响后续任务。
 
+新的 Java 轨迹记录上下文选择理由、模型调用、工具输入和结果的摘要、步骤依赖和最终状态。Git 可用时记录开始前探测到的仓库提交及工作目录是否干净。模型用量来自 Pi 的消息结束事件，按实际收到的 Token 和美元费用记录，并注明费用来自供应商还是模型目录估算。未收到用量时没有模型用量步骤，未知费用为 `null`。
+
+- `GET /v1/trajectories/<runId>/replay` 用保存的工具结果摘要回放步骤，返回执行顺序、依赖和不一致步骤。旧轨迹如无步骤记录会返回 404。
+- `PUT /v1/trajectories/<runId>/review` 保存人工质量标注，例如 `{"outcome":"needs_correction","missingEvidence":true,"corrections":2}`，也可标记 `accepted`。
+- `GET /v1/trajectory-dataset/java-research` 导出最近 100 条有人工标注的步骤数据及 Profile 版本。导出只保留摘要，不含原始消息、回答、源码、查询文本、文件路径或工具输出。该数据可用于策略分析及回放验证。
+
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
 
 ## 跨会话长期记忆

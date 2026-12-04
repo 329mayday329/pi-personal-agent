@@ -16,7 +16,7 @@ test("retains cited source evidence and clean repository revision after candidat
 			sourceIndex: 2, quote: "ttlSeconds = 60;",
 		}]));
 		capture.enqueue({
-			traceId: "run-42", projectId: "shortlink-main", message: "分析缓存",
+			traceId: "run-42", projectId: "shortlink-main", taskKind: "java-research", message: "分析缓存",
 			reply: "缓存 TTL 为 60 秒。", sourceRevision: revision,
 			sources: [{ label: "Cache.java", text: "int ttlSeconds = 60;" }],
 		});

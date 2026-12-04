@@ -68,6 +68,12 @@ test("migrates memory and revision kinds into four layers and normalizes pending
 			assert.notEqual(revisions?.[0].kind, legacyKind);
 		}
 		assert.equal(candidates.pending()[0].draft.kind, "semantic");
+		assert.equal(candidates.pending()[0].draft.taskKind, "java-research");
+		candidates.propose("trace-2", "project-a", "repo-research", [{
+			draft: { kind: "semantic", title: "缓存事实", content: "缓存 TTL 为 60 秒" },
+			evidence: { kind: "source", label: "Cache.ts", quote: "TTL 为 60 秒" },
+		}]);
+		assert.deepEqual(candidates.pending().map(({ draft }) => draft.taskKind).sort(), ["java-research", "repo-research"]);
 		assert.equal(memory.add({
 			kind: "procedural", projectId: null, taskKind: "repo-research",
 			title: "已验证的分析流程", content: "先看入口，再追踪调用链。", source: "验证运行 run-42",
@@ -94,7 +100,8 @@ test("does not promote a single-run method into procedural memory", async () => 
 				sourceIndex: 1, quote: "本轮分析完成",
 			}]);
 		});
-		capture.enqueue({ traceId: "run-1", projectId: "project-a", message: "分析缓存", reply: "本轮分析完成", sources: [] });
+		capture.enqueue({ traceId: "run-1", projectId: "project-a", taskKind: "java-research",
+			message: "分析缓存", reply: "本轮分析完成", sources: [] });
 		await capture.drain();
 		assert.deepEqual(candidates.pending(), []);
 	} finally {

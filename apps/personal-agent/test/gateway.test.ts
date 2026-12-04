@@ -290,6 +290,17 @@ test("coding tools prepare an approved test and publish a workspace commit throu
 	await mkdir(join(dir, "source", "src", "main", "java", "example"), { recursive: true });
 	await writeFile(join(dir, "source", file), "class Counter { int count() { return 1; } }\n");
 	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", join(dir, "source")]]));
+	const memory = new MemoryEngine(":memory:");
+	const capture = new MemoryCapture(memory.candidates, async (message) => {
+		const input = JSON.parse(message) as { taskKind: string; sources: { label: string; text: string }[] };
+		assert.equal(input.taskKind, "repo-coding");
+		const sourceIndex = input.sources.findIndex(({ label }) => label === "本轮回答");
+		assert.notEqual(sourceIndex, -1);
+		return JSON.stringify([{
+			kind: "episodic", title: "计数修复测试待审批", content: "计数修复已提交测试审批。", sourceIndex,
+			quote: '"status":"pending"',
+		}]);
+	});
 	let called = 0;
 	const tests = new CodingTests(":memory:", async () => { called++; return { kind: "passed", count: 1 }; });
 	const sessions = new SessionManager(":memory:", async (_id, _message, _context, tools) => {
@@ -301,13 +312,15 @@ test("coding tools prepare an approved test and publish a workspace commit throu
 		assert.ifError(receipt.isError);
 		return receipt.text;
 	});
-	const running = await start(sessions, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+	const running = await start(sessions, memory, undefined, undefined, undefined, undefined, capture, undefined, undefined, undefined,
 		{ workspaces, tests });
 	try {
 		const turn = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
 			taskKind: "repo-coding", projectId: "shortlink", message: "修复计数并申请测试",
 		});
 		assert.equal(turn.status, 200);
+		await capture.drain();
+		assert.deepEqual(memory.candidates.pending().map(({ draft }) => [draft.kind, draft.taskKind]), [["episodic", "repo-coding"]]);
 		const { workspace, reply } = await turn.json() as { workspace: { id: string }; reply: string };
 		const { id, digest } = JSON.parse(reply) as { id: string; digest: string };
 		const base = `/v1/coding-workspaces/${workspace.id}`;
@@ -808,6 +821,44 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 		assert.equal(extractionCount, 3);
 	} finally {
 		await second.close();
+	}
+});
+
+test("captures generic repository research evidence with its task kind", async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), "personal-agent-generic-memory-capture-"));
+	context.after(() => rm(directory, { recursive: true, force: true }));
+	await writeFile(join(directory, "Cache.ts"), "const ttlSeconds = 60;\n");
+	const memory = new MemoryEngine(":memory:");
+	const tools = new ToolRouter(await realpath(directory));
+	const capture = new MemoryCapture(memory.candidates, async (message) => {
+		const input = JSON.parse(message) as { taskKind: string; sources: { label: string; text: string }[] };
+		assert.equal(input.taskKind, "repo-research");
+		const sourceIndex = input.sources.findIndex(({ label }) => label === "Cache.ts");
+		assert.notEqual(sourceIndex, -1);
+		return JSON.stringify([{
+			kind: "semantic", title: "缓存 TTL", content: "缓存 TTL 为 60 秒。", sourceIndex, quote: "const ttlSeconds = 60;",
+		}]);
+	});
+	const sessions = new SessionManager(":memory:", async (_sessionId, _message, _context, turnTools) => {
+		assert.ok(turnTools);
+		const result = await turnTools.invoke(REPO_READ, { path: "Cache.ts", startLine: 1, endLine: 1 });
+		assert.equal(result.isError, undefined);
+		return "已确认缓存 TTL 为 60 秒。";
+	});
+	const running = await start(sessions, memory, tools, undefined, undefined, undefined, capture);
+	try {
+		const result = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			taskKind: "repo-research", projectId: "shortlink-main", message: "分析缓存 TTL", sourcePaths: ["Cache.ts"],
+		});
+		const responseBody = await result.json() as { reply: string };
+		assert.equal(result.status, 200);
+		assert.equal(responseBody.reply, "已确认缓存 TTL 为 60 秒。");
+		await capture.drain();
+		assert.deepEqual(memory.candidates.pending().map(({ draft }) => [draft.kind, draft.taskKind]), [
+			["semantic", "repo-research"],
+		]);
+	} finally {
+		await running.close();
 	}
 });
 

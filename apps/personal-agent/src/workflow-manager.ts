@@ -17,7 +17,7 @@ import type { MemoryEntry } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
-import { JAVA_READ, JAVA_SEARCH, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
+import { JAVA_READ, JAVA_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -102,8 +102,8 @@ export function createWorkflow(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
 		);
 		const toolCalls: ToolTrace[] = previous?.toolCalls ?? [];
-		const capture = memoryCapture !== undefined && scope.projectId !== undefined && turn.taskKind === "java-research"
-			? { queue: memoryCapture, projectId: scope.projectId, sources: [] as MemorySource[] }
+		const capture = memoryCapture !== undefined && scope.projectId !== undefined && repositoryTask
+			? { queue: memoryCapture, projectId: scope.projectId, taskKind: turn.taskKind, sources: [] as MemorySource[] }
 			: undefined;
 		let action: CalendarAction | undefined;
 		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
@@ -145,7 +145,8 @@ export function createWorkflow(
 					const elapsedMs = Date.now() - callStartedAt;
 					observe(output, elapsedMs);
 					toolCalls.push({ name, outcome: output.isError ? "failed" : "completed", elapsedMs });
-					if (capture !== undefined && name === JAVA_READ && !output.isError && capture.sources.length < MAX_MEMORY_SOURCES) {
+					if (capture !== undefined && (name === JAVA_READ || name === REPO_READ) && !output.isError &&
+						capture.sources.length < MAX_MEMORY_SOURCES) {
 						const endOfPath = output.text.indexOf("\n");
 						if (endOfPath !== -1) capture.sources.push({ label: output.text.slice(0, endOfPath), text: output.text.slice(endOfPath + 1) });
 					}
@@ -209,6 +210,7 @@ export function createWorkflow(
 						: await workspace.router.readRepositorySources(turn.sourcePaths);
 					if (sources.kind !== "read") result = sources;
 					else {
+						capture?.sources.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 						const goal = sources.files.length === 0 ? turn.message :
 							`${turn.message}\n\n用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`;
 						const systemContext = withMemories(applyContextPolicy(
@@ -248,8 +250,8 @@ export function createWorkflow(
 		}
 		if (result.kind === "completed" && capture !== undefined) {
 			const snapshot = await repository;
-			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply,
-				sourceRevision: snapshot?.clean ? snapshot.revision : null, sources: capture.sources });
+			capture.queue.enqueue({ traceId, projectId: capture.projectId, taskKind: capture.taskKind, message: turn.message,
+				reply: result.reply, sourceRevision: !coding && snapshot?.clean ? snapshot.revision : null, sources: capture.sources });
 		}
 		return { ...result, traceId, workspace: workspace?.reference };
 	};

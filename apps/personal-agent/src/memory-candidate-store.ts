@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { TaskKind } from "./context-engine.ts";
 import type { LongTermMemory, MemoryDraft, MemoryKind } from "./long-term-memory.ts";
 
 export type MemoryEvidence = { kind: "user" | "source" | "answer"; label: string; quote: string; sourceRevision?: string | null };
@@ -20,6 +21,7 @@ type CandidateRow = {
 	id: string;
 	trace_id: string;
 	project_id: string;
+	task_kind: TaskKind;
 	kind: string;
 	title: string;
 	content: string;
@@ -35,23 +37,57 @@ export class MemoryCandidateStore {
 	constructor(database: DatabaseSync, memory: LongTermMemory) {
 		this.#db = database;
 		this.#memory = memory;
-		database.exec(`
+		this.#createCandidateTable();
+		database.exec("CREATE TABLE IF NOT EXISTS memory_candidate_migrations (id INTEGER PRIMARY KEY)");
+		this.#migrateCandidateTaskKind();
+	}
+
+	#createCandidateTable(): void {
+		this.#db.exec(`
 			CREATE TABLE IF NOT EXISTS memory_candidates (
-				id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, project_id TEXT NOT NULL,
+				id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, project_id TEXT NOT NULL, task_kind TEXT NOT NULL,
 				kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, evidence TEXT NOT NULL,
-				status TEXT NOT NULL DEFAULT 'pending', memory_id TEXT,
-				UNIQUE(project_id, kind, title, content)
+				status TEXT NOT NULL DEFAULT 'pending', memory_id TEXT
 			);
 		`);
 	}
 
-	propose(traceId: string, projectId: string, proposals: readonly MemoryProposal[]): void {
+	#migrateCandidateTaskKind(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const migration = this.#db.prepare("SELECT id FROM memory_candidate_migrations WHERE id = 1").get();
+			if (migration === undefined) {
+				const columns = this.#db.prepare("PRAGMA table_info(memory_candidates)").all() as { name: string }[];
+				if (!columns.some(({ name }) => name === "task_kind")) {
+					this.#db.exec("ALTER TABLE memory_candidates RENAME TO memory_candidates_legacy");
+					this.#createCandidateTable();
+					this.#db.exec(`
+						INSERT INTO memory_candidates (id, trace_id, project_id, task_kind, kind, title, content, evidence, status, memory_id)
+						SELECT id, trace_id, project_id, 'java-research', kind, title, content, evidence, status, memory_id
+						FROM memory_candidates_legacy
+					`);
+					this.#db.exec("DROP TABLE memory_candidates_legacy");
+				}
+				this.#db.exec(`
+					CREATE UNIQUE INDEX IF NOT EXISTS memory_candidate_scope_dedupe
+					ON memory_candidates(project_id, task_kind, kind, title, content)
+				`);
+				this.#db.prepare("INSERT INTO memory_candidate_migrations (id) VALUES (1)").run();
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	propose(traceId: string, projectId: string, taskKind: TaskKind, proposals: readonly MemoryProposal[]): void {
 		const insert = this.#db.prepare(`
-			INSERT INTO memory_candidates (id, trace_id, project_id, kind, title, content, evidence)
-			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, kind, title, content) DO NOTHING
+			INSERT INTO memory_candidates (id, trace_id, project_id, task_kind, kind, title, content, evidence)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
 		`);
 		for (const { draft, evidence } of proposals) {
-			insert.run(randomUUID(), traceId, projectId, draft.kind, draft.title, draft.content, JSON.stringify(evidence));
+			insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content, JSON.stringify(evidence));
 		}
 	}
 
@@ -97,7 +133,7 @@ function candidateOf(row: CandidateRow): MemoryCandidate {
 		evidence,
 		draft: {
 			projectId: row.project_id,
-			taskKind: "java-research",
+			taskKind: row.task_kind,
 			kind,
 			title: row.title,
 			content: row.content,

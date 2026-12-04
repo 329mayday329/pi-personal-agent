@@ -25,11 +25,11 @@ test("preserves memory revision reasons and migrates the current legacy version"
 	`).run();
 	const memory = new LongTermMemory(database);
 	assert.deepEqual(memory.revisions("legacy")?.map((revision) => ({ ...revision })), [{
-		memoryId: "legacy", version: 4, kind: "project_fact", projectId: "shortlink-main", taskKind: "repo-research",
+		memoryId: "legacy", version: 4, kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",
 		title: "旧事实", content: "当前内容", source: "Cache.ts:4", reason: "迁移前版本基线", changedAt: 40,
 	}]);
 	const revisedDraft = {
-		kind: "project_fact", projectId: "shortlink-main", taskKind: "repo-research",
+		kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",
 		title: "旧事实", content: "修订内容", source: "Cache.ts:5",
 	} as const;
 	const updated = memory.update("legacy", 4, revisedDraft, 50, "核对了新源码版本");

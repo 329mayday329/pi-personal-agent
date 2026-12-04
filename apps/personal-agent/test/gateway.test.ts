@@ -652,7 +652,7 @@ test("uses project memories across sessions and records only their IDs and versi
 	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
 	try {
 		const draft = {
-			kind: "task_progress", projectId: "store-backend", taskKind: "java-research",
+			kind: "episodic", projectId: "store-backend", taskKind: "java-research",
 			title: "订单", content: "已读入口，下一步看库存。", source: "OrderController.java @ 4ce42",
 		};
 		assert.equal((await post(running.base, "/v1/memories", { ...draft, projectId: null })).status, 400);
@@ -670,7 +670,7 @@ test("uses project memories across sessions and records only their IDs and versi
 		assert.equal((await post(running.base, linked, { projectId: "store-backend", message: "这就是当前项目" })).status, 200);
 		assert.equal((await post(running.base, linked, { projectId: "other-project", message: "换项目" })).status, 409);
 		assert.equal((await post(running.base, linked, { taskKind: "java-research", message: "续接项目" })).status, 200);
-		assert.match(contexts.at(-1) ?? "", /已读入口/);
+		assert.doesNotMatch(contexts.at(-1) ?? "", /已读入口/);
 		assert.equal((await prompt("another-project")).status, 200);
 		assert.doesNotMatch(contexts.at(-1) ?? "", /已读入口/);
 		assert.equal((await prompt("store-backend", "conversation")).status, 200);
@@ -718,7 +718,9 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 	let extractionCount = 0;
 	const open = async () => {
 		const memory = new MemoryEngine(database);
-		const capture = new MemoryCapture(memory.candidates, async (message) => {
+		const capture = new MemoryCapture(memory.candidates, async (message, systemContext) => {
+			assert.match(systemContext, /episodic/);
+			assert.doesNotMatch(systemContext, /task_progress/);
 			const { sources } = JSON.parse(message) as { sources: { label: string; text: string }[] };
 			extractionCount++;
 			if (sources[0].text !== preference) return "[]";
@@ -759,12 +761,12 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 		assert.equal(extractionCount, 1);
 		assert.deepEqual(await first.pending(), []);
 		extract.resolve(JSON.stringify([
-			{ kind: "project_fact", title: "缓存 TTL", content: "缓存默认 60 秒。", sourceIndex: 2, quote },
-			{ kind: "project_fact", title: "虚构来源", content: "缓存默认 9 秒。", sourceIndex: 2, quote: "int ttlSeconds = 9;" },
-			{ kind: "preference", title: "分析顺序", content: preference, sourceIndex: 0, quote: preference },
+			{ kind: "semantic", title: "缓存 TTL", content: "缓存默认 60 秒。", sourceIndex: 2, quote },
+			{ kind: "semantic", title: "虚构来源", content: "缓存默认 9 秒。", sourceIndex: 2, quote: "int ttlSeconds = 9;" },
+			{ kind: "profile", title: "分析顺序", content: preference, sourceIndex: 0, quote: preference },
 		]));
 		await first.capture.drain();
-		assert.deepEqual((await first.pending()).map(({ draft }) => draft.kind).sort(), ["preference", "project_fact"]);
+		assert.deepEqual((await first.pending()).map(({ draft }) => draft.kind).sort(), ["profile", "semantic"]);
 		assert.deepEqual(first.memory.longTerm.recent(), []);
 	} finally {
 		extract.resolve("[]");
@@ -888,12 +890,12 @@ test("evaluates pinned context variants and deploys only a verified project prof
 	];
 	const memory = new MemoryEngine(":memory:");
 	memory.longTerm.add({
-		kind: "project_fact", projectId, taskKind: "java-research",
+		kind: "semantic", projectId, taskKind: "java-research",
 		title: "部署说明", content: "默认 60 秒，前缀为 cache:，默认开启。", source: "Config.java",
 	}, 1, "测试记忆");
 	for (let index = 0; index < 6; index++) {
 		memory.longTerm.add({
-			kind: "preference", projectId, taskKind: "java-research",
+			kind: "profile", projectId, taskKind: "java-research",
 			title: `报告偏好 ${index}`, content: "报告使用简短列表。", source: "",
 		}, index + 2, "测试记忆");
 	}
@@ -996,7 +998,7 @@ test("runs the evaluation subprocess with no session and rejects a different act
 test("applies a new Profile to context, instructions, tool routing and actual concurrency", async () => {
 	const memory = new MemoryEngine(":memory:");
 	memory.longTerm.add({
-		kind: "project_fact", projectId: "shortlink-main", taskKind: "java-research",
+		kind: "semantic", projectId: "shortlink-main", taskKind: "java-research",
 		title: "跳转模块", content: "特定参考事实", source: "Link.java:10",
 	}, 1, "测试记忆");
 	const calls: string[] = [];

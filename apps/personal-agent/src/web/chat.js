@@ -22,6 +22,13 @@ const videoThreshold = document.getElementById("video-threshold");
 const bilibiliSession = document.getElementById("bilibili-session");
 let editingMemory;
 
+const memoryKindLabels = {
+	profile: "用户画像",
+	semantic: "知识记忆",
+	episodic: "事件记忆",
+	procedural: "程序性记忆",
+};
+
 const errors = {
 	unauthorized: "令牌无效。",
 	session_not_found: "会话不存在。清空会话 ID 可新建会话。",
@@ -36,7 +43,7 @@ const errors = {
 	bilibili_browser_unavailable: "无法启动 Chrome。请安装 Chrome，或设置 BILIBILI_CHROME_PATH。",
 	repository_not_configured: "网关启动时需通过 --repository 指定仓库。",
 	invalid_source: "请使用仓库内受支持的源码相对路径。",
-	invalid_memory: "请填写标题和内容。项目知识、进度和已交付结果需要项目 ID。",
+	invalid_memory: "请填写标题和内容。知识记忆和事件记忆需要项目 ID。",
 	invalid_memory_reason: "修改原因最多 200 个字符，且不能为空。",
 	memory_not_found: "记忆不存在。",
 	memory_candidate_not_found: "未找到该记忆候选。",
@@ -130,9 +137,8 @@ function memoryCandidateRow(candidate) {
 	const approve = document.createElement("button");
 	const reject = document.createElement("button");
 	const { draft, evidence } = candidate;
-	const kinds = { preference: "偏好", project_fact: "项目知识", task_progress: "任务进度", delivered_result: "已交付结果" };
 	title.textContent = draft.title;
-	detail.textContent = `${kinds[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}`;
+	detail.textContent = `${memoryKindLabels[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}`;
 	approve.textContent = "保存为记忆";
 	reject.textContent = "拒绝";
 	const decide = async (decision) => {
@@ -163,7 +169,7 @@ function memoryRow(entry) {
 	const title = document.createElement("strong");
 	title.textContent = entry.title;
 	const detail = document.createElement("p");
-	detail.textContent = `项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}${entry.source ? `\n来源：${entry.source}` : ""}`;
+	detail.textContent = `${memoryKindLabels[entry.kind]} · 项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}${entry.source ? `\n来源：${entry.source}` : ""}`;
 	const edit = document.createElement("button");
 	const showHistory = document.createElement("button");
 	const revisions = document.createElement("ol");
@@ -205,7 +211,7 @@ function memoryRevisionRow(revision) {
 	const row = document.createElement("li");
 	const title = document.createElement("strong");
 	const detail = document.createElement("p");
-	title.textContent = `v${revision.version} · ${revision.reason}`;
+	title.textContent = `v${revision.version} · ${memoryKindLabels[revision.kind]} · ${revision.reason}`;
 	detail.textContent = `${revision.title}\n${revision.content}\n修改时间：${new Date(revision.changedAt).toLocaleString("zh-CN")}`;
 	row.append(title, detail);
 	return row;

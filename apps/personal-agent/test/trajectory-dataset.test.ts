@@ -11,7 +11,7 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	const source = "PrivateClass.ts";
 	const query = "PRIVATE_LOOKUP";
 	const reply = "private code with token fixture";
-	const runTrace = new RunTrace([{ id: "saved-memory", version: 1, kind: "project_fact", reasons: ["private-memory-reason"] }], []);
+	const runTrace = new RunTrace([{ id: "saved-memory", version: 1, kind: "semantic", reasons: ["private-memory-reason"] }], []);
 	const plan = runTrace.planning({
 		kind: "plan", revision: 1, cause: "initial",
 		tasks: [{ id: "private-lookup", dependsOn: [] }, { id: "private-check", dependsOn: ["private-lookup"] }],

@@ -20,7 +20,7 @@ type CandidateRow = {
 	id: string;
 	trace_id: string;
 	project_id: string;
-	kind: MemoryKind;
+	kind: string;
 	title: string;
 	content: string;
 	evidence: string;
@@ -88,6 +88,7 @@ export class MemoryCandidateStore {
 
 function candidateOf(row: CandidateRow): MemoryCandidate {
 	const evidence = JSON.parse(row.evidence) as MemoryEvidence;
+	const kind = memoryKindOf(row.kind);
 	return {
 		id: row.id,
 		traceId: row.trace_id,
@@ -97,10 +98,29 @@ function candidateOf(row: CandidateRow): MemoryCandidate {
 		draft: {
 			projectId: row.project_id,
 			taskKind: "java-research",
-			kind: row.kind,
+			kind,
 			title: row.title,
 			content: row.content,
 			source: `轨迹 ${row.trace_id} · ${evidence.label}`.slice(0, 300),
 		},
 	};
+}
+
+function memoryKindOf(kind: string): MemoryKind {
+	switch (kind) {
+		case "profile":
+		case "semantic":
+		case "episodic":
+		case "procedural":
+			return kind;
+		case "preference":
+			return "profile";
+		case "project_fact":
+			return "semantic";
+		case "task_progress":
+		case "delivered_result":
+			return "episodic";
+		default:
+			throw new Error("invalid_memory_candidate_kind");
+	}
 }

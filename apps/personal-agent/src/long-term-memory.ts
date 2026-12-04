@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
 import type { MemoryRanking } from "./harness-profile.ts";
 
-export type MemoryKind = "preference" | "project_fact" | "task_progress" | "delivered_result";
+export type MemoryKind = "profile" | "semantic" | "episodic" | "procedural";
 export type MemoryDraft = {
 	kind: MemoryKind;
 	projectId: string | null;
@@ -39,8 +39,10 @@ export class LongTermMemory {
 				reason TEXT NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY(memory_id, version)
 			);
 			CREATE TABLE IF NOT EXISTS memory_revision_migrations (id INTEGER PRIMARY KEY);
+			CREATE TABLE IF NOT EXISTS memory_layer_migrations (id INTEGER PRIMARY KEY);
 		`);
 		this.#migrateRevisionBaseline();
+		this.#migrateMemoryLayers();
 	}
 
 	#migrateRevisionBaseline(): void {
@@ -55,6 +57,32 @@ export class LongTermMemory {
 					SELECT id, version, kind, project_id, task_kind, title, content, source, '迁移前版本基线', updated_at FROM memories
 				`).run();
 				this.#db.prepare("INSERT INTO memory_revision_migrations (id) VALUES (1)").run();
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	#migrateMemoryLayers(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const migration = this.#db.prepare("SELECT id FROM memory_layer_migrations WHERE id = 1").get();
+			if (migration === undefined) {
+				for (const table of ["memories", "memory_revisions"] as const) {
+					this.#db.exec(`
+						UPDATE ${table} SET kind = CASE kind
+							WHEN 'preference' THEN 'profile'
+							WHEN 'project_fact' THEN 'semantic'
+							WHEN 'task_progress' THEN 'episodic'
+							WHEN 'delivered_result' THEN 'episodic'
+							ELSE kind
+						END
+						WHERE kind IN ('preference', 'project_fact', 'task_progress', 'delivered_result')
+					`);
+				}
+				this.#db.prepare("INSERT INTO memory_layer_migrations (id) VALUES (1)").run();
 			}
 			this.#db.exec("COMMIT");
 		} catch (error) {
@@ -143,10 +171,10 @@ export class LongTermMemory {
 				const matches = query.includes(title) || terms.some((term) => title.includes(term));
 				const scoped = entry.projectId !== null;
 				const task = entry.taskKind !== null;
-				const preferred = entry.kind === "preference" || entry.kind === "task_progress";
+				const preferred = entry.kind === "profile" || entry.kind === "procedural";
 				const content = contextTerms.length === 0 ? "" : entry.content.toLowerCase();
 				const contentMatches = contextTerms.some((term) => content.includes(term));
-				const sourced = ranking === "source-first" && entry.kind === "project_fact" && entry.source !== "";
+				const sourced = ranking === "source-first" && entry.kind === "semantic" && entry.source !== "";
 				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(matches) * 4 +
 					Number(sourced) * 6 + Number(contentMatches) * 4;
 				const reasons = [scoped ? "same_project" : "global", ...(task ? ["same_task"] : []),
@@ -154,7 +182,7 @@ export class LongTermMemory {
 					...(sourced ? ["source_evidence"] : []), ...(contentMatches ? ["content_match"] : [])];
 				return { entry, score, matches, reasons };
 			})
-			.filter(({ entry, matches }) => entry.kind !== "delivered_result" || matches)
+			.filter(({ entry, matches }) => entry.kind !== "episodic" || matches)
 			.sort((left, right) => right.score - left.score)
 			.slice(0, 6)
 			.map(({ entry, reasons }) => ({ entry, reasons }));
@@ -171,14 +199,14 @@ export class LongTermMemory {
 
 export function memoryDraftOf(value: unknown): MemoryDraft | undefined {
 	if (value === null || typeof value !== "object" || !("kind" in value) ||
-		(value.kind !== "preference" && value.kind !== "project_fact" && value.kind !== "task_progress" &&
-			value.kind !== "delivered_result")) return undefined;
+		(value.kind !== "profile" && value.kind !== "semantic" && value.kind !== "episodic" &&
+			value.kind !== "procedural")) return undefined;
 	const projectId = "projectId" in value ? value.projectId : null;
 	const taskKind = "taskKind" in value ? value.taskKind : null;
 	const source = "source" in value ? value.source : "";
 	if (
 		(projectId !== null && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) ||
-		(projectId === null && value.kind !== "preference") ||
+		(projectId === null && value.kind !== "profile" && value.kind !== "procedural") ||
 		(taskKind !== null && taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "calendar") ||
 		!("title" in value) || typeof value.title !== "string" || value.title.trim() === "" || value.title.length > 120 ||
 		!("content" in value) || typeof value.content !== "string" || value.content.trim() === "" || value.content.length > 1000 ||

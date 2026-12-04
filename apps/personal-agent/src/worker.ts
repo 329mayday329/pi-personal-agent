@@ -3,6 +3,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { CalendarConnector } from "./calendar-action.ts";
 import type { EventInbox } from "./event-inbox.ts";
+import { RunTrace } from "./run-trace.ts";
+import { toolError } from "./runtime-tools.ts";
+import type { TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn } from "./workflow-manager.ts";
 
 const POLL_MS = 500;
@@ -15,9 +18,10 @@ export function startWorker(
 	execute: ExecuteTurn,
 	calendar: CalendarConnector | undefined,
 	executeDailyIntelligence: (date: string) => Promise<string>,
+	trajectories?: TrajectoryStore,
 ): { close(): Promise<void>; done: Promise<void> } {
 	const stop = new AbortController();
-	const done = work(inbox, execute, stop.signal, calendar, executeDailyIntelligence);
+	const done = work(inbox, execute, stop.signal, calendar, executeDailyIntelligence, trajectories);
 	return {
 		done,
 		close: () => {
@@ -33,20 +37,36 @@ async function work(
 	signal: AbortSignal,
 	calendar: CalendarConnector | undefined,
 	executeDailyIntelligence: (date: string) => Promise<string>,
+	trajectories?: TrajectoryStore,
 ): Promise<void> {
 	while (!signal.aborted) {
 		const action = inbox.approvals.claim(Date.now());
 		if (action !== undefined) {
+			const startedAt = Date.now();
+			const observed = new RunTrace([], []);
+			const observe = observed.startTool("calendar-write", undefined);
+			let outcome: "completed" | "uncertain" | "revoked" = "completed";
 			if (calendar === undefined || action.approval.action.target.id !== calendar.target.id) {
-				inbox.approvals.finish(action, "revoked", Date.now());
+				outcome = "revoked";
 			} else {
-				let outcome: "completed" | "uncertain" = "completed";
 				try {
 					await calendar.execute(action.approval.action, action.approval.id);
 				} catch {
 					outcome = "uncertain";
 				}
-				inbox.approvals.finish(action, outcome, Date.now());
+			}
+			const endedAt = Date.now();
+			inbox.approvals.finish(action, outcome, endedAt);
+			if (trajectories !== undefined) {
+				const elapsedMs = endedAt - startedAt;
+				observe(outcome === "completed" ? { text: "completed" } :
+					toolError(outcome === "revoked" ? "此任务未授权该工具。" : "工具执行失败。"), elapsedMs);
+				const original = trajectories.get(action.approval.traceId);
+				trajectories.record({
+					taskKind: "calendar", sessionId: action.approval.sessionId, eventId: action.approval.eventId ?? undefined,
+					relatedRunId: action.approval.traceId, caseId: original?.caseId, profileSnapshot: original?.profileSnapshot,
+					preferences: null, sourceCount: 0, startedAt, elapsedMs, outcome, run: observed.finish(null, outcome, elapsedMs),
+				});
 			}
 			continue;
 		}
@@ -64,12 +84,25 @@ async function work(
 			continue;
 		}
 		if (claim.turn.taskKind === "daily-intelligence") {
+			const startedAt = Date.now();
+			const observed = new RunTrace([], []);
+			const observe = observed.startTool("daily-intelligence", undefined);
+			let outcome = "completed";
 			try {
-				inbox.complete(claim, await executeDailyIntelligence(claim.turn.message));
+				const reply = await executeDailyIntelligence(claim.turn.message);
+				inbox.complete(claim, reply);
+				observe({ text: reply }, Date.now() - startedAt);
 			} catch {
+				outcome = "daily_intelligence_failed";
+				observe(toolError("工具执行失败。"), Date.now() - startedAt);
 				if (claim.attempts < MAX_ATTEMPTS) inbox.retry(claim, "daily_intelligence_failed", Date.now() + RETRY_MS);
 				else inbox.fail(claim, "daily_intelligence_failed");
 			}
+			const elapsedMs = Date.now() - startedAt;
+			trajectories?.record({
+				sessionId: claim.sessionId, eventId: claim.id, taskKind: "daily-intelligence", preferences: null, sourceCount: 0,
+				startedAt, elapsedMs, outcome, run: observed.finish(null, outcome, elapsedMs),
+			});
 			continue;
 		}
 		let result: Awaited<ReturnType<ExecuteTurn>>;

@@ -35,16 +35,16 @@ const errors = {
 	invalid_video_threshold: "观看提醒阈值必须是 0 到 100 的整数。",
 	bilibili_browser_unavailable: "无法启动 Chrome。请安装 Chrome，或设置 BILIBILI_CHROME_PATH。",
 	repository_not_configured: "网关启动时需通过 --repository 指定仓库。",
-	invalid_source: "请使用仓库内的 Java 文件相对路径。",
+	invalid_source: "请使用仓库内受支持的源码相对路径。",
 	invalid_memory: "请填写标题和内容。项目知识、进度和已交付结果需要项目 ID。",
 	memory_candidate_not_found: "未找到该记忆候选。",
 	memory_version_conflict: "记忆已被其他操作修改。请刷新后重新编辑。",
 	source_unavailable: "读取文件失败。请检查路径和读取权限。",
-	source_too_large: "单个 Java 文件不能超过 32 KiB。",
+	source_too_large: "单个源码文件不能超过 32 KiB。",
 };
 
 taskKind.addEventListener("change", () => {
-	sourcePicker.hidden = taskKind.value !== "java-research";
+	sourcePicker.hidden = taskKind.value !== "java-research" && taskKind.value !== "repo-research";
 });
 
 form.addEventListener("submit", async (event) => {
@@ -66,7 +66,7 @@ form.addEventListener("submit", async (event) => {
 			message: prompt,
 			taskKind: taskKind.value,
 			projectId: projectId.value.trim() || undefined,
-			sourcePaths: taskKind.value === "java-research"
+			sourcePaths: taskKind.value === "java-research" || taskKind.value === "repo-research"
 				? sources.value.split(/\r?\n/).map((path) => path.trim()).filter(Boolean)
 				: [],
 		});

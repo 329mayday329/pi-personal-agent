@@ -1,6 +1,6 @@
 // Registers only the tools explicitly enabled by the parent gateway.
 
-import { JAVA_READ, JAVA_SEARCH } from "./runtime-tools.ts";
+import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
 export default function registerTools(pi) {
@@ -52,6 +52,14 @@ export default function registerTools(pi) {
 		query: { type: "string", minLength: 1, maxLength: 120 },
 	}, ["query"]);
 	register(JAVA_READ, "读取授权仓库内 Java 文件的指定行。路径来自搜索结果。", {
+		path: { type: "string" },
+		startLine: { type: "integer", minimum: 1 },
+		endLine: { type: "integer", minimum: 1 },
+	}, ["path", "startLine", "endLine"]);
+	register(REPO_SEARCH, "在授权仓库中搜索源码或文档。返回相对路径和行号。", {
+		query: { type: "string", minLength: 1, maxLength: 120 },
+	}, ["query"]);
+	register(REPO_READ, "读取授权仓库内源码或文档的指定行。", {
 		path: { type: "string" },
 		startLine: { type: "integer", minimum: 1 },
 		endLine: { type: "integer", minimum: 1 },

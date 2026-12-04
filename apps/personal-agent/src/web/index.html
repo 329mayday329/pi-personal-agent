@@ -33,10 +33,11 @@
 					<select name="taskKind">
 						<option value="conversation">普通对话</option>
 						<option value="java-research">Java 仓库分析</option>
+						<option value="repo-research">通用仓库分析</option>
 						<option value="calendar">Outlook 日程</option>
 					</select>
 				</label>
-				<label id="source-picker" hidden>Java 文件（相对路径，每行一个，最多八个）
+				<label id="source-picker" hidden>源码文件（相对路径，每行一个，最多八个）
 					<textarea name="sources" rows="3" placeholder="src/main/java/example/Service.java"></textarea>
 				</label>
 				<label>消息 <textarea name="message" rows="4" required></textarea></label>
@@ -90,6 +91,7 @@
 								<option value="">全部</option>
 								<option value="conversation">普通对话</option>
 								<option value="java-research">Java 仓库分析</option>
+								<option value="repo-research">通用仓库分析</option>
 								<option value="calendar">Outlook 日程</option>
 							</select>
 						</label>

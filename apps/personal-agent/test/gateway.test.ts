@@ -19,13 +19,13 @@ import type { DailyIntelligenceReport } from "../src/daily-intelligence.ts";
 import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { createGateway } from "../src/gateway.ts";
 import { JavaContextEvolution } from "../src/java-context-evolution.ts";
-import { replayJavaRun } from "../src/java-run-trace.ts";
+import { replayRun } from "../src/run-trace.ts";
 import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
 import type { ProfileRecord } from "../src/profile-store.ts";
-import { JAVA_READ } from "../src/runtime-tools.ts";
+import { JAVA_READ, REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
 import { ToolRouter } from "../src/tool-router.ts";
@@ -208,7 +208,7 @@ test("allows a Pi turn to search and read Java with line numbers and records the
 		assert.deepEqual(run.steps.find((step) => step.kind === "model")?.usage, {
 			tokens: 85, costUsd: 0.001, costSource: "catalog",
 		});
-		const divergent = replayJavaRun(run, (step) => step.action.name === "search"
+		const divergent = replayRun(run, (step) => step.action.name === "search"
 			? { kind: "failed", reason: "execution_failed" }
 			: step.observation);
 		assert.equal(divergent.divergences.length, 1);
@@ -233,6 +233,7 @@ async function start(
 	bilibiliBrowser?: BilibiliBrowserClient,
 	memoryCapture?: MemoryCapture,
 	evaluateContext?: EvaluationRuntime,
+	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -240,9 +241,9 @@ async function start(
 	const dailyIntelligenceStore = new DailyIntelligenceStore(":memory:");
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
-		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture);
+		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture, projectRepositories);
 	const contextEvolution = tools === undefined || evaluateContext === undefined
-		? undefined : new JavaContextEvolution(evolution, trajectories, memory, tools, evaluateContext);
+		? undefined : new JavaContextEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const server = createGateway(
 		{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, TOKEN,
 	)
@@ -911,6 +912,67 @@ test("applies a new Profile to context, instructions, tool routing and actual co
 		assert.match(instructions[1] ?? "", /先列出关键子问题/);
 		assert.match(instructions[1] ?? "", /使用项目符号/);
 		assert.doesNotMatch(instructions[1] ?? "", /特定参考事实/);
+	} finally {
+		await running.close();
+	}
+});
+
+test("exports a filterable run dataset for Java, Python and non-repository tasks", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-repository-dataset-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const cases = [
+		{ projectId: "shortlink-main", caseId: "redirect-chain", path: "Redirect.java", source: "class Redirect { int redirect() { return 302; } }", query: "redirect", reward: 0.9 },
+		{ projectId: "AfterSaleFlow-Agent", caseId: "intake-delegation", path: "intake.py", source: "def build_dossier(case): return case.evidence", query: "build_dossier", reward: 0.7 },
+	] as const;
+	const projects = new Map<string, ToolRouter>();
+	for (const item of cases) {
+		const root = join(dir, item.projectId);
+		await mkdir(root);
+		await writeFile(join(root, item.path), item.source);
+		await writeFile(join(root, ".env"), "FAKE_TOKEN=hidden");
+		projects.set(item.projectId, new ToolRouter(await realpath(root)));
+	}
+	const sessions = new SessionManager(":memory:", async (_session, message, _policy, tools) => {
+		const item = cases.find(({ caseId }) => message.startsWith(caseId));
+		if (item !== undefined) {
+			assert.ok(tools);
+			const search = await tools.invoke(REPO_SEARCH, { query: item.query });
+			assert.ok(search.text.includes(item.path));
+			const read = await tools.invoke(REPO_READ, { path: item.path, startLine: 1, endLine: 1 });
+			assert.ok(read.text.includes(item.source));
+			assert.equal((await tools.invoke(REPO_READ, { path: ".env", startLine: 1, endLine: 1 })).isError, true);
+		}
+		return "private answer";
+	});
+	const running = await start(sessions, undefined, undefined, undefined, undefined, undefined, undefined, undefined, projects);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	try {
+		for (const item of cases) {
+			const reply = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+				taskKind: "repo-research", projectId: item.projectId, caseId: item.caseId, message: `${item.caseId} private prompt`,
+				sourcePaths: [item.path],
+			});
+			assert.equal(reply.status, 200);
+			const { traceId } = await reply.json() as { traceId: string };
+			const review = await fetch(`${running.base}/v1/trajectories/${traceId}/review`, {
+				method: "PUT", headers, body: JSON.stringify({ outcome: "accepted", missingEvidence: false, corrections: 0, reward: item.reward }),
+			});
+			assert.equal(review.status, 200);
+			assert.equal((await fetch(`${running.base}/v1/trajectories/${traceId}/replay`, { headers })).status, 200);
+		}
+		const chat = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, { message: "ordinary" });
+		const chatId = (await chat.json() as { traceId: string }).traceId;
+		assert.equal((await fetch(`${running.base}/v1/trajectories/${chatId}/replay`, { headers })).status, 200);
+		const dataUrl = `${running.base}/v1/trajectory-dataset`;
+		const dataset = await (await fetch(dataUrl, { headers })).text();
+		assert.doesNotMatch(dataset, /Redirect\.java|intake\.py|private prompt|private answer|FAKE_TOKEN/);
+		const { schemaVersion, runs } = JSON.parse(dataset) as { schemaVersion: number; runs: { projectId: string; reward: number }[] };
+		assert.equal(schemaVersion, 2);
+		assert.deepEqual(runs.map(({ projectId, reward }) => [projectId, reward]), [["AfterSaleFlow-Agent", 0.7], ["shortlink-main", 0.9]]);
+		const filtered = await (await fetch(`${dataUrl}?projectId=shortlink-main&caseId=redirect-chain&minReward=0.8`, { headers })).json() as { runs: unknown[] };
+		assert.equal(filtered.runs.length, 1);
+		const ordinary = await (await fetch(`${dataUrl}?taskKind=conversation&reviewedOnly=false`, { headers })).json() as { runs: unknown[] };
+		assert.equal(ordinary.runs.length, 1);
 	} finally {
 		await running.close();
 	}

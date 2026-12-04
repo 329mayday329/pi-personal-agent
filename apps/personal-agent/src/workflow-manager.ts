@@ -4,17 +4,17 @@ import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDra
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
-import { JavaRunTrace, taskFingerprint } from "./java-run-trace.ts";
+import { RunTrace, taskFingerprint } from "./run-trace.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { JAVA_READ, JAVA_SEARCH, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
-import type { JavaSources, ToolRouter } from "./tool-router.ts";
+import { type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
-export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; notify?: boolean };
+export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean };
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
 type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "approval_required"; action: CalendarAction };
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) => Promise<TurnResult & { traceId: string }>;
@@ -24,32 +24,36 @@ export function createWorkflow(
 	memory: MemoryEngine,
 	trajectories: TrajectoryStore,
 	evolution: EvolutionEngine,
-	tools?: ToolRouter,
+	defaultRepository?: ToolRouter,
 	calendar?: { target: CalendarTarget; receipt(sessionId: string): string | undefined },
 	memoryCapture?: MemoryCapture,
+	projectRepositories: ReadonlyMap<string, ToolRouter> = new Map(),
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
 		const scope = sessions.projectFor(sessionId, turn.projectId);
 		if (scope.kind !== "scoped") {
+			const elapsedMs = Date.now() - startedAt;
 			const traceId = trajectories.record({
 				sessionId, eventId, taskKind: turn.taskKind, preferences: null, sourceCount: turn.sourcePaths.length,
-				startedAt, elapsedMs: Date.now() - startedAt, outcome: scope.kind,
+				caseId: turn.caseId, startedAt, elapsedMs, outcome: scope.kind, run: new RunTrace([], []).finish(null, scope.kind, elapsedMs),
 			});
 			return { kind: scope.kind, traceId };
 		}
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
 		const profileSnapshot = evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
+		const repositoryTask = turn.taskKind === "java-research" || turn.taskKind === "repo-research";
+		const tools = repositoryFor(defaultRepository, projectRepositories, scope.projectId);
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
 		const selections = limit === 0 ? [] : memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
 		const memories = selections.map(({ entry }) => entry);
-		const steps = turn.taskKind === "java-research" ? new JavaRunTrace(
+		const steps = new RunTrace(
 			selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })),
 			Object.entries(preferences ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag),
-		) : undefined;
-		const repository = steps === undefined ? undefined : tools?.snapshot();
+		);
+		const repository = repositoryTask ? tools?.snapshot() : undefined;
 		const taskProfile = profileSnapshot.profileVersions.find(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
 		);
@@ -59,6 +63,7 @@ export function createWorkflow(
 			: undefined;
 		let action: CalendarAction | undefined;
 		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
+			: turn.taskKind === "repo-research" ? tools?.repositoryTools()
 			: turn.taskKind === "calendar" && calendar !== undefined
 			? {
 				names: [CALENDAR_REQUEST],
@@ -81,7 +86,7 @@ export function createWorkflow(
 				names: policy.tools,
 				invoke: async (name, args) => {
 					const callStartedAt = Date.now();
-					const observe = steps?.startTool(name, args);
+					const observe = steps.startTool(name, args);
 					let output;
 					if (!policy.tools.includes(name)) output = toolError("此任务未授权该工具。");
 					else if (policy.maxToolCalls !== null && calls >= policy.maxToolCalls) output = toolError("本轮工具调用预算已用完。");
@@ -90,7 +95,7 @@ export function createWorkflow(
 						output = await gate.run(() => allowed.invoke(name, args)).catch(() => toolError("工具执行失败。"));
 					}
 					const elapsedMs = Date.now() - callStartedAt;
-					observe?.(output, elapsedMs);
+					observe(output, elapsedMs);
 					toolCalls.push({ name, outcome: output.isError ? "failed" : "completed", elapsedMs });
 					if (capture !== undefined && name === JAVA_READ && !output.isError && capture.sources.length < MAX_MEMORY_SOURCES) {
 						const endOfPath = output.text.indexOf("\n");
@@ -101,10 +106,11 @@ export function createWorkflow(
 			};
 		const record = async (outcome: string) => {
 			const elapsedMs = Date.now() - startedAt;
-			const javaRun = steps?.finish(await repository ?? null, outcome, elapsedMs);
+			const run = steps.finish(await repository ?? null, outcome, elapsedMs);
 			return trajectories.record({
 				sessionId,
 				eventId,
+				caseId: turn.caseId,
 				taskKind: turn.taskKind,
 				preferences,
 				profileVersion: taskProfile?.version,
@@ -116,15 +122,15 @@ export function createWorkflow(
 				startedAt,
 				elapsedMs,
 				outcome,
-				javaRun,
-				taskFingerprint: steps === undefined ? undefined : taskFingerprint(turn.message),
+				run,
+				taskFingerprint: repositoryTask ? taskFingerprint(turn.message) : undefined,
 			});
 		};
 		let result: TurnResult;
 		try {
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
 			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
-				steps === undefined ? undefined : (usage) => steps.model(usage));
+				(usage) => steps.model(usage));
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
 			await record("turn_failed");
@@ -152,11 +158,13 @@ async function executeTurn(
 	onUsage: ((usage: ModelUsage) => void) | undefined,
 ): Promise<TurnResult> {
 	let message = turn.message;
+	if (turn.taskKind === "repo-research" && tools === undefined) return { kind: "repository_not_configured" };
 	if (turn.sourcePaths.length > 0) {
 		if (tools === undefined) return { kind: "repository_not_configured" };
-		const sources = await tools.readJavaSources(turn.sourcePaths);
+		const sources = turn.taskKind === "repo-research"
+			? await tools.readRepositorySources(turn.sourcePaths) : await tools.readJavaSources(turn.sourcePaths);
 		if (sources.kind !== "read") return sources;
-		message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
+		message += `\n\n附带的${turn.taskKind === "java-research" ? " Java " : ""}源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
 		memorySources?.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 	}
 	let instructions = contextFor(turn.taskKind, preferences, config.context?.memoryRanking);

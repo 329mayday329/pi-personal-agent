@@ -3,7 +3,7 @@
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { javaResearchFromConfig } from "./harness-profile.ts";
 import { type ExperimentInput, runContextExperiment } from "./java-context-experiment.ts";
-import { taskFingerprint } from "./java-run-trace.ts";
+import { taskFingerprint } from "./run-trace.ts";
 import type { MemoryEngine } from "./memory-engine.ts";
 import type { EvaluationRuntime } from "./pi-runtime.ts";
 import type { ToolRouter } from "./tool-router.ts";
@@ -13,11 +13,14 @@ export class JavaContextEvolution {
 	readonly #evolution: EvolutionEngine;
 	readonly #trajectories: TrajectoryStore;
 	readonly #memory: MemoryEngine;
-	readonly #repository: ToolRouter;
+	readonly #repository: (projectId: string) => ToolRouter | undefined;
 	readonly #run: EvaluationRuntime;
 	readonly #running = new Set<string>();
 
-	constructor(evolution: EvolutionEngine, trajectories: TrajectoryStore, memory: MemoryEngine, repository: ToolRouter, run: EvaluationRuntime) {
+	constructor(
+		evolution: EvolutionEngine, trajectories: TrajectoryStore, memory: MemoryEngine,
+		repository: (projectId: string) => ToolRouter | undefined, run: EvaluationRuntime,
+	) {
 		this.#evolution = evolution;
 		this.#trajectories = trajectories;
 		this.#memory = memory;
@@ -27,6 +30,8 @@ export class JavaContextEvolution {
 
 	async propose(input: ExperimentInput) {
 		const { projectId } = input;
+		const repository = this.#repository(projectId);
+		if (repository === undefined) return { kind: "source_unavailable" } as const;
 		if (this.#running.has(projectId)) return { kind: "busy" } as const;
 		const baseVersion = this.#evolution.active({ kind: "project", projectId })?.profile.version ?? null;
 		const snapshot = this.#evolution.resolve("java-research", this.#memory.getJavaResearch(), projectId, Date.now());
@@ -45,7 +50,7 @@ export class JavaContextEvolution {
 		}
 		this.#running.add(projectId);
 		try {
-			const outcome = await runContextExperiment(input, this.#repository, this.#memory.longTerm, this.#run,
+			const outcome = await runContextExperiment(input, repository, this.#memory.longTerm, this.#run,
 				javaResearchFromConfig(snapshot.config), ranking, "source-first");
 			if (outcome.kind !== "evaluated") return outcome;
 			const candidate = this.#evolution.proposeJavaContext(projectId, baseVersion, training.map(({ id }) => id),

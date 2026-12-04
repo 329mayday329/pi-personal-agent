@@ -1,26 +1,28 @@
-// Records Java workflow steps using summaries that exclude prompt, source and tool contents.
+// Records workflow steps using summaries that exclude prompt, source and tool contents.
 
 import { createHash } from "node:crypto";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
-import { JAVA_READ, JAVA_SEARCH, type ModelUsage, type ToolOutput } from "./runtime-tools.ts";
+import { CALENDAR_REQUEST } from "./calendar-action.ts";
+import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type ModelUsage, type ToolOutput } from "./runtime-tools.ts";
 
 type StepBase = { id: number; dependsOn: number[]; elapsedMs: number };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 type ToolAction = { name: "search"; queryLength: number } |
-	{ name: "read"; pathHash: string; startLine: number; endLine: number } | { name: "unknown" };
+	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
+	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "unknown" };
 type ToolObservation = { kind: "returned"; lines: number; chars: number } |
 	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" };
-export type JavaStep =
+export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[] })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
-	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation })
+	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string });
 export type RepoSnapshot = { revision: string; clean: boolean };
-export type JavaRun = { repository: RepoSnapshot | null; steps: JavaStep[] };
-export type RunReview = { outcome: "accepted" | "needs_correction"; missingEvidence: boolean; corrections: number };
+export type TaskRun = { repository: RepoSnapshot | null; steps: RunStep[] };
+export type RunReview = { outcome: "accepted" | "needs_correction"; missingEvidence: boolean; corrections: number; reward?: number };
 
-export class JavaRunTrace {
-	readonly #steps: JavaStep[];
+export class RunTrace {
+	readonly #steps: RunStep[];
 	#nextId = 2;
 	#lastModel = 1;
 
@@ -39,11 +41,14 @@ export class JavaRunTrace {
 		const dependsOn = [this.#lastModel];
 		const action = toolAction(name, args);
 		return (output, elapsedMs) => {
-			this.#steps.push({ id, dependsOn, elapsedMs, kind: "tool", action, observation: toolObservation(output) });
+			this.#steps.push({
+				id, dependsOn, elapsedMs, kind: "tool", action, observation: toolObservation(output),
+				result: output.isError ? "failed" : "completed",
+			});
 		};
 	}
 
-	finish(repository: RepoSnapshot | null, outcome: string, elapsedMs: number): JavaRun {
+	finish(repository: RepoSnapshot | null, outcome: string, elapsedMs: number): TaskRun {
 		this.#steps.sort((left, right) => left.id - right.id);
 		this.#steps.push({ id: this.#nextId, dependsOn: this.#steps.map(({ id }) => id), elapsedMs, kind: "finish", outcome });
 		return { repository, steps: this.#steps };
@@ -54,9 +59,9 @@ export function taskFingerprint(message: string): string {
 	return createHash("sha256").update(message.trim().replace(/\s+/g, " ")).digest("hex");
 }
 
-export function replayJavaRun(
-	run: JavaRun,
-	observe: (step: Extract<JavaStep, { kind: "tool" }>) => ToolObservation = (step) => step.observation,
+export function replayRun(
+	run: TaskRun,
+	observe: (step: Extract<RunStep, { kind: "tool" }>) => ToolObservation = (step) => step.observation,
 ): { outcome: string; toolSteps: number; divergences: number[] } {
 	const seen = new Set<number>();
 	const divergences: number[] = [];
@@ -84,12 +89,14 @@ export function replayJavaRun(
 }
 
 function toolAction(name: string, args: unknown): ToolAction {
+	if (name === CALENDAR_REQUEST) return { name: "calendar-preview" };
+	if (name === "calendar-write" || name === "daily-intelligence") return { name };
 	// Tool args arrive from the model-facing IPC bridge and can be malformed.
 	if (args !== null && typeof args === "object") {
-		if (name === JAVA_SEARCH && "query" in args && typeof args.query === "string") {
+		if ((name === JAVA_SEARCH || name === REPO_SEARCH) && "query" in args && typeof args.query === "string") {
 			return { name: "search", queryLength: args.query.length };
 		}
-		if (name === JAVA_READ && "path" in args && typeof args.path === "string" &&
+		if ((name === JAVA_READ || name === REPO_READ) && "path" in args && typeof args.path === "string" &&
 			"startLine" in args && typeof args.startLine === "number" && "endLine" in args && typeof args.endLine === "number" &&
 			Number.isSafeInteger(args.startLine) && Number.isSafeInteger(args.endLine)) {
 			return { name: "read", pathHash: createHash("sha256").update(args.path).digest("hex"),

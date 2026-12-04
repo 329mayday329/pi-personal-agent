@@ -19,7 +19,7 @@ import { createGitHubSource } from "./github-intelligence.ts";
 import { BilibiliBrowser } from "./bilibili-browser.ts";
 import { createBilibiliSource } from "./bilibili-intelligence.ts";
 import { SessionManager } from "./session-manager.ts";
-import { ToolRouter } from "./tool-router.ts";
+import { repositoryFor, ToolRouter } from "./tool-router.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
 import { createRecruitingEmailClassifier } from "./recruiting-email.ts";
 import { startQqMailWatcher } from "./qq-mail-watcher.ts";
@@ -32,6 +32,7 @@ const { values } = parseArgs({
 		"data-dir": { type: "string", default: ".artifacts/personal-agent" },
 		port: { type: "string", default: "8795" },
 		repository: { type: "string" },
+		"project-repository": { type: "string", multiple: true, default: [] },
 	},
 });
 
@@ -57,8 +58,16 @@ const calendar = outlookClientId === undefined
 const dataDir = resolve(values["data-dir"]);
 const piEntry = resolve(values["pi-entry"]);
 const sessionDir = join(dataDir, "pi-sessions");
-const repository = values.repository === undefined ? undefined : await realpath(values.repository);
-if (repository !== undefined && !(await stat(repository)).isDirectory()) throw new Error("--repository requires a directory");
+const toolRouter = values.repository === undefined ? undefined : await openRepository(values.repository);
+const projectRepositories = new Map<string, ToolRouter>();
+for (const mapping of values["project-repository"]) {
+	const separator = mapping.indexOf("=");
+	const projectId = mapping.slice(0, separator).trim();
+	if (separator < 1 || projectId === "" || projectId.length > 512 || projectRepositories.has(projectId)) {
+		throw new Error("--project-repository requires a unique projectId=directory argument.");
+	}
+	projectRepositories.set(projectId, await openRepository(mapping.slice(separator + 1)));
+}
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
@@ -74,9 +83,9 @@ const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, createGi
 scheduler.ensureDailyIntelligence(Date.now());
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
 const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
-const toolRouter = repository === undefined ? undefined : new ToolRouter(repository);
-const contextEvolution = toolRouter === undefined ? undefined : new JavaContextEvolution(
-	evolution, trajectories, memory, toolRouter, createPiEvaluationRuntime(piEntry, process.cwd()),
+const contextEvolution = toolRouter === undefined && projectRepositories.size === 0 ? undefined : new JavaContextEvolution(
+	evolution, trajectories, memory, (projectId) => repositoryFor(toolRouter, projectRepositories, projectId),
+	createPiEvaluationRuntime(piEntry, process.cwd()),
 );
 const execute = createWorkflow(
 	sessions,
@@ -89,6 +98,7 @@ const execute = createWorkflow(
 		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
 	},
 	memoryCapture,
+	projectRepositories,
 );
 const server = createGateway(
 	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, token,
@@ -97,7 +107,7 @@ const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
-const worker = startWorker(inbox, execute, calendar, (date) => dailyIntelligence.run(date, Date.now()));
+const worker = startWorker(inbox, execute, calendar, (date) => dailyIntelligence.run(date, Date.now()), trajectories);
 let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
 if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undefined) {
 	const classifyEmail = createRecruitingEmailClassifier(piEntry, process.cwd());
@@ -127,6 +137,13 @@ if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undef
 			);
 		},
 	);
+}
+
+async function openRepository(path: string): Promise<ToolRouter> {
+	if (path.trim() === "") throw new Error("Expected a repository directory.");
+	const directory = await realpath(path);
+	if (!(await stat(directory)).isDirectory()) throw new Error("Expected a repository directory.");
+	return new ToolRouter(directory);
 }
 const timer = setInterval(() => scheduler.tick(Date.now()), 1000);
 console.log("Personal Agent gateway listening", server.address());

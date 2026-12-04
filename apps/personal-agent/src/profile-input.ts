@@ -2,7 +2,7 @@
 
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import { type HarnessProfileConfig, OWNER_PROFILE_ID, type ProfileScope } from "./harness-profile.ts";
-import { JAVA_READ, JAVA_SEARCH } from "./runtime-tools.ts";
+import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH } from "./runtime-tools.ts";
 
 type Check = (value: unknown) => boolean;
 type Schema = { [key: string]: Schema | Check };
@@ -12,7 +12,7 @@ const integer = (min: number, max: number): Check =>
 	(value) => typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 const uniqueList = (element: Check): Check => (value) =>
 	Array.isArray(value) && value.length <= 8 && new Set(value).size === value.length && value.every(element);
-const tool = oneOf(JAVA_READ, JAVA_SEARCH, CALENDAR_REQUEST);
+const tool = oneOf(JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, CALENDAR_REQUEST);
 const detail = oneOf("concise", "balanced", "detailed");
 const CONFIG: Schema = {
 	context: {
@@ -32,7 +32,7 @@ export function profileScopeOf(value: unknown): ProfileScope | undefined {
 		case "user": return { kind: "user", userId: OWNER_PROFILE_ID };
 		case "task":
 			if ("taskKind" in value && (value.taskKind === "conversation" || value.taskKind === "java-research" || value.taskKind === "calendar" ||
-				value.taskKind === "daily-intelligence")) return { kind: "task", taskKind: value.taskKind };
+				value.taskKind === "daily-intelligence" || value.taskKind === "repo-research")) return { kind: "task", taskKind: value.taskKind };
 			return undefined;
 		case "project":
 			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 && value.projectId.trim() !== "") {

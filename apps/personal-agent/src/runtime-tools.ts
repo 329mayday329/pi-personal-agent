@@ -2,6 +2,8 @@
 
 export const JAVA_SEARCH = "personal_java_search";
 export const JAVA_READ = "personal_java_read";
+export const REPO_SEARCH = "personal_repo_search";
+export const REPO_READ = "personal_repo_read";
 
 export type ToolOutput = { text: string; isError?: true };
 export type ToolInvocation = { kind: "invoke"; id: number; name: string; args: unknown };

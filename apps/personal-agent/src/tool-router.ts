@@ -1,4 +1,4 @@
-// Routes bounded Java source searches and reads within the configured repository.
+// Routes bounded read-only source searches within a configured repository.
 
 import { execFile } from "node:child_process";
 import { createReadStream } from "node:fs";
@@ -6,14 +6,16 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { buffer } from "node:stream/consumers";
 import { promisify } from "node:util";
-import type { RepoSnapshot } from "./java-run-trace.ts";
-import { JAVA_READ, JAVA_SEARCH, type ToolOutput, toolError } from "./runtime-tools.ts";
+import type { RepoSnapshot } from "./run-trace.ts";
+import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type ToolOutput, type TurnTools, toolError } from "./runtime-tools.ts";
 
 export const MAX_JAVA_SOURCES = 8;
 const MAX_FILE_BYTES = 32 * 1024;
 const MAX_SEARCH_ENTRIES = 5000;
 const MAX_SEARCH_MATCHES = 30;
 const git = promisify(execFile);
+const REPO_SOURCE_EXTENSIONS = new Set([".java", ".kt", ".py", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".go", ".rs", ".cs", ".c", ".cpp", ".h", ".md"]);
+type SourceScope = "java" | "repository";
 
 export type JavaSource = { path: string; content: string };
 export type JavaSources =
@@ -56,22 +58,30 @@ export class ToolRouter {
 	}
 
 	async invoke(name: string, args: unknown): Promise<ToolOutput> {
+		return this.#invoke(name, args, "java");
+	}
+
+	repositoryTools(): TurnTools {
+		return { names: [REPO_SEARCH, REPO_READ], invoke: (name, args) => this.#invoke(name, args, "repository") };
+	}
+
+	async #invoke(name: string, args: unknown, scope: SourceScope): Promise<ToolOutput> {
 		if (args === null || typeof args !== "object") return toolError("无效的工具参数。");
 		switch (name) {
-			case JAVA_SEARCH: {
+			case scope === "java" ? JAVA_SEARCH : REPO_SEARCH: {
 				if (!("query" in args) || typeof args.query !== "string" || !args.query.trim() || args.query.length > 120) {
 					return toolError("搜索内容必须是 1 至 120 个字符。");
 				}
-				return this.#search(args.query);
+				return this.#search(args.query, scope);
 			}
-			case JAVA_READ: {
+			case scope === "java" ? JAVA_READ : REPO_READ: {
 				if (
 					!("path" in args) || typeof args.path !== "string" ||
 					!("startLine" in args) || typeof args.startLine !== "number" || !Number.isSafeInteger(args.startLine) ||
 					!("endLine" in args) || typeof args.endLine !== "number" || !Number.isSafeInteger(args.endLine) ||
 					args.startLine < 1 || args.endLine < args.startLine || args.endLine - args.startLine >= 150
-				) return toolError("请提供 Java 相对路径及不超过 150 行的有效范围。");
-				const source = await this.readJavaSources([args.path]);
+				) return toolError("请提供源码相对路径及不超过 150 行的有效范围。");
+				const source = await this.#readSources([args.path], scope);
 				if (source.kind !== "read") return toolError(source.kind);
 				const { path, content } = source.files[0];
 				const start = args.startLine;
@@ -83,7 +93,7 @@ export class ToolRouter {
 		}
 	}
 
-	async #search(query: string): Promise<ToolOutput> {
+	async #search(query: string, scope: SourceScope): Promise<ToolOutput> {
 		const pending = [this.#root];
 		const matches: string[] = [];
 		let scanned = 0;
@@ -96,8 +106,8 @@ export class ToolRouter {
 				const path = resolve(canonical, entry.name);
 				if (entry.isDirectory()) {
 					if (!entry.name.startsWith(".") && entry.name !== "node_modules") pending.push(path);
-				} else if (entry.isFile() && extname(entry.name) === ".java") {
-					const source = await this.readJavaSources([relative(this.#root, path)]);
+				} else if (entry.isFile() && acceptsSource(relative(this.#root, path), scope)) {
+					const source = await this.#readSources([relative(this.#root, path)], scope);
 					if (source.kind !== "read") continue;
 					const [{ content, path: sourcePath }] = source.files;
 					for (const [index, line] of content.split(/\r?\n/).entries()) {
@@ -108,19 +118,27 @@ export class ToolRouter {
 				}
 			}
 		}
-		return { text: matches.length === 0 ? "未找到匹配的 Java 源码。" : matches.join("\n") };
+		return { text: matches.length === 0 ? "未找到匹配的源码。" : matches.join("\n") };
 	}
 
 	async readJavaSources(paths: readonly string[]): Promise<JavaSources> {
+		return this.#readSources(paths, "java");
+	}
+
+	async readRepositorySources(paths: readonly string[]): Promise<JavaSources> {
+		return this.#readSources(paths, "repository");
+	}
+
+	async #readSources(paths: readonly string[], scope: SourceScope): Promise<JavaSources> {
 		const files: JavaSource[] = [];
 		for (const path of paths) {
 			const requested = resolve(this.#root, path);
-			if (isAbsolute(path) || extname(path) !== ".java" || !within(this.#root, requested)) {
+			if (isAbsolute(path) || !within(this.#root, requested) || !acceptsSource(relative(this.#root, requested), scope)) {
 				return { kind: "invalid_source" };
 			}
 			try {
 				const canonical = await realpath(requested);
-				if (!within(this.#root, canonical) || extname(canonical) !== ".java") return { kind: "invalid_source" };
+				if (!within(this.#root, canonical) || !acceptsSource(relative(this.#root, canonical), scope)) return { kind: "invalid_source" };
 				const info = await stat(canonical);
 				if (!info.isFile()) return { kind: "source_unavailable" };
 				if (info.size > MAX_FILE_BYTES) return { kind: "source_too_large" };
@@ -133,6 +151,18 @@ export class ToolRouter {
 		}
 		return { kind: "read", files };
 	}
+}
+
+export function repositoryFor(
+	fallback: ToolRouter | undefined, projects: ReadonlyMap<string, ToolRouter>, projectId: string | undefined,
+): ToolRouter | undefined {
+	return projectId === undefined || projects.size === 0 ? fallback : projects.get(projectId);
+}
+
+function acceptsSource(path: string, scope: SourceScope): boolean {
+	const extension = extname(path);
+	return scope === "java" ? extension === ".java" : REPO_SOURCE_EXTENSIONS.has(extension.toLowerCase()) &&
+		path.split(sep).every((segment) => !segment.startsWith(".") && segment !== "node_modules");
 }
 
 function within(root: string, target: string): boolean {

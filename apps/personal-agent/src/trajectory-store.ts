@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
 import type { HarnessProfileSnapshot, JavaResearchPreferences } from "./harness-profile.ts";
-import type { JavaRun, RunReview } from "./java-run-trace.ts";
+import type { RunReview, TaskRun } from "./run-trace.ts";
 import type { MemoryReference } from "./long-term-memory.ts";
 import type { ToolTrace } from "./runtime-tools.ts";
 import type { AppliedPolicy } from "./runtime-policy.ts";
@@ -24,13 +24,21 @@ export type TraceInput = {
 	startedAt: number;
 	elapsedMs: number;
 	outcome: string;
-	javaRun?: JavaRun;
+	/** On-disk field used by runs recorded before other task kinds were supported. */
+	javaRun?: TaskRun;
+	run?: TaskRun;
+	caseId?: string;
+	relatedRunId?: string;
 	taskFingerprint?: string;
 	appliedPolicy?: AppliedPolicy;
 };
 
 export type Trajectory = TraceInput & { id: string; feedback: ResearchFeedback | null; review?: RunReview };
-type DatasetRun = { runId: string; profileVersions: number[]; finalOutcome: string; review: RunReview; run: JavaRun };
+type DatasetRun = { runId: string; profileVersions: number[]; finalOutcome: string; review: RunReview; run: TaskRun };
+export type DatasetQuery = {
+	projectId?: string; taskKind?: TaskKind; caseId?: string; minReward?: number; outcome?: string;
+	profileVersion?: number; reviewedOnly: boolean; limit: number; offset: number;
+};
 
 export class TrajectoryStore {
 	readonly #db: DatabaseSync;
@@ -72,7 +80,8 @@ export class TrajectoryStore {
 	review(id: string, review: RunReview): boolean {
 		const result = this.#db.prepare(`
 			INSERT INTO trajectory_reviews (run_id, review)
-			SELECT id, ? FROM trajectories WHERE id = ? AND json_type(trace, '$.javaRun') = 'object'
+			SELECT id, ? FROM trajectories WHERE id = ? AND
+				(json_type(trace, '$.run') = 'object' OR json_type(trace, '$.javaRun') = 'object')
 			ON CONFLICT(run_id) DO UPDATE SET review = excluded.review
 		`).run(JSON.stringify(review), id);
 		return result.changes !== 0;
@@ -88,13 +97,49 @@ export class TrajectoryStore {
 	}
 
 	dataset(limit: number): DatasetRun[] {
-		return this.reviewedJavaRuns(limit).flatMap((trace) => trace.javaRun === undefined || trace.review === undefined ? [] : [{
+		return this.reviewedJavaRuns(limit).flatMap((trace) => trace.run === undefined || trace.review === undefined ? [] : [{
 			runId: trace.id,
 			profileVersions: trace.profileSnapshot?.profileVersions.map(({ version }) => version) ?? [],
 			finalOutcome: trace.outcome,
 			review: trace.review,
-			run: trace.javaRun,
+			run: trace.run,
 		}]);
+	}
+
+	exportRuns(query: DatasetQuery) {
+		const rows = this.#db.prepare(`
+			SELECT id, trace, feedback, review FROM trajectories
+			LEFT JOIN trajectory_reviews ON run_id = id
+			WHERE (json_type(trace, '$.run') = 'object' OR json_type(trace, '$.javaRun') = 'object')
+				AND (? IS NULL OR json_extract(trace, '$.profileSnapshot.projectId') = ?)
+				AND (? IS NULL OR task_kind = ?)
+				AND (? IS NULL OR json_extract(trace, '$.caseId') = ?)
+				AND (? IS NULL OR json_extract(trace, '$.outcome') = ?)
+				AND (? IS NULL OR json_extract(review, '$.reward') >= ?)
+				AND (? = 0 OR review IS NOT NULL)
+				AND (? IS NULL OR EXISTS (
+					SELECT 1 FROM json_each(trace, '$.profileSnapshot.profileVersions') AS profile
+					WHERE json_extract(profile.value, '$.version') = ?
+				))
+			ORDER BY trajectories.rowid DESC LIMIT ? OFFSET ?
+		`).all(query.projectId ?? null, query.projectId ?? null, query.taskKind ?? null, query.taskKind ?? null,
+			query.caseId ?? null, query.caseId ?? null, query.outcome ?? null, query.outcome ?? null,
+			query.minReward ?? null, query.minReward ?? null, Number(query.reviewedOnly), query.profileVersion ?? null, query.profileVersion ?? null,
+			query.limit, query.offset) as TraceRow[];
+		return rows.map(trajectoryOf).map((trace) => ({
+			runId: trace.id,
+			projectId: trace.profileSnapshot?.projectId ?? null,
+			taskKind: trace.taskKind,
+			caseId: trace.caseId ?? null,
+			parentRunId: trace.relatedRunId ?? null,
+			profileVersions: trace.profileSnapshot?.profileVersions.map(({ version }) => version) ?? [],
+			feedback: trace.review ?? null,
+			reward: trace.review?.reward ?? null,
+			preferences: trace.feedback,
+			finalOutcome: trace.outcome,
+			elapsedMs: trace.elapsedMs,
+			run: trace.run,
+		}));
 	}
 
 	researchLabels(limit: number): { id: string; feedback: ResearchFeedback }[] {
@@ -126,5 +171,6 @@ function trajectoryOf(row: TraceRow): Trajectory {
 	const trace = JSON.parse(row.trace) as TraceInput;
 	const feedback = row.feedback === null ? null : JSON.parse(row.feedback) as ResearchFeedback;
 	const review = row.review == null ? undefined : JSON.parse(row.review) as RunReview;
-	return { id: row.id, ...trace, feedback, review };
+	const run = trace.run ?? trace.javaRun;
+	return { id: row.id, ...trace, run, javaRun: trace.taskKind === "java-research" ? run : undefined, feedback, review };
 }

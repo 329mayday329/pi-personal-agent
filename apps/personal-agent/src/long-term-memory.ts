@@ -107,7 +107,7 @@ export function memoryDraftOf(value: unknown): MemoryDraft | undefined {
 	if (
 		(projectId !== null && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) ||
 		(projectId === null && value.kind !== "preference") ||
-		(taskKind !== null && taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "calendar") ||
+		(taskKind !== null && taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "calendar") ||
 		!("title" in value) || typeof value.title !== "string" || value.title.trim() === "" || value.title.length > 120 ||
 		!("content" in value) || typeof value.content !== "string" || value.content.trim() === "" || value.content.length > 1000 ||
 		typeof source !== "string" || source.length > 300

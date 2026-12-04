@@ -54,6 +54,10 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 工具名单只能缩小当前任务已授权的范围。并发上限和调用预算由网关执行，回复形式作为模型指令。每轮轨迹包含 Profile 版本、实际提供的工具、调用预算、并发峰值和使用的上下文策略。
 
+## 通用仓库分析
+
+启动时通过一个或多个 `--project-repository "项目ID=本地目录"` 绑定仓库。如已绑定项目，带项目 ID 的请求只读取同名绑定。没有绑定时沿用 `--repository` 作为默认目录。选择 Web 的「通用仓库分析」或请求 `taskKind: "repo-research"`，即可通过 `personal_repo_search` 和 `personal_repo_read` 搜索和读取授权项目的常见源码和 Markdown 文件。支持 Java、Python、TypeScript 等语言。每轮可以附带最多 8 个相对路径，每个文件最多 32 KiB。工具范围仍受 Profile 和仓库路径同时限制。
+
 ## 异步事件
 
 `POST /v1/events` 接收 `{"sourceId":"manual-1","sessionId":"<已有会话>","message":"分析"}`，可附带相同的 `taskKind` 和 `sourcePaths`。持久化完成后返回 `202` 和内部事件 ID，从 `GET /v1/events/<id>` 查询进度和结果。重复 `sourceId` 返回首次提交的记录。
@@ -104,10 +108,11 @@ API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`�
 
 每条新轨迹还会保存任务开始时解析出的 Profile 版本引用、合并配置和捕获时间。任务运行期间部署的新版本只会影响后续任务。
 
-新的 Java 轨迹记录上下文选择理由、模型调用、工具输入和结果的摘要、步骤依赖和最终状态。Git 可用时记录开始前探测到的仓库提交及工作目录是否干净。模型用量来自 Pi 的消息结束事件，按实际收到的 Token 和美元费用记录，并注明费用来自供应商还是模型目录估算。未收到用量时没有模型用量步骤，未知费用为 `null`。
+所有新任务记录上下文选择理由、模型调用、工具动作、结果与观察摘要、步骤依赖和最终状态。仓库任务在 Git 可用时记录开始前探测到的提交及工作目录是否干净。模型用量来自 Pi 的消息结束事件，按实际收到的 Token 和美元费用记录，并注明费用来源。未知费用为 `null`。异步执行的日程写入可按父运行 ID 关联最初的审批请求。
 
 - `GET /v1/trajectories/<runId>/replay` 用保存的工具结果摘要回放步骤，返回执行顺序、依赖和不一致步骤。旧轨迹如无步骤记录会返回 404。
-- `PUT /v1/trajectories/<runId>/review` 保存人工质量标注，例如 `{"outcome":"needs_correction","missingEvidence":true,"corrections":2}`，也可标记 `accepted`。
+- `PUT /v1/trajectories/<runId>/review` 保存人工质量标注，例如 `{"outcome":"needs_correction","missingEvidence":true,"corrections":2,"reward":0.4}`。奖励是可选的 0 至 1 人工标注。
+- `GET /v1/trajectory-dataset?projectId=shortlink-main&taskKind=repo-research&minReward=0.7` 导出通用数据集。提交任务时可附 `caseId`，导出可按 `projectId`、`caseId`、`taskKind`、`outcome`、`profileVersion` 和 `minReward` 筛选，使用 `limit`、`offset` 分页。默认只导出已标注运行，传 `reviewedOnly=false` 可查看待评估样本。
 - `GET /v1/trajectory-dataset/java-research` 导出最近 100 条有人工标注的步骤数据及 Profile 版本。导出只保留摘要，不含原始消息、回答、源码、查询文本、文件路径或工具输出。该数据可用于策略分析及回放验证。
 
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。

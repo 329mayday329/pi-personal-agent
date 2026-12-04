@@ -8,7 +8,7 @@ import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import type { JavaContextEvolution } from "./java-context-evolution.ts";
 import { contextExperimentOf, projectIdOf } from "./java-context-experiment.ts";
-import { replayJavaRun, type RunReview } from "./java-run-trace.ts";
+import { replayRun, type RunReview } from "./run-trace.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { profileConfigOf, profileScopeOf } from "./profile-input.ts";
@@ -18,7 +18,7 @@ import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
 import { renderDailyIntelligenceReport } from "./daily-intelligence.ts";
 import type { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
-import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
+import type { DatasetQuery, ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
@@ -181,12 +181,17 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "GET" && request.url === "/v1/trajectory-dataset/java-research") {
 				return json(response, 200, { schemaVersion: 1, runs: trajectories.dataset(100) });
 			}
+			if (request.method === "GET" && (request.url === "/v1/trajectory-dataset" || request.url?.startsWith("/v1/trajectory-dataset?"))) {
+				const query = datasetQueryOf(new URL(request.url, "http://127.0.0.1").searchParams);
+				return query === undefined ? json(response, 400, { error: "invalid_dataset_filter" }) :
+					json(response, 200, { schemaVersion: 2, runs: trajectories.exportRuns(query) });
+			}
 			const [, runId, runAction] = /^\/v1\/trajectories\/([^/]+)\/(review|replay)$/.exec(request.url ?? "") ?? [];
 			if (runId !== undefined) {
 				if (request.method === "GET" && runAction === "replay") {
-					const run = trajectories.get(runId)?.javaRun;
-					return run === undefined ? json(response, 404, { error: "java_run_not_found" }) :
-						json(response, 200, { runId, ...replayJavaRun(run), steps: run.steps });
+					const run = trajectories.get(runId)?.run;
+					return run === undefined ? json(response, 404, { error: "run_not_found" }) :
+						json(response, 200, { runId, ...replayRun(run), steps: run.steps });
 				}
 				if (request.method === "PUT" && runAction === "review") {
 					const input = await readJson(request);
@@ -194,7 +199,7 @@ export function createGateway(services: GatewayServices, token: string): Server 
 					const review = input.kind === "json" ? runReviewOf(input.value) : undefined;
 					if (review === undefined) return json(response, 400, { error: "invalid_run_review" });
 					return trajectories.review(runId, review) ? json(response, 200, { runId, review }) :
-						json(response, 404, { error: "java_run_not_found" });
+						json(response, 404, { error: "run_not_found" });
 				}
 			}
 			if (request.url === "/v1/evolution/java-research") {
@@ -382,7 +387,31 @@ function runReviewOf(value: unknown): RunReview | undefined {
 		!("missingEvidence" in value) || typeof value.missingEvidence !== "boolean" ||
 		!("corrections" in value) || typeof value.corrections !== "number" ||
 		!Number.isSafeInteger(value.corrections) || value.corrections < 0) return undefined;
-	return { outcome: value.outcome, missingEvidence: value.missingEvidence, corrections: value.corrections };
+	const reward = "reward" in value ? value.reward : undefined;
+	if (reward !== undefined && (typeof reward !== "number" || !Number.isFinite(reward) || reward < 0 || reward > 1)) return undefined;
+	return { outcome: value.outcome, missingEvidence: value.missingEvidence, corrections: value.corrections, reward };
+}
+
+function datasetQueryOf(query: URLSearchParams): DatasetQuery | undefined {
+	const taskKind = query.get("taskKind") ?? undefined;
+	const projectId = query.get("projectId") ?? undefined;
+	const caseId = query.get("caseId") ?? undefined;
+	const outcome = query.get("outcome") ?? undefined;
+	const limit = Number(query.get("limit") ?? 100);
+	const offset = Number(query.get("offset") ?? 0);
+	const reward = query.get("minReward");
+	const version = query.get("profileVersion");
+	const minReward = reward === null ? undefined : Number(reward);
+	const profileVersion = version === null ? undefined : Number(version);
+	const reviewedOnly = query.get("reviewedOnly") ?? "true";
+	if (taskKind !== undefined && taskKind !== "conversation" && taskKind !== "calendar" && taskKind !== "daily-intelligence" &&
+		taskKind !== "java-research" && taskKind !== "repo-research") return undefined;
+	if (projectId !== undefined && !projectIdOf(projectId) || caseId !== undefined && !/^[\w.-]{1,100}$/.test(caseId) ||
+		outcome !== undefined && !/^[a-z_]{1,60}$/.test(outcome) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+		!Number.isSafeInteger(offset) || offset < 0 || minReward !== undefined && (reward === "" || !Number.isFinite(minReward) || minReward < 0 || minReward > 1) ||
+		profileVersion !== undefined && (!Number.isSafeInteger(profileVersion) || profileVersion < 1) ||
+		(reviewedOnly !== "true" && reviewedOnly !== "false")) return undefined;
+	return { taskKind, projectId, caseId, outcome, minReward, profileVersion, reviewedOnly: reviewedOnly === "true", limit, offset };
 }
 
 async function scheduleTimer(
@@ -491,13 +520,13 @@ function messageOf(value: unknown): TurnInput | undefined {
 		value.message.trim() === ""
 	) return undefined;
 	const taskKind = "taskKind" in value ? value.taskKind : "conversation";
-	if (taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "calendar") return undefined;
+	if (taskKind !== "conversation" && taskKind !== "java-research" && taskKind !== "repo-research" && taskKind !== "calendar") return undefined;
 	const sourcePaths: unknown = "sourcePaths" in value ? value.sourcePaths : [];
 	if (
 		!Array.isArray(sourcePaths) ||
 		sourcePaths.length > MAX_JAVA_SOURCES ||
 		!sourcePaths.every((path: unknown): path is string => typeof path === "string" && path.length > 0) ||
-		(taskKind !== "java-research" && sourcePaths.length > 0)
+		(taskKind !== "java-research" && taskKind !== "repo-research" && sourcePaths.length > 0)
 	) {
 		return undefined;
 	}
@@ -507,7 +536,9 @@ function messageOf(value: unknown): TurnInput | undefined {
 	}
 	const notify = "notify" in value ? value.notify : false;
 	if (typeof notify !== "boolean") return undefined;
-	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), notify };
+	const caseId = "caseId" in value ? value.caseId : undefined;
+	if (caseId !== undefined && (typeof caseId !== "string" || !/^[\w.-]{1,100}$/.test(caseId))) return undefined;
+	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), caseId, notify };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

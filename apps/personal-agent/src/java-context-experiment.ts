@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { contextFor, withMemories } from "./context-engine.ts";
 import type { JavaResearchPreferences, MemoryRanking } from "./harness-profile.ts";
-import { taskFingerprint } from "./java-run-trace.ts";
+import { taskFingerprint } from "./run-trace.ts";
 import type { LongTermMemory } from "./long-term-memory.ts";
 import type { EvaluationModel, EvaluationRuntime } from "./pi-runtime.ts";
 import type { ModelUsage } from "./runtime-tools.ts";

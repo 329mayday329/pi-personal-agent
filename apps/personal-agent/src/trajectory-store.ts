@@ -7,6 +7,7 @@ import type { HarnessProfileSnapshot, JavaResearchPreferences } from "./harness-
 import type { JavaRun, RunReview } from "./java-run-trace.ts";
 import type { MemoryReference } from "./long-term-memory.ts";
 import type { ToolTrace } from "./runtime-tools.ts";
+import type { AppliedPolicy } from "./runtime-policy.ts";
 
 export type ResearchFeedback = Partial<JavaResearchPreferences>;
 
@@ -25,6 +26,7 @@ export type TraceInput = {
 	outcome: string;
 	javaRun?: JavaRun;
 	taskFingerprint?: string;
+	appliedPolicy?: AppliedPolicy;
 };
 
 export type Trajectory = TraceInput & { id: string; feedback: ResearchFeedback | null; review?: RunReview };

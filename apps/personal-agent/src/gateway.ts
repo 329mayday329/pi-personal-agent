@@ -11,6 +11,7 @@ import { contextExperimentOf, projectIdOf } from "./java-context-experiment.ts";
 import { replayJavaRun, type RunReview } from "./java-run-trace.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
+import { profileConfigOf, profileScopeOf } from "./profile-input.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
 import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
@@ -111,6 +112,9 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			}
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);
+			}
+			if (request.url === "/v1/harness-profiles" || request.url?.startsWith("/v1/harness-profiles?")) {
+				return await harnessProfiles(request, response, evolution);
 			}
 			const memoryRoute = /^\/v1\/memories(?:\/([^/]+))?$/.exec(request.url ?? "");
 			if (memoryRoute !== null) return await memories(request, response, memory.longTerm, memoryRoute[1]);
@@ -273,6 +277,34 @@ function videoThresholdOf(value: unknown): number | undefined {
 		return undefined;
 	}
 	return value.threshold;
+}
+
+async function harnessProfiles(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {
+	if (request.method === "GET") {
+		const query = Object.fromEntries(new URL(request.url ?? "", "http://127.0.0.1").searchParams);
+		const scope = profileScopeOf(query);
+		return scope === undefined ? json(response, 400, { error: "invalid_profile_scope" }) :
+			json(response, 200, { active: evolution.active(scope), versions: evolution.history(scope) });
+	}
+	if (request.method !== "PUT" && request.method !== "POST") return json(response, 405, { error: "method_not_allowed" });
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "profile_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	if (value === null || typeof value !== "object" || !("scope" in value) || !("version" in value) ||
+		(value.version !== null && (typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1))) {
+		return json(response, 400, { error: "invalid_profile" });
+	}
+	const scope = profileScopeOf(value.scope);
+	if (scope === undefined) return json(response, 400, { error: "invalid_profile_scope" });
+	if (request.method === "POST") {
+		return evolution.selectProfile(scope, value.version, Date.now())
+			? json(response, 200, { active: evolution.active(scope) })
+			: json(response, 409, { error: "profile_not_approved" });
+	}
+	const config = "config" in value ? profileConfigOf(value.config) : undefined;
+	if (config === undefined) return json(response, 400, { error: "invalid_profile_config" });
+	const active = evolution.saveProfile(scope, config, value.version, Date.now());
+	return active === undefined ? json(response, 409, { error: "profile_version_conflict" }) : json(response, 200, { active });
 }
 
 async function memories(request: IncomingMessage, response: ServerResponse, memory: LongTermMemory, id?: string): Promise<void> {

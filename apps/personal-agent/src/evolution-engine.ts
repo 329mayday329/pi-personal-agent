@@ -6,6 +6,8 @@ import {
 	configForJavaResearch,
 	javaResearchFromConfig,
 	mergeProfileConfigs,
+	OWNER_PROFILE_ID,
+	type HarnessProfileConfig,
 	type HarnessProfileSnapshot,
 	type HarnessProfileVersion,
 	type JavaResearchPreferences,
@@ -18,7 +20,6 @@ import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 
 const TRAINING_RUNS = 20;
 const HELD_OUT_RUNS = 10;
-const OWNER_PROFILE_ID = "local-owner";
 const JAVA_RESEARCH_SCOPE: ProfileScope = { kind: "task", taskKind: "java-research" };
 const BASELINE: JavaResearchPreferences = {
 	architectureFirst: false,
@@ -70,6 +71,20 @@ export class EvolutionEngine {
 
 	history(scope: ProfileScope = JAVA_RESEARCH_SCOPE): ProfileRecord[] {
 		return this.#profiles.history(scope);
+	}
+
+	saveProfile(scope: ProfileScope, config: HarnessProfileConfig, expectedVersion: number | null, now: number): ProfileRecord | undefined {
+		const current = this.active(scope);
+		if ((current?.profile.version ?? null) !== expectedVersion) return undefined;
+		return this.#profiles.createCandidate({
+			source: "user", scope, config, baseVersion: expectedVersion,
+			parentVersions: current === null ? [] : [referenceOf(current.profile)],
+			trainingIds: [], heldOutIds: [], evaluation: { passed: true, scores: [] }, createdAt: now,
+		});
+	}
+
+	selectProfile(scope: ProfileScope, version: number | null, now: number): boolean {
+		return this.#profiles.deploy(scope, version, now);
 	}
 
 	proposeJavaContext(

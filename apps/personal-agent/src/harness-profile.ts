@@ -8,6 +8,7 @@ export type JavaResearchPreferences = {
 };
 
 export type MemoryRanking = "source-first";
+export const OWNER_PROFILE_ID = "local-owner";
 
 export type ProfileScope =
 	| { kind: "global" }
@@ -26,12 +27,16 @@ export type HarnessProfileConfig = {
 		evidenceOrder?: ("architecture" | "call-chain" | "source-files")[];
 		codeDetail?: "concise" | "balanced" | "detailed";
 		memoryRanking?: MemoryRanking;
+		memoryLimit?: number;
 	};
 	planning?: {
+		mode?: "direct" | "guided";
 		javaResearch?: Partial<Pick<JavaResearchPreferences, "architectureFirst" | "traceCalls">>;
 	};
 	toolRouting?: {
 		preferredTools?: string[];
+		allowedTools?: string[];
+		maxCalls?: number;
 	};
 	workflow?: {
 		execution?: "serial" | "parallel";
@@ -39,6 +44,7 @@ export type HarnessProfileConfig = {
 	};
 	interaction?: {
 		responseDetail?: "concise" | "balanced" | "detailed";
+		format?: "plain" | "bullets" | "sections";
 		javaResearch?: Partial<Pick<JavaResearchPreferences, "conciseCode" | "interviewSummary">>;
 	};
 	memory?: {

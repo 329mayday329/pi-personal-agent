@@ -34,6 +34,26 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 文件框留空时，Java 研究也可通过 `personal_java_search` 自行查找符号，再通过 `personal_java_read` 读取相关行。工具仅可读取配置仓库内的 `.java` 文件，搜索结果带相对路径和行号。工具返回的源码同样会进入模型和 Pi 会话。轨迹记录工具名称、状态和耗时。
 
+## 配置 Harness Profile
+
+使用 `GET /v1/harness-profiles?kind=project&projectId=shortlink-main` 查看当前配置和版本。通过 `PUT /v1/harness-profiles` 发布新版本。首次设置时 `version` 为 `null`，编辑时填写当前版本。每次提交该作用域的完整配置。作用域依次为 `global`、`user`、`task`、`project`，同一字段以更具体的值为准。用 `POST` 向同一端点提交 `scope` 和 `version` 可以回滚，版本为 `null` 时停用。
+
+```json
+{
+  "scope": {"kind":"project","projectId":"shortlink-main"},
+  "version": null,
+  "config": {
+    "context": {"memoryLimit":3,"evidenceOrder":["architecture","call-chain"]},
+    "planning": {"mode":"guided","javaResearch":{"traceCalls":true}},
+    "toolRouting": {"allowedTools":["personal_java_search","personal_java_read"],"maxCalls":12},
+    "workflow": {"execution":"parallel","maxParallel":2},
+    "interaction": {"responseDetail":"concise","format":"bullets"}
+  }
+}
+```
+
+工具名单只能缩小当前任务已授权的范围。并发上限和调用预算由网关执行，回复形式作为模型指令。每轮轨迹包含 Profile 版本、实际提供的工具、调用预算、并发峰值和使用的上下文策略。
+
 ## 异步事件
 
 `POST /v1/events` 接收 `{"sourceId":"manual-1","sessionId":"<已有会话>","message":"分析"}`，可附带相同的 `taskKind` 和 `sourcePaths`。持久化完成后返回 `202` 和内部事件 ID，从 `GET /v1/events/<id>` 查询进度和结果。重复 `sourceId` 返回首次提交的记录。

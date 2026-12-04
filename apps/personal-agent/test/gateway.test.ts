@@ -854,6 +854,68 @@ test("runs the evaluation subprocess with no session and rejects a different act
 	await assert.rejects(run(pin, "unexpected model", "context", () => {}), /evaluation_model_not_confirmed/);
 });
 
+test("applies a new Profile to context, instructions, tool routing and actual concurrency", async () => {
+	const memory = new MemoryEngine(":memory:");
+	memory.longTerm.add({
+		kind: "project_fact", projectId: "shortlink-main", taskKind: "java-research",
+		title: "跳转模块", content: "特定参考事实", source: "Link.java:10",
+	}, 1);
+	const calls: string[] = [];
+	class MockTools extends ToolRouter {
+		override async invoke(name: string) {
+			calls.push(name);
+			await sleep(20);
+			return { text: "result" };
+		}
+	}
+	const instructions: (string | undefined)[] = [];
+	const sessions = new SessionManager(":memory:", async (_id, _message, context, tools) => {
+		instructions.push(context);
+		assert.ok(tools);
+		await Promise.all([tools.invoke(JAVA_READ, {}), tools.invoke(JAVA_READ, {}), tools.invoke("personal_java_search", {})]);
+		return "done";
+	});
+	const running = await start(sessions, memory, new MockTools(process.cwd()));
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	const route = `${running.base}/v1/harness-profiles`;
+	const send = () => post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+		projectId: "shortlink-main", taskKind: "java-research", message: "分析跳转模块",
+	});
+	try {
+		assert.equal((await send()).status, 200);
+		assert.equal(running.trajectories.recent(1)[0].appliedPolicy?.peakToolConcurrency, 1);
+		assert.match(instructions[0] ?? "", /特定参考事实/);
+		const scope = { kind: "project", projectId: "shortlink-main" };
+		const config = {
+			context: { memoryLimit: 0, evidenceOrder: ["call-chain", "architecture"] },
+			planning: { mode: "guided", javaResearch: { architectureFirst: true } },
+			toolRouting: { allowedTools: [JAVA_READ, CALENDAR_REQUEST], preferredTools: [JAVA_READ], maxCalls: 2 },
+			workflow: { execution: "parallel", maxParallel: 2 },
+			interaction: { responseDetail: "concise", format: "bullets" },
+		};
+		const save = () => fetch(route, { method: "PUT", headers, body: JSON.stringify({ scope, version: null, config }) });
+		const updated = await save();
+		assert.equal(updated.status, 200);
+		const { active } = await updated.json() as { active: ProfileRecord };
+		assert.equal(active.profile.provenance.source, "user");
+		assert.equal((await save()).status, 409);
+		calls.length = 0;
+		assert.equal((await send()).status, 200);
+		assert.deepEqual(calls, [JAVA_READ, JAVA_READ]);
+		const trace = running.trajectories.recent(1)[0];
+		assert.deepEqual(trace.memoryReferences, []);
+		assert.equal(trace.profileSnapshot?.profileVersions[0]?.version, active.profile.version);
+		assert.equal(trace.appliedPolicy?.peakToolConcurrency, 2);
+		assert.deepEqual(trace.appliedPolicy?.tools, [JAVA_READ]);
+		assert.match(instructions[1] ?? "", /调用链 → 架构/);
+		assert.match(instructions[1] ?? "", /先列出关键子问题/);
+		assert.match(instructions[1] ?? "", /使用项目符号/);
+		assert.doesNotMatch(instructions[1] ?? "", /特定参考事实/);
+	} finally {
+		await running.close();
+	}
+});
+
 function post(base: string, path: string, value?: object): Promise<Response> {
 	return fetch(`${base}${path}`, {
 		method: "POST",

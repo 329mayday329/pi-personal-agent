@@ -24,6 +24,7 @@ export type ProfileRecord = {
 };
 
 export type NewProfileCandidate = {
+	source?: "user";
 	scope: ProfileScope;
 	config: HarnessProfileConfig;
 	parentVersions: ProfileReference[];
@@ -113,7 +114,7 @@ export class ProfileStore {
 
 	createCandidate(input: NewProfileCandidate): ProfileRecord {
 		const experiment = input.evaluation.contextExperiment;
-		const provenance: HarnessProfileVersion["provenance"] = experiment === undefined
+		const provenance: HarnessProfileVersion["provenance"] = input.source === "user" ? { source: "user" } : experiment === undefined
 			? { source: "evolution", trajectoryIds: [...input.trainingIds, ...input.heldOutIds] }
 			: { source: "evolution", trajectoryIds: input.trainingIds, evaluationRunId: experiment.id };
 		this.#db.exec("BEGIN IMMEDIATE");
@@ -132,7 +133,7 @@ export class ProfileStore {
 				input.createdAt,
 			);
 			const version = Number(result.lastInsertRowid);
-			const status: ProfileCandidateStatus = input.evaluation.passed ? "proposed" : "rejected";
+			const status: ProfileCandidateStatus = input.source === "user" ? "approved" : input.evaluation.passed ? "proposed" : "rejected";
 			this.#db.prepare(`
 				INSERT INTO profile_candidates (version, status, base_version, training_ids, held_out_ids, evaluation)
 				VALUES (?, ?, ?, ?, ?, ?)
@@ -144,6 +145,7 @@ export class ProfileStore {
 				JSON.stringify(input.heldOutIds),
 				JSON.stringify(input.evaluation),
 			);
+			if (input.source === "user") this.#setDeployment(input.scope, version, input.createdAt);
 			this.#db.exec("COMMIT");
 			return {
 				profile: {

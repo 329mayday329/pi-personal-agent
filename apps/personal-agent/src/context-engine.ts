@@ -1,10 +1,29 @@
 // Prepares one immutable prompt addition before a turn starts.
 
-import type { JavaResearchPreferences, MemoryRanking } from "./harness-profile.ts";
+import type { HarnessProfileConfig, JavaResearchPreferences, MemoryRanking } from "./harness-profile.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import { planJavaResearch } from "./planning-engine.ts";
 
 export type TaskKind = "conversation" | "java-research" | "calendar" | "daily-intelligence";
+
+const DETAIL = { concise: "先直接给结论，只保留必要证据。", balanced: "先给结论，再提供等量的依据与解释。", detailed: "展开证据、推导过程和不确定性。" };
+const CODE = { concise: "源码证据只保留最短相关片段。", balanced: "源码证据保留相关函数和定位信息。", detailed: "如果需要解释实现，展示有必要的上下文代码。" };
+const FORMAT = { plain: "使用简短自然段组织回答。", bullets: "使用项目符号组织回答。", sections: "使用带标题的节组织回答。" };
+const EVIDENCE = { architecture: "架构", "call-chain": "调用链", "source-files": "源码文件" };
+
+export function applyContextPolicy(context: string | undefined, config: HarnessProfileConfig, tools: readonly string[]): string | undefined {
+	const lines: string[] = [];
+	if (config.context?.evidenceOrder?.length) lines.push(`证据组织顺序：${config.context.evidenceOrder.map((key) => EVIDENCE[key]).join(" → ")}。`);
+	if (config.context?.codeDetail) lines.push(CODE[config.context.codeDetail]);
+	if (config.planning?.mode === "guided") lines.push("先列出关键子问题及验证顺序，逐项核对后再给出结论。");
+	if (config.toolRouting?.preferredTools?.some((tool) => tools.includes(tool))) {
+		lines.push(`在适用时按以下顺序选择已开放工具：${tools.join(" → ")}。`);
+	}
+	if (config.interaction?.responseDetail) lines.push(DETAIL[config.interaction.responseDetail]);
+	if (config.interaction?.format) lines.push(FORMAT[config.interaction.format]);
+	if (lines.length === 0) return context;
+	return [context, "以下是任务执行偏好，当前用户明确要求优先。", ...lines].filter((line) => line !== undefined).join("\n");
+}
 
 export function contextFor(kind: TaskKind, preferences: JavaResearchPreferences | null, ranking?: MemoryRanking): string | undefined {
 	if (kind === "calendar") {

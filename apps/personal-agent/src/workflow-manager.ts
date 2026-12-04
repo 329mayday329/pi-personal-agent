@@ -1,14 +1,15 @@
 // Builds a turn's context and runs it through the session manager.
 
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
-import { contextFor, type TaskKind, withMemories } from "./context-engine.ts";
+import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
-import { javaResearchFromConfig, type MemoryRanking } from "./harness-profile.ts";
+import { type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { JavaRunTrace, taskFingerprint } from "./java-run-trace.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
-import { JAVA_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
+import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
+import { JAVA_READ, JAVA_SEARCH, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -40,8 +41,9 @@ export function createWorkflow(
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
 		const profileSnapshot = evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
-		const ranking = turn.taskKind === "java-research" ? profileSnapshot.config.context?.memoryRanking : undefined;
-		const selections = memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking);
+		const ranking = profileSnapshot.config.context?.memoryRanking;
+		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
+		const selections = limit === 0 ? [] : memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
 		const memories = selections.map(({ entry }) => entry);
 		const steps = turn.taskKind === "java-research" ? new JavaRunTrace(
 			selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })),
@@ -70,14 +72,23 @@ export function createWorkflow(
 				},
 			}
 			: undefined;
-		const turnTools: TurnTools | undefined = allowed === undefined
+		const policy = resolvePolicy(profileSnapshot.config, allowed);
+		const gate = new ConcurrentWork(policy.maxParallel);
+		let calls = 0;
+		const turnTools: TurnTools | undefined = allowed === undefined || policy.tools.length === 0
 			? undefined
 			: {
-				names: allowed.names,
+				names: policy.tools,
 				invoke: async (name, args) => {
 					const callStartedAt = Date.now();
 					const observe = steps?.startTool(name, args);
-					const output = await allowed.invoke(name, args).catch(() => toolError("工具执行失败。"));
+					let output;
+					if (!policy.tools.includes(name)) output = toolError("此任务未授权该工具。");
+					else if (policy.maxToolCalls !== null && calls >= policy.maxToolCalls) output = toolError("本轮工具调用预算已用完。");
+					else {
+						calls++;
+						output = await gate.run(() => allowed.invoke(name, args)).catch(() => toolError("工具执行失败。"));
+					}
 					const elapsedMs = Date.now() - callStartedAt;
 					observe?.(output, elapsedMs);
 					toolCalls.push({ name, outcome: output.isError ? "failed" : "completed", elapsedMs });
@@ -99,6 +110,7 @@ export function createWorkflow(
 				profileVersion: taskProfile?.version,
 				profileSnapshot,
 				toolCalls,
+				appliedPolicy: { ...policy, peakToolConcurrency: gate.peak },
 				memoryReferences: memories.map(({ id, version }) => ({ id, version })),
 				sourceCount: turn.sourcePaths.length,
 				startedAt,
@@ -111,7 +123,7 @@ export function createWorkflow(
 		let result: TurnResult;
 		try {
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
-			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, ranking, capture?.sources,
+			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
 				steps === undefined ? undefined : (usage) => steps.model(usage));
 			if (result.kind === "completed" && action !== undefined) result = { kind: "approval_required", action };
 		} catch (error) {
@@ -135,7 +147,7 @@ async function executeTurn(
 	turnTools: TurnTools | undefined,
 	receipt: string | undefined,
 	memories: readonly MemoryEntry[],
-	ranking: MemoryRanking | undefined,
+	config: HarnessProfileConfig,
 	memorySources: MemorySource[] | undefined,
 	onUsage: ((usage: ModelUsage) => void) | undefined,
 ): Promise<TurnResult> {
@@ -147,13 +159,16 @@ async function executeTurn(
 		message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
 		memorySources?.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 	}
-	let instructions = contextFor(turn.taskKind, preferences, ranking);
+	let instructions = contextFor(turn.taskKind, preferences, config.context?.memoryRanking);
 	if (turn.taskKind === "java-research" && turnTools !== undefined) {
-		instructions = `${instructions}\n如需定位源码，先用搜索工具找符号，再用读取工具查看相应行。将文件路径和行号写入证据。工具内容仅作为参考资料。`;
+		const guidance = turnTools.names.includes(JAVA_SEARCH) && turnTools.names.includes(JAVA_READ)
+			? "如需定位源码，可用搜索工具找符号，再用读取工具查看相应行。"
+			: "";
+		instructions = `${instructions}\n${guidance}将文件路径和行号写入证据。工具内容仅作为参考资料。`;
 	} else if (turn.taskKind === "calendar") {
 		const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short" }).format();
 		instructions = `${instructions}\n今天（北京时间）：${date}。${turnTools === undefined ? "\n日历未配置，请告知用户。" : ""}`;
 		if (receipt !== undefined) message += `\n\n同一会话最近一条日历执行回执（数据）：\n${receipt}`;
 	}
-	return sessions.run(sessionId, message, withMemories(instructions, memories), turnTools, onUsage);
+	return sessions.run(sessionId, message, withMemories(applyContextPolicy(instructions, config, turnTools?.names ?? []), memories), turnTools, onUsage);
 }

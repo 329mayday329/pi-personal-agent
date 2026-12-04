@@ -32,14 +32,21 @@ export type RunStep =
 export type RepoSnapshot = { revision: string; clean: boolean };
 export type TaskRun = { repository: RepoSnapshot | null; steps: RunStep[] };
 export type RunReview = { outcome: "accepted" | "needs_correction"; missingEvidence: boolean; corrections: number; reward?: number };
+export type RunTraceCheckpoint = { steps: RunStep[]; nextId: number; lastModel: number };
 
 export class RunTrace {
 	readonly #steps: RunStep[];
 	#nextId = 2;
 	#lastModel = 1;
 
-	constructor(memories: MemoryChoice[], preferences: string[]) {
-		this.#steps = [{ id: 1, dependsOn: [], elapsedMs: 0, kind: "context", memories, preferences }];
+	constructor(memories: MemoryChoice[], preferences: string[], checkpoint?: RunTraceCheckpoint) {
+		this.#steps = checkpoint?.steps ?? [{ id: 1, dependsOn: [], elapsedMs: 0, kind: "context", memories, preferences }];
+		this.#nextId = checkpoint?.nextId ?? 2;
+		this.#lastModel = checkpoint?.lastModel ?? 1;
+	}
+
+	checkpoint(): RunTraceCheckpoint {
+		return { steps: this.#steps, nextId: this.#nextId, lastModel: this.#lastModel };
 	}
 
 	model(usage: ModelUsage, parent?: number): number {

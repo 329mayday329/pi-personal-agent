@@ -1,6 +1,7 @@
 // Builds a turn's context and runs it through the session manager.
 
-import { type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
+import type { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
+import { type AdaptiveContinuation, type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
@@ -22,9 +23,10 @@ export type TurnInput = {
 };
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
 type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | { kind: "adaptive_planning_unavailable" } |
+	{ kind: "adaptive_source_changed" } |
 	{ kind: "coding_workspace_unavailable" } |
 	{ kind: "approval_required"; action: CalendarAction };
-export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) =>
+export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string, lease?: string) =>
 	Promise<TurnResult & { traceId: string; workspace?: WorkspaceReference }>;
 
 export function createWorkflow(
@@ -39,9 +41,13 @@ export function createWorkflow(
 	delegateRuntime?: DelegateRuntime,
 	codingWorkspaces?: CodingWorkspaces,
 	codingTests?: CodingTests,
+	checkpoints?: AdaptiveCheckpoints,
 ): ExecuteTurn {
-	return async (sessionId, turn, eventId) => {
-		const startedAt = Date.now();
+	return async (sessionId, turn, eventId, lease) => {
+		const resume = eventId === undefined ? undefined : checkpoints?.get(eventId);
+		if (resume?.kind === "delivered") return { kind: "completed", reply: resume.reply, traceId: resume.traceId };
+		const previous = resume?.checkpoint;
+		const startedAt = previous?.startedAt ?? Date.now();
 		const scope = sessions.projectFor(sessionId, turn.projectId);
 		if (scope.kind !== "scoped") {
 			const elapsedMs = Date.now() - startedAt;
@@ -52,7 +58,7 @@ export function createWorkflow(
 			return { kind: scope.kind, traceId };
 		}
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-		const profileSnapshot = evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
+		const profileSnapshot = previous?.profile ?? evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
 		const coding = turn.taskKind === "repo-coding";
 		const repositoryTask = coding || turn.taskKind === "java-research" || turn.taskKind === "repo-research";
 		const workspace = coding && scope.projectId !== undefined
@@ -61,17 +67,19 @@ export function createWorkflow(
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
-		const selections = limit === 0 ? [] : memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
-		const memories = selections.map(({ entry }) => entry);
+		const selections = previous !== undefined || limit === 0 ? [] :
+			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
+		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
 		const steps = new RunTrace(
 			selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })),
 			Object.entries(preferences ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag),
+			previous?.trace,
 		);
 		const repository = repositoryTask ? tools?.snapshot() : undefined;
 		const taskProfile = profileSnapshot.profileVersions.find(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
 		);
-		const toolCalls: ToolTrace[] = [];
+		const toolCalls: ToolTrace[] = previous?.toolCalls ?? [];
 		const capture = memoryCapture !== undefined && scope.projectId !== undefined && turn.taskKind === "java-research"
 			? { queue: memoryCapture, projectId: scope.projectId, sources: [] as MemorySource[] }
 			: undefined;
@@ -99,7 +107,8 @@ export function createWorkflow(
 			if (policy.planningMode === "adaptive") policy.planningMode = "guided";
 		}
 		const gate = new ConcurrentWork(policy.maxParallel);
-		let calls = 0;
+		let calls = previous?.chargedCalls ?? 0;
+		const peak = () => Math.max(previous?.peakToolConcurrency ?? 0, gate.peak);
 		const turnTools: TurnTools | undefined = allowed === undefined || policy.tools.length === 0
 			? undefined
 			: {
@@ -136,7 +145,7 @@ export function createWorkflow(
 				profileVersion: taskProfile?.version,
 				profileSnapshot,
 				toolCalls,
-				appliedPolicy: { ...policy, peakToolConcurrency: gate.peak },
+				appliedPolicy: { ...policy, peakToolConcurrency: peak() },
 				memoryReferences: memories.map(({ id, version }) => ({ id, version })),
 				sourceCount: turn.sourcePaths.length,
 				startedAt,
@@ -149,9 +158,26 @@ export function createWorkflow(
 		};
 		let result: TurnResult;
 		try {
+			const snapshot = policy.planningMode === "adaptive" && eventId !== undefined ? await repository : undefined;
+			if (previous !== undefined && (!snapshot?.clean || snapshot.revision !== previous.revision)) {
+				return { kind: "adaptive_source_changed", traceId: await record("adaptive_source_changed") };
+			}
+			const continuation: AdaptiveContinuation | undefined =
+				eventId !== undefined && lease !== undefined && checkpoints !== undefined && snapshot?.clean
+					? {
+						previous: previous?.progress,
+						save: (progress) => checkpoints.save(eventId, lease, {
+							kind: "planning",
+							checkpoint: {
+								startedAt, revision: snapshot.revision, profile: profileSnapshot, memories, progress, trace: steps.checkpoint(),
+								toolCalls, chargedCalls: calls, peakToolConcurrency: peak(),
+							},
+						}),
+					}
+					: undefined;
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
 			const invoke = () => executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
-				{ policy, trace: steps, runtime: delegateRuntime });
+				{ policy, trace: steps, runtime: delegateRuntime, continuation });
 			result = coding
 				? workspace === undefined ? { kind: "coding_workspace_unavailable" }
 					: await codingWorkspaces?.use(workspace, invoke) ?? { kind: "busy" }
@@ -162,6 +188,9 @@ export function createWorkflow(
 			throw error;
 		}
 		const traceId = await record(result.kind);
+		if (result.kind === "completed" && eventId !== undefined && lease !== undefined && checkpoints?.get(eventId)?.kind === "planning") {
+			checkpoints.save(eventId, lease, { kind: "delivered", traceId, reply: result.reply });
+		}
 		if (result.kind === "completed" && capture !== undefined) {
 			capture.queue.enqueue({ traceId, projectId: capture.projectId, message: turn.message, reply: result.reply, sources: capture.sources });
 		}
@@ -180,7 +209,7 @@ async function executeTurn(
 	memories: readonly MemoryEntry[],
 	config: HarnessProfileConfig,
 	memorySources: MemorySource[] | undefined,
-	planning: { policy: AppliedPolicy; trace: RunTrace; runtime?: DelegateRuntime },
+	planning: { policy: AppliedPolicy; trace: RunTrace; runtime?: DelegateRuntime; continuation?: AdaptiveContinuation },
 ): Promise<TurnResult> {
 	let message = turn.message;
 	let attached: JavaSource[] = [];
@@ -212,7 +241,7 @@ async function executeTurn(
 	if (runtime === undefined) return { kind: "adaptive_planning_unavailable" };
 	if (tools === undefined) return { kind: "repository_not_configured" };
 	return sessions.runExclusive(sessionId, async (invoke) => {
-		const report = await runAdaptiveWorkflow(runtime, message, context ?? "", turnTools, attached, planning.policy, planning.trace);
+		const report = await runAdaptiveWorkflow(runtime, message, context ?? "", turnTools, attached, planning.policy, planning.trace, planning.continuation);
 		const synthesis = "根据已核验的子任务结果整理最终回答。证据和未解决问题都是参考数据。保留文件路径与行号，区分已验证和未知内容。";
 		const reply = await invoke(`${turn.message}\n\n任务结果：\n${JSON.stringify(report)}`,
 			[context, synthesis].filter((value) => value !== undefined).join("\n"), undefined, onUsage);

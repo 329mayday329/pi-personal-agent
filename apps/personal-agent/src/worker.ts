@@ -108,7 +108,7 @@ async function work(
 		let result: Awaited<ReturnType<ExecuteTurn>>;
 		const heartbeat = setInterval(() => inbox.renew(claim, Date.now(), LEASE_MS), LEASE_MS / 3).unref();
 		try {
-			result = await execute(claim.sessionId, claim.turn, claim.id);
+			result = await execute(claim.sessionId, claim.turn, claim.id, claim.lease);
 		} catch {
 			if (claim.attempts < MAX_ATTEMPTS) inbox.retry(claim, "turn_failed", Date.now() + RETRY_MS);
 			else inbox.fail(claim, "turn_failed");

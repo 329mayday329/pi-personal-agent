@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { ApprovalStore } from "./approval-store.ts";
 import { NotificationOutbox } from "./notification-outbox.ts";
 import type { TurnInput } from "./workflow-manager.ts";
@@ -19,6 +20,7 @@ export class EventInbox {
 	readonly #db: DatabaseSync;
 	readonly notifications: NotificationOutbox;
 	readonly approvals: ApprovalStore;
+	readonly checkpoints: AdaptiveCheckpoints;
 
 	constructor(databasePath: string) {
 		this.#db = new DatabaseSync(databasePath);
@@ -33,6 +35,7 @@ export class EventInbox {
 		`);
 		this.notifications = new NotificationOutbox(this.#db);
 		this.approvals = new ApprovalStore(this.#db, this.notifications);
+		this.checkpoints = new AdaptiveCheckpoints(this.#db);
 	}
 
 	enqueue(sourceId: string, sessionId: string, turn: TurnInput, now: number): PersonalEvent {
@@ -76,8 +79,9 @@ export class EventInbox {
 				UPDATE events SET status = 'completed', reply = ?, lease = NULL, expires_at = NULL
 				WHERE id = ? AND lease = ?
 			`).run(reply, claim.id, claim.lease);
-			if (result.changes !== 0 && claim.turn.notify && reply.trim() !== "") {
-				this.notifications.enqueue(claim.id, reply, Date.now());
+			if (result.changes !== 0) {
+				this.checkpoints.remove(claim.id);
+				if (claim.turn.notify && reply.trim() !== "") this.notifications.enqueue(claim.id, reply, Date.now());
 			}
 			this.#db.exec("COMMIT");
 		} catch (error) {
@@ -94,10 +98,11 @@ export class EventInbox {
 	}
 
 	fail(claim: EventClaim, error: string): void {
-		this.#db.prepare(`
+		const result = this.#db.prepare(`
 			UPDATE events SET status = 'failed', error = ?, lease = NULL, expires_at = NULL
 			WHERE id = ? AND lease = ?
 		`).run(error, claim.id, claim.lease);
+		if (result.changes !== 0) this.checkpoints.remove(claim.id);
 	}
 
 	retry(claim: EventClaim, error: string, at: number): void {

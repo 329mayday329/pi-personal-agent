@@ -131,6 +131,7 @@ const execute = createWorkflow(
 	createPiDelegateRuntime(piEntry, process.cwd()),
 	codingWorkspaces,
 	codingTests,
+	inbox.checkpoints,
 );
 const server = createGateway(
 	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution,

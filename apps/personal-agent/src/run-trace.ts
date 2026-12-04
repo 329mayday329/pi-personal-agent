@@ -17,11 +17,11 @@ type PlanEvent =
 	| { kind: "finding"; revision: number; taskId: string; outcome: "verified" | "blocked" | "unverified"; evidenceCount: number }
 	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
-type ToolAction = { name: "search"; queryLength: number } |
+type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
 	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "coding-status" | "coding-diff" |
 		"patch-preview" | "patch-apply" | "test-request" | "test-status" | "unknown" };
-type ToolObservation = { kind: "returned"; lines: number; chars: number } |
+type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?: string } |
 	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" };
 export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[] })
@@ -67,7 +67,7 @@ export class RunTrace {
 		const action = toolAction(name, args);
 		return (output, elapsedMs) => {
 			this.#steps.push({
-				id, dependsOn, elapsedMs, kind: "tool", action, observation: toolObservation(output),
+				id, dependsOn, elapsedMs, kind: "tool", action, observation: toolObservation(output, action),
 				result: output.isError ? "failed" : "completed",
 			});
 		};
@@ -113,7 +113,8 @@ export function replayRun(
 			const expected = step.observation;
 			if (actual.kind === "failed"
 				? expected.kind !== "failed" || actual.reason !== expected.reason
-				: expected.kind !== "returned" || actual.lines !== expected.lines || actual.chars !== expected.chars) {
+				: expected.kind !== "returned" || actual.lines !== expected.lines || actual.chars !== expected.chars ||
+					(expected.digest !== undefined && actual.digest !== expected.digest)) {
 				divergences.push(step.id);
 			}
 		}
@@ -135,7 +136,7 @@ function toolAction(name: string, args: unknown): ToolAction {
 	// Tool args arrive from the model-facing IPC bridge and can be malformed.
 	if (args !== null && typeof args === "object") {
 		if ((name === JAVA_SEARCH || name === REPO_SEARCH) && "query" in args && typeof args.query === "string") {
-			return { name: "search", queryLength: args.query.length };
+			return { name: "search", queryLength: args.query.length, queryHash: createHash("sha256").update(args.query).digest("hex") };
 		}
 		if ((name === JAVA_READ || name === REPO_READ) && "path" in args && typeof args.path === "string" &&
 			"startLine" in args && typeof args.startLine === "number" && "endLine" in args && typeof args.endLine === "number" &&
@@ -147,8 +148,11 @@ function toolAction(name: string, args: unknown): ToolAction {
 	return { name: "unknown" };
 }
 
-function toolObservation(output: ToolOutput): ToolObservation {
-	if (!output.isError) return { kind: "returned", lines: output.text.split("\n").length, chars: output.text.length };
+function toolObservation(output: ToolOutput, action: ToolAction): ToolObservation {
+	if (!output.isError) {
+		const digest = action.name === "read" || action.name === "search" ? createHash("sha256").update(output.text).digest("hex") : undefined;
+		return { kind: "returned", lines: output.text.split("\n").length, chars: output.text.length, digest };
+	}
 	switch (output.text) {
 		case "invalid_source":
 		case "此任务未授权该工具。":

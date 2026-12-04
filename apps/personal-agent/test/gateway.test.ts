@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import type { DelegateRuntime } from "../src/adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from "../src/calendar-action.ts";
 import { CodingTests } from "../src/coding-tests.ts";
-import { CodingWorkspaces } from "../src/coding-workspace.ts";
+import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
 import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
@@ -978,6 +978,10 @@ test("exports a filterable run dataset for Java, Python and non-repository tasks
 		await mkdir(root);
 		await writeFile(join(root, item.path), item.source);
 		await writeFile(join(root, ".env"), "FAKE_TOKEN=hidden");
+		await writeFile(join(root, ".gitignore"), ".env\n");
+		await workspaceGit(root, ["init", "--template="]);
+		await workspaceGit(root, ["add", "--", item.path, ".gitignore"]);
+		await workspaceGit(root, ["commit", "--no-gpg-sign", "-m", "保存测试仓库基线"]);
 		projects.set(item.projectId, new ToolRouter(await realpath(root)));
 	}
 	const sessions = new SessionManager(":memory:", async (_session, message, _policy, tools) => {
@@ -1021,6 +1025,15 @@ test("exports a filterable run dataset for Java, Python and non-repository tasks
 		assert.equal(filtered.runs.length, 1);
 		const ordinary = await (await fetch(`${dataUrl}?taskKind=conversation&reviewedOnly=false`, { headers })).json() as { runs: unknown[] };
 		assert.equal(ordinary.runs.length, 1);
+		const quality = await (await fetch(`${dataUrl}/quality?taskKind=repo-research`, { headers })).json() as { checked: number; ready: number };
+		assert.equal(quality.checked, 2);
+		assert.equal(quality.ready, 2);
+		const download = await fetch(`${dataUrl}/jsonl?projectId=shortlink-main`, { headers });
+		assert.match(download.headers.get("content-type") ?? "", /application\/x-ndjson/);
+		const lines = (await download.text()).trim();
+		assert.equal(lines.split("\n").length, 1);
+		assert.doesNotMatch(lines, /shortlink-main|Redirect\.java|redirect-chain|private prompt|FAKE_TOKEN/);
+		assert.equal(JSON.parse(lines).reward, 0.9);
 	} finally {
 		await running.close();
 	}

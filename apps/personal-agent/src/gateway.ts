@@ -21,6 +21,7 @@ import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
 import { renderDailyIntelligenceReport } from "./daily-intelligence.ts";
 import type { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
+import { assessTrajectoryDataset, trajectoryJsonl } from "./trajectory-dataset.ts";
 import type { DatasetQuery, ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
 
@@ -192,10 +193,18 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "GET" && request.url === "/v1/trajectory-dataset/java-research") {
 				return json(response, 200, { schemaVersion: 1, runs: trajectories.dataset(100) });
 			}
-			if (request.method === "GET" && (request.url === "/v1/trajectory-dataset" || request.url?.startsWith("/v1/trajectory-dataset?"))) {
-				const query = datasetQueryOf(new URL(request.url, "http://127.0.0.1").searchParams);
-				return query === undefined ? json(response, 400, { error: "invalid_dataset_filter" }) :
-					json(response, 200, { schemaVersion: 2, runs: trajectories.exportRuns(query) });
+			const dataset = /^\/v1\/trajectory-dataset(?:\/(quality|jsonl))?(?:\?|$)/.exec(request.url ?? "");
+			if (request.method === "GET" && dataset !== null) {
+				const query = datasetQueryOf(new URL(request.url!, "http://127.0.0.1").searchParams);
+				if (query === undefined) return json(response, 400, { error: "invalid_dataset_filter" });
+				const runs = trajectories.exportRuns(query);
+				if (dataset[1] === "quality") return json(response, 200, assessTrajectoryDataset(runs));
+				if (dataset[1] === "jsonl") {
+					response.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8",
+						"content-disposition": 'attachment; filename="trajectory-dataset.jsonl"', "cache-control": "no-store" });
+					return response.end(trajectoryJsonl(runs));
+				}
+				return json(response, 200, { schemaVersion: 2, runs });
 			}
 			const [, runId, runAction] = /^\/v1\/trajectories\/([^/]+)\/(review|replay)$/.exec(request.url ?? "") ?? [];
 			if (runId !== undefined) {

@@ -134,6 +134,7 @@ export class TrajectoryStore {
 			taskKind: trace.taskKind,
 			caseId: trace.caseId ?? null,
 			parentRunId: trace.relatedRunId ?? null,
+			profileCaptured: trace.profileSnapshot !== undefined,
 			profileVersions: trace.profileSnapshot?.profileVersions.map(({ version }) => version) ?? [],
 			feedback: trace.review ?? null,
 			reward: trace.review?.reward ?? null,

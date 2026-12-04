@@ -3,6 +3,7 @@
 import type { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { type AdaptiveContinuation, type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
+import type { CodingRunStore } from "./coding-run-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
@@ -42,6 +43,7 @@ export function createWorkflow(
 	codingWorkspaces?: CodingWorkspaces,
 	codingTests?: CodingTests,
 	checkpoints?: AdaptiveCheckpoints,
+	codingRuns?: CodingRunStore,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId, lease) => {
 		const resume = eventId === undefined ? undefined : checkpoints?.get(eventId);
@@ -58,11 +60,19 @@ export function createWorkflow(
 			return { kind: scope.kind, traceId };
 		}
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-		const profileSnapshot = previous?.profile ?? evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
 		const coding = turn.taskKind === "repo-coding";
+		const codingRun = coding && eventId !== undefined ? codingRuns?.byEvent(eventId) : undefined;
+		const resolvedProfile = codingRun?.profileSnapshot ?? previous?.profile ??
+			evolution.resolve(turn.taskKind, explicit, scope.projectId, startedAt);
+		const profileSnapshot = coding && eventId !== undefined && lease !== undefined && codingRuns !== undefined
+			? codingRuns.pinProfile(eventId, lease, resolvedProfile, startedAt)
+			: resolvedProfile;
 		const repositoryTask = coding || turn.taskKind === "java-research" || turn.taskKind === "repo-research";
 		const workspace = coding && scope.projectId !== undefined
-			? await codingWorkspaces?.checkout(scope.projectId, turn.workspaceId) : undefined;
+			? await codingWorkspaces?.checkout(scope.projectId, codingRun?.workspaceId ?? turn.workspaceId) : undefined;
+		if (workspace !== undefined && codingRun !== undefined && eventId !== undefined && lease !== undefined && codingRuns !== undefined) {
+			codingRuns.setWorkspace(eventId, lease, workspace.reference, startedAt);
+		}
 		const tools = coding ? workspace?.router : repositoryFor(defaultRepository, projectRepositories, scope.projectId);
 		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
 		const ranking = profileSnapshot.config.context?.memoryRanking;

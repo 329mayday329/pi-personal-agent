@@ -32,18 +32,21 @@ export class CodingWorkspaces {
 		const source = this.#repositories.get(projectId);
 		if (source === undefined) return undefined;
 		if (workspaceId !== undefined) {
+			if (!WORKSPACE_ID.test(workspaceId)) return undefined;
 			const workspace = await this.get(workspaceId);
-			return workspace?.reference.projectId === projectId ? workspace : undefined;
+			if (workspace !== undefined) return workspace.reference.projectId === projectId ? workspace : undefined;
 		}
-		const id = randomUUID();
+		const id = workspaceId ?? randomUUID();
 		const directory = join(this.#root, id);
-		const tree = join(directory, "repository");
-		await mkdir(directory, { recursive: true, mode: 0o700 });
+		const staging = join(this.#root, `.${id}.${randomUUID()}.tmp`);
+		const tree = join(staging, "repository");
+		await mkdir(this.#root, { recursive: true, mode: 0o700 });
+		await mkdir(staging, { mode: 0o700 });
 		try {
 			const gitBacked = await fileInfo(join(source, ".git")) !== undefined;
 			if (gitBacked) {
 				const revision = (await workspaceGit(source, ["rev-parse", "--verify", "HEAD"])).trim();
-				await workspaceGit(directory, ["clone", "--no-local", "--no-checkout", "--template=", "--", source, tree]);
+				await workspaceGit(staging, ["clone", "--no-local", "--no-checkout", "--template=", "--", source, tree]);
 				await workspaceGit(tree, ["checkout", "--detach", revision]);
 				await workspaceGit(tree, ["remote", "remove", "origin"]);
 			} else {
@@ -56,11 +59,12 @@ export class CodingWorkspaces {
 			}
 			const baseline = (await workspaceGit(tree, ["rev-parse", "--verify", "HEAD"])).trim();
 			const ref: WorkspaceReference = { id, projectId, baseline, source: gitBacked ? "git" : "snapshot" };
-			await writeFile(join(directory, "workspace.json"), JSON.stringify(ref), { flag: "wx" });
-			return new CodingWorkspace(tree, ref);
+			await writeFile(join(staging, "workspace.json"), JSON.stringify(ref), { flag: "wx" });
+			await rename(staging, directory);
+			return new CodingWorkspace(join(directory, "repository"), ref);
 		} catch (error) {
-			// The directory belongs to this newly allocated run, including a failed clone or snapshot.
-			await rm(directory, { recursive: true, force: true });
+			// The staging directory belongs to this incomplete workspace initialization.
+			await rm(staging, { recursive: true, force: true });
 			throw error;
 		}
 	}

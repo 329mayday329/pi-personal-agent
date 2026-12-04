@@ -62,3 +62,44 @@ test("renews only the current, unexpired event claim while a workflow is running
 		inbox.close();
 	}
 });
+
+test("Repo Coding keeps one run, workspace and profile across retries and process restarts", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-coding-run-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const database = join(dir, "inbox.sqlite");
+	const turn: TurnInput = { taskKind: "repo-coding", projectId: "shortlink", message: "修复回归", sourcePaths: [] };
+	const first = new EventInbox(database);
+	const event = first.enqueue("coding-source", "session", turn, 100);
+	const allocated = first.codingRuns.byEvent(event.id);
+	assert.ok(allocated);
+	assert.equal(event.codingRun?.runId, allocated.runId);
+	assert.equal(event.codingRun?.workspaceId, allocated.workspaceId);
+	const initial = first.claim(100, 10);
+	assert.ok(initial);
+	assert.equal(initial.turn.workspaceId, allocated.workspaceId);
+	const profile = { taskKind: "repo-coding", projectId: "shortlink", profileVersions: [], config: {}, capturedAt: 100 };
+	assert.deepEqual(first.codingRuns.pinProfile(event.id, initial.lease, profile, 101), profile);
+	first.codingRuns.setWorkspace(event.id, initial.lease, {
+		id: allocated.workspaceId, projectId: "shortlink", baseline: "a".repeat(40), source: "snapshot",
+	}, 102);
+	first.retry(initial, "restart", 110);
+	first.close();
+
+	const second = new EventInbox(database);
+	try {
+		const duplicate = second.enqueue("coding-source", "session", { ...turn, message: "不覆盖原任务" }, 111);
+		assert.equal(duplicate.id, event.id);
+		assert.equal(duplicate.codingRun?.runId, allocated.runId);
+		const recovered = second.claim(110, 10);
+		assert.ok(recovered);
+		assert.equal(recovered.turn.message, "修复回归");
+		assert.equal(recovered.turn.workspaceId, allocated.workspaceId);
+		assert.equal(second.codingRuns.get(allocated.runId)?.workspaceId, allocated.workspaceId);
+		assert.equal(second.codingRuns.byEvent(event.id)?.baseRevision, "a".repeat(40));
+		assert.deepEqual(second.codingRuns.byEvent(event.id)?.profileSnapshot, profile);
+		second.complete(recovered, "完成");
+		assert.equal(second.codingRuns.get(allocated.runId)?.status, "completed");
+	} finally {
+		second.close();
+	}
+});

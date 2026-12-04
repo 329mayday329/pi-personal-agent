@@ -39,6 +39,15 @@ test("版本化源码快照支持续接且隔离其他工作区和原目录", as
 	assert.ok(second);
 	assert.equal(await second.diff(), "");
 	assert.equal(await readFile(join(second.root, sourcePath), "utf8"), original);
+
+	const allocatedId = "00000000-0000-4000-8000-000000000001";
+	const allocated = await reopened.checkout("shortlink", allocatedId);
+	assert.ok(allocated);
+	assert.equal(allocated.reference.id, allocatedId);
+	const afterRestart = await new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source]]))
+		.checkout("shortlink", allocatedId);
+	assert.equal(afterRestart?.reference.baseline, allocated.reference.baseline);
+	assert.equal(await reopened.checkout("shortlink", "../../outside"), undefined);
 });
 
 test("Git 源从 HEAD 建立隔离基线并拒绝跨目录 Patch", async (t) => {

@@ -429,6 +429,30 @@ test("acknowledges an event before execution and deduplicates a repeated source 
 	}
 });
 
+test("exposes the persisted Repo Coding run and workspace identity", async () => {
+	const sessions = new SessionManager(":memory:", async () => "unused");
+	const running = await start(sessions);
+	try {
+		const accepted = await post(running.base, "/v1/events", {
+			sessionId: sessions.create(), sourceId: "coding-run-01", taskKind: "repo-coding", projectId: "shortlink", message: "修复回归",
+		});
+		assert.equal(accepted.status, 202);
+		const event = await accepted.json() as PersonalEvent;
+		assert.ok(event.codingRun);
+		const response = await fetch(`${running.base}/v1/coding-runs/${event.codingRun.runId}`, {
+			headers: { authorization: `Bearer ${TOKEN}` },
+		});
+		assert.equal(response.status, 200);
+		const run = await response.json() as { eventId: string; runId: string; workspaceId: string; status: string };
+		assert.equal(run.eventId, event.id);
+		assert.equal(run.runId, event.codingRun.runId);
+		assert.equal(run.workspaceId, event.codingRun.workspaceId);
+		assert.equal(run.status, "queued");
+	} finally {
+		await running.close();
+	}
+});
+
 test("manually starts one daily report per Beijing date and delivers it through Outbox", async () => {
 	const sessions = new SessionManager(":memory:", async () => "unexpected regular turn");
 	const running = await start(sessions);

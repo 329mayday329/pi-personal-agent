@@ -137,6 +137,7 @@ const execute = createWorkflow(
 	codingWorkspaces,
 	codingTests,
 	inbox.checkpoints,
+	inbox.codingRuns,
 );
 const server = createGateway(
 	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution, policyEvolution,

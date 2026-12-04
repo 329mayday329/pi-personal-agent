@@ -150,6 +150,11 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "POST" && request.url === "/v1/events") {
 				return await enqueueEvent(request, response, sessions, inbox);
 			}
+			const [, codingRunId] = /^\/v1\/coding-runs\/([a-f0-9-]{36})$/.exec(request.url ?? "") ?? [];
+			if (request.method === "GET" && codingRunId !== undefined) {
+				const run = inbox.codingRuns.get(codingRunId);
+				return run === undefined ? json(response, 404, { error: "coding_run_not_found" }) : json(response, 200, run);
+			}
 			const [, eventId] = /^\/v1\/events\/([^/]+)$/.exec(request.url ?? "") ?? [];
 			if (request.method === "GET" && eventId !== undefined) {
 				const event = inbox.get(eventId);
@@ -615,7 +620,8 @@ function messageOf(value: unknown): TurnInput | undefined {
 	const caseId = "caseId" in value ? value.caseId : undefined;
 	if (caseId !== undefined && (typeof caseId !== "string" || !/^[\w.-]{1,100}$/.test(caseId))) return undefined;
 	const workspaceId = "workspaceId" in value ? value.workspaceId : undefined;
-	if (workspaceId !== undefined && (taskKind !== "repo-coding" || typeof workspaceId !== "string" || workspaceId.length > 36)) return undefined;
+	if (workspaceId !== undefined && (taskKind !== "repo-coding" || typeof workspaceId !== "string" ||
+		!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(workspaceId))) return undefined;
 	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId: projectId.trim() }), caseId, workspaceId, notify };
 }
 

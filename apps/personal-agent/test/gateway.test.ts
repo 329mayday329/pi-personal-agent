@@ -972,12 +972,12 @@ test("evaluates pinned context variants and deploys only a verified project prof
 		const item = questions.find(({ message: question }) => message.startsWith(question));
 		assert.ok(item);
 		onUsage({ tokens: 50, costUsd: 0.002, costSource: "catalog" });
-		if (instructions.includes("优先用本轮源码")) {
+		if (instructions.includes("优先用本轮源码核对相关项目记忆")) {
 			assert.match(instructions, /部署说明/);
 			if (!improve) return "引用了错误文件 [Bad.java:1]";
 			return `${item.answerText} [Config.java:${item.line}]`;
 		}
-		assert.doesNotMatch(instructions, /部署说明/);
+		if (instructions.includes("部署说明")) assert.match(message, /缓存默认开启吗/);
 		return item.answerText;
 	};
 	const contexts: (string | undefined)[] = [];
@@ -1014,7 +1014,7 @@ test("evaluates pinned context variants and deploys only a verified project prof
 		assert.equal(calls, 0);
 		const result = async () => {
 			const response = await post(running.base, path, experiment);
-			assert.equal(response.status, 200);
+			assert.equal(response.status, 200, await response.clone().text());
 			return await response.json() as { kind: string; candidate: ProfileRecord };
 		};
 		const failed = await result();

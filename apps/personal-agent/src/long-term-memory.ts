@@ -25,7 +25,9 @@ export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
+const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.updated_at AS updatedAt";
 const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, reason, changed_at AS changedAt";
+const MAX_RETRIEVAL_CANDIDATES = 60;
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
@@ -54,6 +56,8 @@ export class LongTermMemory {
 		this.#migrateRevisionBaseline();
 		this.#migrateMemoryLayers();
 		this.#migrateMemoryProvenance();
+		this.#createMemorySearchIndex();
+		this.#migrateMemorySearchIndex();
 	}
 
 	#migrateProvenanceColumns(): void {
@@ -141,6 +145,44 @@ export class LongTermMemory {
 		}
 	}
 
+	#migrateMemorySearchIndex(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const migration = this.#db.prepare("SELECT id FROM memory_search_migrations WHERE id = 1").get();
+			if (migration === undefined) {
+				this.#db.prepare("INSERT INTO memory_search(memory_search) VALUES ('rebuild')").run();
+				this.#db.prepare("INSERT INTO memory_search_migrations (id) VALUES (1)").run();
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	#createMemorySearchIndex(): void {
+		this.#db.exec(`
+			CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(
+				title, content, source_quote, content='memories', content_rowid='rowid', tokenize=trigram
+			);
+			CREATE TABLE IF NOT EXISTS memory_search_migrations (id INTEGER PRIMARY KEY);
+			CREATE TRIGGER IF NOT EXISTS memory_search_insert AFTER INSERT ON memories BEGIN
+				INSERT INTO memory_search (rowid, title, content, source_quote)
+				VALUES (new.rowid, new.title, new.content, new.source_quote);
+			END;
+			CREATE TRIGGER IF NOT EXISTS memory_search_delete AFTER DELETE ON memories BEGIN
+				INSERT INTO memory_search (memory_search, rowid, title, content, source_quote)
+				VALUES ('delete', old.rowid, old.title, old.content, old.source_quote);
+			END;
+			CREATE TRIGGER IF NOT EXISTS memory_search_update AFTER UPDATE ON memories BEGIN
+				INSERT INTO memory_search (memory_search, rowid, title, content, source_quote)
+				VALUES ('delete', old.rowid, old.title, old.content, old.source_quote);
+				INSERT INTO memory_search (rowid, title, content, source_quote)
+				VALUES (new.rowid, new.title, new.content, new.source_quote);
+			END;
+		`);
+	}
+
 	recent(): MemoryEntry[] {
 		return this.#db.prepare(`SELECT ${SELECT} FROM memories ORDER BY updated_at DESC, rowid DESC LIMIT 100`)
 			.all() as MemoryEntry[];
@@ -207,37 +249,59 @@ export class LongTermMemory {
 	}
 
 	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, ranking?: MemoryRanking): MemorySelection[] {
+		const scope = "(project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)";
 		const candidates = this.#db.prepare(`
 			SELECT ${SELECT} FROM memories
-			WHERE (project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)
+			WHERE ${scope}
 			ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT 60
 		`).all(projectId ?? null, taskKind) as MemoryEntry[];
+		const fullTextQuery = fullTextQueryOf(message);
+		const fullTextCandidates = fullTextQuery === undefined ? [] : this.#db.prepare(`
+			SELECT ${SEARCH_SELECT} FROM memory_search
+			JOIN memories AS m ON m.rowid = memory_search.rowid
+			WHERE memory_search MATCH ? AND (m.project_id IS NULL OR m.project_id = ?)
+				AND (m.task_kind IS NULL OR m.task_kind = ?)
+			ORDER BY bm25(memory_search, 4.0, 1.0, 0.5), m.updated_at DESC, m.rowid DESC
+			LIMIT ${MAX_RETRIEVAL_CANDIDATES}
+		`).all(fullTextQuery, projectId ?? null, taskKind) as MemoryEntry[];
+		const fullTextRanks = new Map(fullTextCandidates.map(({ id }, rank) => [id, rank]));
+		const candidatesById = new Map(candidates.map((entry) => [entry.id, entry]));
+		for (const entry of fullTextCandidates) candidatesById.set(entry.id, entry);
 		const query = message.toLowerCase();
 		const terms = query.match(/[a-z0-9_]{2,}/g)?.slice(0, 30) ?? [];
 		const contextTerms = ranking === "source-first"
 			? query.match(/[a-z0-9_]{2,}|\p{Script=Han}{2}/gu)?.slice(0, 30) ?? []
 			: [];
-		return candidates
+		const ranked = [...candidatesById.values()]
 			.map((entry) => {
 				const title = entry.title.toLowerCase();
-				const matches = query.includes(title) || terms.some((term) => title.includes(term));
+				const titleMatches = query.includes(title) || terms.some((term) => title.includes(term));
+				const fullTextMatch = fullTextRanks.has(entry.id);
+				const matches = titleMatches || fullTextMatch;
 				const scoped = entry.projectId !== null;
 				const task = entry.taskKind !== null;
 				const preferred = entry.kind === "profile" || entry.kind === "procedural";
 				const content = contextTerms.length === 0 ? "" : entry.content.toLowerCase();
 				const contentMatches = contextTerms.some((term) => content.includes(term));
 				const sourced = ranking === "source-first" && entry.kind === "semantic" && entry.source !== "";
-				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(matches) * 4 +
+				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(titleMatches) * 4 +
+					Number(fullTextMatch) * 4 +
 					Number(sourced) * 6 + Number(contentMatches) * 4;
 				const reasons = [scoped ? "same_project" : "global", ...(task ? ["same_task"] : []),
-					...(matches ? ["title_match"] : []), ...(preferred ? ["priority_kind"] : []),
+					...(titleMatches ? ["title_match"] : []), ...(fullTextMatch ? ["full_text_match"] : []),
+					...(preferred ? ["priority_kind"] : []),
 					...(sourced ? ["source_evidence"] : []), ...(contentMatches ? ["content_match"] : [])];
-				return { entry, score, matches, reasons };
+				return { entry, score, fullTextRank: fullTextRanks.get(entry.id), matches, reasons };
 			})
 			.filter(({ entry, matches }) => entry.kind !== "episodic" || matches)
-			.sort((left, right) => right.score - left.score)
-			.slice(0, 6)
-			.map(({ entry, reasons }) => ({ entry, reasons }));
+			.sort((left, right) => {
+				const scoreOrder = right.score - left.score;
+				if (scoreOrder !== 0) return scoreOrder;
+				if (left.fullTextRank === undefined) return right.fullTextRank === undefined ? 0 : 1;
+				if (right.fullTextRank === undefined) return -1;
+				return left.fullTextRank - right.fullTextRank;
+			});
+		return ranked.slice(0, 6).map(({ entry, reasons }) => ({ entry, reasons }));
 	}
 
 	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
@@ -249,6 +313,19 @@ export class LongTermMemory {
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, reason, changedAt);
 	}
+}
+
+function fullTextQueryOf(message: string): string | undefined {
+	const words = message.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+	const phrases = new Set<string>();
+	for (const word of words) {
+		const characters = Array.from(word.slice(0, 300));
+		for (let index = 0; index <= characters.length - 3; index++) {
+			phrases.add(`"${characters.slice(index, index + 3).join("")}"`);
+			if (phrases.size === 30) return [...phrases].join(" OR ");
+		}
+	}
+	return phrases.size === 0 ? undefined : [...phrases].join(" OR ");
 }
 
 export function memoryDraftOf(value: unknown): MemoryDraft | undefined {

@@ -1,0 +1,87 @@
+// Verifies scoped full-text memory recall and index maintenance.
+
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import type { TaskKind } from "../src/context-engine.ts";
+import { LongTermMemory, type MemoryDraft } from "../src/long-term-memory.ts";
+
+test("retrieves older scoped memories through FTS5 and excludes other scopes", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const relevant = memory.add(memoryDraft("alpha", "repo-research", "项目缓存", "Redis 缓存策略采用固定 TTL，过期后回源数据库。"), 1, "测试");
+		const stronger = memory.add(memoryDraft("alpha", "repo-research", "相关事实", "Redis 缓存策略采用固定 TTL。"), 2, "测试");
+		const weaker = memory.add(memoryDraft("alpha", "repo-research", "相关事实补充", "TTL 用于控制缓存有效时间。"), 3, "测试");
+		for (let index = 0; index < 65; index++) {
+			memory.add(memoryDraft("alpha", "repo-research", `无关项目事实 ${index}`, `与缓存无关的项目事实 ${index}`), index + 4, "测试");
+		}
+		memory.add(memoryDraft("beta", "repo-research", "其他项目缓存", "Redis 缓存策略采用固定 TTL。"), 100, "测试");
+		memory.add(memoryDraft("alpha", "java-research", "其他任务缓存", "Redis 缓存策略采用固定 TTL。"), 101, "测试");
+
+		const selected = memory.retrieve("repo-research", "alpha", "缓存策略 TTL");
+		const recalled = selected.find(({ entry }) => entry.id === relevant.id);
+		assert.ok(recalled);
+		assert.ok(recalled.reasons.includes("full_text_match"));
+		const strongerIndex = selected.findIndex(({ entry }) => entry.id === stronger.id);
+		const weakerIndex = selected.findIndex(({ entry }) => entry.id === weaker.id);
+		assert.notEqual(strongerIndex, -1);
+		assert.notEqual(weakerIndex, -1);
+		assert.ok(strongerIndex < weakerIndex);
+		assert.equal(selected.some(({ entry }) => entry.title === "其他项目缓存"), false);
+		assert.equal(selected.some(({ entry }) => entry.title === "其他任务缓存"), false);
+	} finally {
+		database.close();
+	}
+});
+
+test("rebuilds FTS5 from existing memory rows during migration", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		database.exec(`
+			CREATE TABLE memories (
+				id TEXT PRIMARY KEY, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
+				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
+				source_type TEXT NOT NULL, source_ref TEXT, source_quote TEXT NOT NULL, source_revision TEXT, updated_at INTEGER NOT NULL
+			);
+			INSERT INTO memories VALUES (
+				'legacy', 1, 'semantic', 'alpha', 'repo-research', '旧缓存记忆',
+				'Redis 缓存策略采用固定 TTL。', 'Cache.ts', 'source', 'Cache.ts', 'Redis TTL', NULL, 1
+			);
+		`);
+		const memory = new LongTermMemory(database);
+		const selected = memory.retrieve("repo-research", "alpha", "缓存策略 TTL");
+		assert.equal(selected[0].entry.id, "legacy");
+		assert.ok(selected[0].reasons.includes("full_text_match"));
+	} finally {
+		database.close();
+	}
+});
+
+test("updates and deletes the full-text index with memory revisions", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const entry = memory.add(memoryDraft("alpha", "repo-research", "缓存策略", "Redis 缓存策略采用固定 TTL。"), 1, "测试");
+		assert.ok(memory.retrieve("repo-research", "alpha", "缓存策略 TTL")[0].reasons.includes("full_text_match"));
+
+		const updated = memory.update(entry.id, entry.version,
+			memoryDraft("alpha", "repo-research", "消息队列", "Kafka 消费偏移由消费者组提交。"), 2, "更新");
+		assert.ok(updated);
+		assert.equal(memory.retrieve("repo-research", "alpha", "缓存策略 TTL")
+			.some(({ entry: candidate, reasons }) => candidate.id === entry.id && reasons.includes("full_text_match")), false);
+		assert.ok(memory.retrieve("repo-research", "alpha", "Kafka 消费偏移")[0].reasons.includes("full_text_match"));
+		assert.equal(memory.delete(entry.id), true);
+		assert.equal(memory.retrieve("repo-research", "alpha", "Kafka 消费偏移")
+			.some(({ entry: candidate, reasons }) => candidate.id === entry.id && reasons.includes("full_text_match")), false);
+	} finally {
+		database.close();
+	}
+});
+
+function memoryDraft(projectId: string, taskKind: TaskKind, title: string, content: string): MemoryDraft {
+	return {
+		kind: "semantic", projectId, taskKind, title, content, source: "测试源码",
+		sourceType: "source", sourceRef: "test.ts", sourceQuote: content, sourceRevision: null,
+	};
+}

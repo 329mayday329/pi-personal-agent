@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { EventInbox } from "../src/event-inbox.ts";
+import { RunTrace } from "../src/run-trace.ts";
 import type { TurnInput } from "../src/workflow-manager.ts";
 
 test("reclaims a durable event only after expiration and fences stale completion", async (context) => {
@@ -82,6 +83,8 @@ test("Repo Coding keeps one run, workspace and profile across retries and proces
 	first.codingRuns.setWorkspace(event.id, initial.lease, {
 		id: allocated.workspaceId, projectId: "shortlink", baseline: "a".repeat(40), source: "snapshot",
 	}, 102);
+	const traceCheckpoint = new RunTrace([], []).checkpoint();
+	first.codingTasks.saveTraceCheckpoint(event.id, initial.lease, allocated.runId, traceCheckpoint, 103);
 	first.retry(initial, "restart", 110);
 	first.close();
 
@@ -97,6 +100,9 @@ test("Repo Coding keeps one run, workspace and profile across retries and proces
 		assert.equal(second.codingRuns.get(allocated.runId)?.workspaceId, allocated.workspaceId);
 		assert.equal(second.codingRuns.byEvent(event.id)?.baseRevision, "a".repeat(40));
 		assert.deepEqual(second.codingRuns.byEvent(event.id)?.profileSnapshot, profile);
+		assert.deepEqual(second.codingTasks.traceCheckpoint(allocated.runId), traceCheckpoint);
+		assert.throws(() => second.codingTasks.saveTraceCheckpoint(event.id, initial.lease, allocated.runId, traceCheckpoint, 111),
+			/coding_run_lease_lost/);
 		second.complete(recovered, "完成");
 		assert.equal(second.codingRuns.get(allocated.runId)?.status, "completed");
 	} finally {

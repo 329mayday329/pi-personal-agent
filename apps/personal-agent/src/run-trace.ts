@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
+import type { CodingRole } from "./task-graph.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
@@ -15,18 +16,25 @@ type PlanEvent =
 	| { kind: "plan"; revision: number; cause: PlanCause; tasks: { id: string; dependsOn: string[]; role?: "code" | "test" | "review" }[] }
 	| { kind: "delegate"; revision: number; taskId: string }
 	| { kind: "finding"; revision: number; taskId: string; outcome: "verified" | "blocked" | "unverified"; evidenceCount: number }
+	| { kind: "coding_action"; revision: number; taskId: string; role: CodingRole;
+		action: "implement" | "select_test" | "execute_test" | "review";
+		inputDigest: string; outcome: "completed" | "blocked" | "approval_required" | "passed" | "failed" | "no_tests" | "interrupted" | "accepted" | "revise";
+		resultDigest: string; resultLength: number }
 	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
+	{ name: "patch-preview"; pathHash?: string; beforeLength?: number; afterLength?: number } |
+	{ name: "patch-apply"; patchHash?: string } |
 	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "coding-status" | "coding-diff" |
-		"patch-preview" | "patch-apply" | "test-request" | "test-status" | "unknown" };
+		"test-request" | "test-status" | "unknown" };
 type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?: string } |
-	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" };
+	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" | "interrupted" } |
+	{ kind: "pending" };
 export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[] })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
-	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "completed" | "failed" })
+	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "running" | "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string })
 	| (StepBase & PlanEvent);
 export type RepoSnapshot = { revision: string; clean: boolean };
@@ -36,13 +44,28 @@ export type RunTraceCheckpoint = { steps: RunStep[]; nextId: number; lastModel: 
 
 export class RunTrace {
 	readonly #steps: RunStep[];
+	readonly #onChange?: (checkpoint: RunTraceCheckpoint) => void;
 	#nextId = 2;
 	#lastModel = 1;
 
-	constructor(memories: MemoryChoice[], preferences: string[], checkpoint?: RunTraceCheckpoint) {
+	constructor(
+		memories: MemoryChoice[], preferences: string[], checkpoint?: RunTraceCheckpoint,
+		onChange?: (checkpoint: RunTraceCheckpoint) => void,
+	) {
 		this.#steps = checkpoint?.steps ?? [{ id: 1, dependsOn: [], elapsedMs: 0, kind: "context", memories, preferences }];
 		this.#nextId = checkpoint?.nextId ?? 2;
 		this.#lastModel = checkpoint?.lastModel ?? 1;
+		this.#onChange = onChange;
+		if (checkpoint !== undefined) {
+			for (let index = this.#steps.length - 1; index >= 0; index--) {
+				const step = this.#steps[index]!;
+				if (step.kind === "finish") this.#steps.splice(index, 1);
+				else if (step.kind === "tool" && step.observation.kind === "pending") {
+					this.#steps[index] = { ...step, result: "failed", observation: { kind: "failed", reason: "interrupted" } };
+				}
+			}
+			this.#changed();
+		}
 	}
 
 	checkpoint(): RunTraceCheckpoint {
@@ -53,11 +76,13 @@ export class RunTrace {
 		if (parent !== undefined) {
 			const id = this.#nextId++;
 			this.#steps.push({ id, dependsOn: [parent], elapsedMs: 0, kind: "model", usage });
+			this.#changed();
 			return id;
 		}
 		const dependencies = this.#steps.filter((step) => step.id >= this.#lastModel).map(({ id }) => id);
 		this.#lastModel = this.#nextId++;
 		this.#steps.push({ id: this.#lastModel, dependsOn: dependencies, elapsedMs: 0, kind: "model", usage });
+		this.#changed();
 		return this.#lastModel;
 	}
 
@@ -65,18 +90,28 @@ export class RunTrace {
 		const id = this.#nextId++;
 		const dependsOn = [parent ?? this.#lastModel];
 		const action = toolAction(name, args);
+		this.#steps.push({ id, dependsOn, elapsedMs: 0, kind: "tool", action, observation: { kind: "pending" }, result: "running" });
+		this.#changed();
 		return (output, elapsedMs) => {
-			this.#steps.push({
+			const index = this.#steps.findIndex((step) => step.id === id);
+			this.#steps[index] = {
 				id, dependsOn, elapsedMs, kind: "tool", action, observation: toolObservation(output, action),
 				result: output.isError ? "failed" : "completed",
-			});
+			};
+			this.#changed();
 		};
 	}
 
 	planning(event: PlanEvent, dependsOn: number[], elapsedMs = 0): number {
 		const id = this.#nextId++;
 		this.#steps.push({ id, dependsOn, elapsedMs, ...event });
+		this.#changed();
 		return id;
+	}
+
+	containsCodingAction(revision: number, taskId: string, action: CodingActionName): boolean {
+		return this.#steps.some((step) => step.kind === "coding_action" && step.revision === revision &&
+			step.taskId === taskId && step.action === action);
 	}
 
 	children(parent: number): number[] {
@@ -86,9 +121,16 @@ export class RunTrace {
 	finish(repository: RepoSnapshot | null, outcome: string, elapsedMs: number): TaskRun {
 		this.#steps.sort((left, right) => left.id - right.id);
 		this.#steps.push({ id: this.#nextId, dependsOn: this.#steps.map(({ id }) => id), elapsedMs, kind: "finish", outcome });
+		this.#changed();
 		return { repository, steps: this.#steps };
 	}
+
+	#changed(): void {
+		this.#onChange?.(this.checkpoint());
+	}
 }
+
+type CodingActionName = Extract<PlanEvent, { kind: "coding_action" }>["action"];
 
 export function taskFingerprint(message: string): string {
 	return createHash("sha256").update(message.trim().replace(/\s+/g, " ")).digest("hex");
@@ -111,10 +153,10 @@ export function replayRun(
 			toolSteps++;
 			const actual = observe(step);
 			const expected = step.observation;
-			if (actual.kind === "failed"
-				? expected.kind !== "failed" || actual.reason !== expected.reason
-				: expected.kind !== "returned" || actual.lines !== expected.lines || actual.chars !== expected.chars ||
-					(expected.digest !== undefined && actual.digest !== expected.digest)) {
+			if (actual.kind === "failed") {
+				if (expected.kind !== "failed" || actual.reason !== expected.reason) divergences.push(step.id);
+			} else if (actual.kind !== "returned" || expected.kind !== "returned" || actual.lines !== expected.lines ||
+				actual.chars !== expected.chars || (expected.digest !== undefined && actual.digest !== expected.digest)) {
 				divergences.push(step.id);
 			}
 		}
@@ -127,14 +169,21 @@ export function replayRun(
 function toolAction(name: string, args: unknown): ToolAction {
 	if (name === CODING_STATUS) return { name: "coding-status" };
 	if (name === CODING_DIFF) return { name: "coding-diff" };
-	if (name === CODING_PATCH_PREVIEW) return { name: "patch-preview" };
-	if (name === CODING_PATCH_APPLY) return { name: "patch-apply" };
 	if (name === CODING_TEST_REQUEST) return { name: "test-request" };
 	if (name === CODING_TEST_STATUS) return { name: "test-status" };
 	if (name === CALENDAR_REQUEST) return { name: "calendar-preview" };
 	if (name === "calendar-write" || name === "daily-intelligence") return { name };
 	// Tool args arrive from the model-facing IPC bridge and can be malformed.
 	if (args !== null && typeof args === "object") {
+		if (name === CODING_PATCH_PREVIEW && "path" in args && typeof args.path === "string" &&
+			"before" in args && (args.before === null || typeof args.before === "string") &&
+			"after" in args && typeof args.after === "string") {
+			return { name: "patch-preview", pathHash: createHash("sha256").update(args.path).digest("hex"),
+				beforeLength: args.before?.length ?? 0, afterLength: args.after.length };
+		}
+		if (name === CODING_PATCH_APPLY && "patchId" in args && typeof args.patchId === "string") {
+			return { name: "patch-apply", patchHash: createHash("sha256").update(args.patchId).digest("hex") };
+		}
 		if ((name === JAVA_SEARCH || name === REPO_SEARCH) && "query" in args && typeof args.query === "string") {
 			return { name: "search", queryLength: args.query.length, queryHash: createHash("sha256").update(args.query).digest("hex") };
 		}
@@ -150,7 +199,7 @@ function toolAction(name: string, args: unknown): ToolAction {
 
 function toolObservation(output: ToolOutput, action: ToolAction): ToolObservation {
 	if (!output.isError) {
-		const digest = action.name === "read" || action.name === "search" ? createHash("sha256").update(output.text).digest("hex") : undefined;
+		const digest = createHash("sha256").update(output.text).digest("hex");
 		return { kind: "returned", lines: output.text.split("\n").length, chars: output.text.length, digest };
 	}
 	switch (output.text) {

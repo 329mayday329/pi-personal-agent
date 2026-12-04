@@ -59,6 +59,24 @@ export class TrajectoryStore {
 	}
 
 	record(trace: TraceInput): string {
+		if (trace.taskKind === "repo-coding" && trace.eventId !== undefined) {
+			const existing = this.#db.prepare(`
+				SELECT id FROM trajectories WHERE task_kind = 'repo-coding' AND json_extract(trace, '$.eventId') = ?
+			`).get(trace.eventId) as { id: string } | undefined;
+			if (existing !== undefined) {
+				this.#db.exec("BEGIN IMMEDIATE");
+				try {
+					this.#db.prepare("UPDATE trajectories SET trace = ?, feedback = NULL WHERE id = ?")
+						.run(JSON.stringify(trace), existing.id);
+					this.#db.prepare("DELETE FROM trajectory_reviews WHERE run_id = ?").run(existing.id);
+					this.#db.exec("COMMIT");
+					return existing.id;
+				} catch (error) {
+					this.#db.exec("ROLLBACK");
+					throw error;
+				}
+			}
+		}
 		const id = randomUUID();
 		this.#db.prepare("INSERT INTO trajectories (id, task_kind, trace) VALUES (?, ?, ?)")
 			.run(id, trace.taskKind, JSON.stringify(trace));

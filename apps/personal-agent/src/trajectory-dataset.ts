@@ -6,7 +6,7 @@ import type { TrajectoryStore } from "./trajectory-store.ts";
 
 type ExportedRun = ReturnType<TrajectoryStore["exportRuns"]>[number];
 type Issue = "missing_trace" | "invalid_dependencies" | "missing_baseline" | "missing_profile" | "missing_tool_fingerprints" |
-	"too_few_tool_steps" | "missing_review" | "review_rejected";
+	"too_few_tool_steps" | "missing_review" | "review_rejected" | "missing_coding_steps";
 
 export function assessTrajectoryDataset(runs: ExportedRun[]) {
 	const issues: Partial<Record<Issue, number>> = {};
@@ -23,10 +23,15 @@ export function assessTrajectoryDataset(runs: ExportedRun[]) {
 		if (!run.profileCaptured) found.push("missing_profile");
 		if (trace?.steps.some((step) => step.kind === "tool" &&
 			(step.action.name === "unknown" || (step.action.name === "search" && !step.action.queryHash) ||
-			((step.action.name === "read" || step.action.name === "search") && step.observation.kind === "returned" && !step.observation.digest)))) {
+			(step.observation.kind === "returned" && !step.observation.digest)))) {
 			found.push("missing_tool_fingerprints");
 		}
 		if ((replay?.toolSteps ?? 0) < 2) found.push("too_few_tool_steps");
+		if (run.taskKind === "repo-coding") {
+			const actions = new Set(trace?.steps.filter((step) => step.kind === "coding_action").map(({ action, outcome }) => `${action}:${outcome}`));
+			if (!(actions.has("implement:completed") && actions.has("select_test:approval_required") &&
+				actions.has("execute_test:passed") && actions.has("review:accepted"))) found.push("missing_coding_steps");
+		}
 		if (run.feedback === null) found.push("missing_review");
 		else if (run.feedback.outcome !== "accepted" || run.feedback.missingEvidence || run.feedback.corrections !== 0 ||
 			(run.feedback.reward !== undefined && run.feedback.reward < 0.7)) found.push("review_rejected");
@@ -36,7 +41,7 @@ export function assessTrajectoryDataset(runs: ExportedRun[]) {
 			divergences: replay?.divergences ?? [], revision,
 		};
 	});
-	return { schemaVersion: 1, checked: runs.length, ready: assessments.filter(({ ready }) => ready).length, issues, assessments };
+	return { schemaVersion: 2, checked: runs.length, ready: assessments.filter(({ ready }) => ready).length, issues, assessments };
 }
 
 export function trajectoryJsonl(runs: ExportedRun[]): string {
@@ -52,7 +57,7 @@ export function trajectoryJsonl(runs: ExportedRun[]): string {
 			}
 		}
 		rows.push(JSON.stringify({
-			schemaVersion: 1,
+			schemaVersion: 2,
 			runId: run.runId,
 			taskKind: run.taskKind,
 			projectHash: run.projectId === null ? null : createHash("sha256").update(run.projectId).digest("hex"),
@@ -85,6 +90,10 @@ function datasetStep(step: RunStep, taskNumbers: ReadonlyMap<string, number>) {
 			return { ...base, revision: step.revision, task: taskNumbers.get(step.taskId) };
 		case "finding":
 			return { ...base, revision: step.revision, task: taskNumbers.get(step.taskId), outcome: step.outcome, evidenceCount: step.evidenceCount };
+		case "coding_action":
+			return { ...base, revision: step.revision, task: taskNumbers.get(step.taskId), role: step.role,
+				action: step.action, inputDigest: step.inputDigest, outcome: step.outcome,
+				resultDigest: step.resultDigest, resultLength: step.resultLength };
 		case "quality":
 		case "finish":
 			return { ...base, outcome: step.outcome };

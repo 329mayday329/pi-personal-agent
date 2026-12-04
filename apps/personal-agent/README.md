@@ -146,12 +146,14 @@ API 客户端用 `taskKind: "calendar"` 请求日程，创建预览返回 `202`�
 
 所有新任务记录上下文选择理由、模型调用、工具动作、结果与观察摘要、步骤依赖和最终状态。仓库任务在 Git 可用时记录开始前探测到的提交及工作目录是否干净。模型用量来自 Pi 的消息结束事件，按实际收到的 Token 和美元费用记录，并注明费用来源。未知费用为 `null`。异步执行的日程写入可按父运行 ID 关联最初的审批请求。
 
+Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调用保存在同一条事件轨迹中。轨迹检查点随任务状态持久化；重启后未完成的工具动作会标记为 `interrupted`，后续步骤继续追加。相同事件的重试更新原轨迹，不重复生成运行记录。动作和观察不保存提示词、源码、查询、文件路径或工具输出正文，只保留类别、长度、摘要指纹和依赖。
+
 - `GET /v1/trajectories/<runId>/replay` 用保存的工具结果摘要回放步骤，返回执行顺序、依赖和不一致步骤。旧轨迹如无步骤记录会返回 404。
 - `PUT /v1/trajectories/<runId>/review` 保存人工质量标注，例如 `{"outcome":"needs_correction","missingEvidence":true,"corrections":2,"reward":0.4}`。奖励是可选的 0 至 1 人工标注。
 - `GET /v1/trajectory-dataset?projectId=shortlink-main&taskKind=repo-research&minReward=0.7` 导出通用数据集。提交任务时可附 `caseId`，导出可按 `projectId`、`caseId`、`taskKind`、`outcome`、`profileVersion` 和 `minReward` 筛选，使用 `limit`、`offset` 分页。默认只导出已标注运行，传 `reviewedOnly=false` 可查看待评估样本。
 - `GET /v1/trajectory-dataset/java-research` 导出最近 100 条有人工标注的步骤数据及 Profile 版本。导出只保留摘要，不含原始消息、回答、源码、查询文本、文件路径或工具输出。该数据可用于策略分析及回放验证。
-- `GET /v1/trajectory-dataset/quality` 统计当前筛选页的样本质量与排除原因。通过门槛的记录具备有效步骤依赖、原 Profile、至少两次可识别的工具调用和人工验收。仓库任务还需固定源码版本，读源码和搜索操作保留可核对的摘要。加 `reviewedOnly=false` 可检查缺少人工标注的样本。
-- `GET /v1/trajectory-dataset/jsonl` 用同一组筛选条件下载通过质量检查的记录。每行包含运行、步骤、工具动作、观察结果、依赖、Profile 版本、反馈和奖励。项目、用例、查询、路径及源码读取结果用摘要或编号表示。用相同版本的授权源码和原始参数重跑工具后，可核对记录里的观察摘要。
+- `GET /v1/trajectory-dataset/quality` 统计当前筛选页的样本质量与排除原因。通过门槛的记录具备有效步骤依赖、原 Profile、至少两次可识别的工具调用和人工验收。Repo Coding 还需包含实现、测试选择、测试通过和 Review 动作。仓库任务还需固定源码版本，工具观察保留可核对的摘要。加 `reviewedOnly=false` 可检查缺少人工标注的样本。
+- `GET /v1/trajectory-dataset/jsonl` 用同一组筛选条件下载通过质量检查的记录，当前数据架构版本为 2。每行包含运行、步骤、工具 Action、Observation、依赖、Profile 版本、反馈和奖励。项目、用例、查询、路径、角色结果及工具输出用摘要或编号表示。用相同版本的授权源码和原始参数重跑工具后，可核对记录里的观察摘要。
 
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
 

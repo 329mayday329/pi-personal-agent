@@ -1,5 +1,6 @@
 // Plans and runs repository coding through durable Code, Test and Review steps.
 
+import { createHash } from "node:crypto";
 import type { CodingTaskStore, CodingPlan } from "./coding-task-store.ts";
 import { selectionOf } from "./coding-tests.ts";
 import type { CodingWorkspace } from "./coding-workspace.ts";
@@ -66,6 +67,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 	let revision = latest?.revision ?? 0;
 	let cause = latest?.steps.some((step) => step.status === "blocked") ? "blocked" : latest?.cause ?? "initial";
 	let feedback = latest?.steps.filter((step) => step.status === "blocked").map((step) => step.result) ?? [];
+	if (latest !== undefined) recordCodingActions(input.trace, latest);
 	const completed = () => input.tasks.completed(input.runId);
 	const executed = () => input.tasks.executed(input.runId);
 	const completedResult = (plan: CodingPlan): CodingWorkflowResult | undefined => {
@@ -166,12 +168,14 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 				if (summary === undefined || (await input.workspace.diff()) === "") {
 					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
 						{ kind: "blocked", reason: summary === undefined ? "Code Agent 未确认完成修改。" : "工作区没有可审查的源码差异。" }, Date.now());
+					recordLatestCodingActions(input.trace, input.tasks, input.runId);
 					feedback = [{ taskId: step.id, role: step.role, reason: resultReason(result) }];
 					cause = "blocked";
 					break;
 				}
 				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "completed",
 					{ kind: "completed", summary, revision: await input.workspace.digest() }, Date.now());
+				recordLatestCodingActions(input.trace, input.tasks, input.runId);
 				continue;
 			}
 			if (step.role === "test") {
@@ -180,6 +184,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 					const reason = resultReason(result, "Test Agent 无法选择有效的定向回归测试。");
 					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
 						{ kind: "blocked", reason }, Date.now());
+					recordLatestCodingActions(input.trace, input.tasks, input.runId);
 					feedback = [{ taskId: step.id, role: step.role, reason }];
 					cause = "blocked";
 					break;
@@ -192,6 +197,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 					const reason = requested.isError ? requested.text : "测试审批回执格式无效。";
 					input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
 						{ kind: "blocked", reason }, Date.now());
+					recordLatestCodingActions(input.trace, input.tasks, input.runId);
 					feedback = [{ taskId: step.id, role: step.role, reason }];
 					cause = "blocked";
 					break;
@@ -205,16 +211,19 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			if (accepted) {
 				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "completed",
 					{ kind: "accepted", summary: summaryOf(result.summary) ?? "Review Agent 已确认差异和测试覆盖。" }, Date.now());
+				recordLatestCodingActions(input.trace, input.tasks, input.runId);
 			} else {
 				const reason = resultReason(result, "Review Agent 要求继续修改。");
 				input.tasks.finishStep(input.eventId, input.lease, input.runId, plan.revision, step.id, "blocked",
 					{ kind: "revise", reason }, Date.now());
+				recordLatestCodingActions(input.trace, input.tasks, input.runId);
 				feedback = [{ taskId: step.id, role: step.role, reason }];
 				cause = "review_requested";
 				break;
 			}
 		}
 		latest = input.tasks.latest(input.runId);
+		if (latest !== undefined) recordCodingActions(input.trace, latest);
 		const finished = latest === undefined ? undefined : completedResult(latest);
 		if (finished !== undefined) return finished;
 		if (latest?.steps.some((step) => step.status === "blocked")) {
@@ -274,4 +283,57 @@ function resultReason(value: Record<string, unknown> | undefined, fallback = "Ag
 function resultDigest(value: unknown): string | undefined {
 	return value !== null && typeof value === "object" && "kind" in value && value.kind === "test_result" &&
 		"digest" in value && typeof value.digest === "string" ? value.digest : undefined;
+}
+
+function recordLatestCodingActions(trace: RunTrace, tasks: CodingTaskStore, runId: string): void {
+	const plan = tasks.latest(runId);
+	if (plan !== undefined) recordCodingActions(trace, plan);
+}
+
+function recordCodingActions(trace: RunTrace, plan: CodingPlan): void {
+	for (const step of plan.steps) {
+		if (step.status === "pending" || step.status === "running" || step.status === "superseded") continue;
+		const serialized = JSON.stringify(step.result) ?? "";
+		const payloadDigest = createHash("sha256").update(serialized).digest("hex");
+		const parents = codingActionParents(trace, plan.revision, step.id);
+		const record = (
+			action: "implement" | "select_test" | "execute_test" | "review",
+			outcome: "completed" | "blocked" | "approval_required" | "passed" | "failed" | "no_tests" | "interrupted" | "accepted" | "revise",
+			role = step.role,
+			inputDigest = step.inputRevision ?? plan.inputRevision,
+		) => {
+			if (trace.containsCodingAction(plan.revision, step.id, action)) return;
+			trace.planning({ kind: "coding_action", revision: plan.revision, taskId: step.id, role, action,
+				inputDigest, outcome, resultDigest: payloadDigest, resultLength: serialized.length }, parents);
+		};
+		if (step.role === "code") {
+			record("implement", resultKind(step.result) === "completed" ? "completed" : "blocked");
+		} else if (step.role === "test") {
+			if (resultKind(step.result) === "test_approval" || resultKind(step.result) === "test_result") {
+				record("select_test", "approval_required");
+				const outcome = stringProperty(step.result, "outcome");
+				if (outcome === "passed" || outcome === "failed" || outcome === "no_tests" || outcome === "interrupted") {
+					record("execute_test", outcome, "test", resultDigest(step.result) ?? inputDigestOf(step, plan));
+				}
+			} else record("select_test", "blocked");
+		} else record("review", resultKind(step.result) === "accepted" ? "accepted" : "revise");
+	}
+}
+
+function codingActionParents(trace: RunTrace, revision: number, taskId: string): number[] {
+	let delegate: number | undefined;
+	for (const step of trace.checkpoint().steps) {
+		if (step.kind === "delegate" && step.revision === revision && step.taskId === taskId) delegate = step.id;
+	}
+	return delegate === undefined ? [1] : [delegate, ...trace.children(delegate)];
+}
+
+function inputDigestOf(step: CodingPlan["steps"][number], plan: CodingPlan): string {
+	return step.inputRevision ?? plan.inputRevision;
+}
+
+function stringProperty(value: unknown, key: string): string | undefined {
+	if (value === null || typeof value !== "object" || !(key in value)) return undefined;
+	const property = (value as Record<string, unknown>)[key];
+	return typeof property === "string" ? property : undefined;
 }

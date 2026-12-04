@@ -1,6 +1,7 @@
 // Persists Repo Coding plans, role steps and their test-approval handoffs.
 
 import type { DatabaseSync } from "node:sqlite";
+import type { RunTraceCheckpoint } from "./run-trace.ts";
 import type { CodingPlanTask, CodingRole } from "./task-graph.ts";
 
 export type CodingStepStatus = "pending" | "running" | "waiting_approval" | "completed" | "blocked" | "superseded";
@@ -62,7 +63,30 @@ export class CodingTaskStore {
 				status TEXT NOT NULL,
 				created_at INTEGER NOT NULL
 			);
+			CREATE TABLE IF NOT EXISTS coding_trace_checkpoints (
+				run_id TEXT PRIMARY KEY,
+				checkpoint TEXT NOT NULL,
+				updated_at INTEGER NOT NULL
+			);
 		`);
+	}
+
+	traceCheckpoint(runId: string): RunTraceCheckpoint | undefined {
+		const row = this.#db.prepare("SELECT checkpoint FROM coding_trace_checkpoints WHERE run_id = ?")
+			.get(runId) as { checkpoint: string } | undefined;
+		return row === undefined ? undefined : JSON.parse(row.checkpoint) as RunTraceCheckpoint;
+	}
+
+	saveTraceCheckpoint(eventId: string, lease: string, runId: string, checkpoint: RunTraceCheckpoint, now: number): void {
+		const result = this.#db.prepare(`
+			INSERT INTO coding_trace_checkpoints (run_id, checkpoint, updated_at)
+			SELECT ?, ?, ? WHERE EXISTS (
+				SELECT 1 FROM events WHERE id = ? AND lease = ? AND status = 'running'
+			)
+			ON CONFLICT(run_id) DO UPDATE SET checkpoint = excluded.checkpoint, updated_at = excluded.updated_at
+			WHERE EXISTS (SELECT 1 FROM events WHERE id = ? AND lease = ? AND status = 'running')
+		`).run(runId, JSON.stringify(checkpoint), now, eventId, lease, eventId, lease);
+		if (result.changes !== 1) throw new Error("coding_run_lease_lost");
 	}
 
 	latest(runId: string): CodingPlan | undefined {
@@ -214,10 +238,16 @@ export class CodingTaskStore {
 		approval: CodingTestApproval, outcome: CodingTestOutcome, now: number,
 	): void {
 		const status = outcome === "passed" ? "completed" : "blocked";
+		const previous = this.#db.prepare(`
+			SELECT result FROM coding_steps WHERE run_id = ? AND plan_revision = ? AND step_id = ? AND status = 'waiting_approval'
+		`).get(approval.runId, approval.planRevision, approval.stepId) as { result: string | null } | undefined;
+		const selection = previous?.result === null || previous === undefined
+			? undefined
+			: (JSON.parse(previous.result) as { selection?: { module: string; test: string } }).selection;
 		const result = this.#db.prepare(`
 			UPDATE coding_steps SET status = ?, result = ?, updated_at = ?
 			WHERE run_id = ? AND plan_revision = ? AND step_id = ? AND status = 'waiting_approval'
-		`).run(status, JSON.stringify({ kind: "test_result", outcome, testId: approval.testId, digest: approval.digest }), now,
+		`).run(status, JSON.stringify({ kind: "test_result", outcome, testId: approval.testId, digest: approval.digest, selection }), now,
 			approval.runId, approval.planRevision, approval.stepId);
 		if (result.changes !== 1) throw new Error("coding_test_step_not_waiting");
 		this.#db.prepare("UPDATE coding_test_approvals SET status = ? WHERE test_id = ?")

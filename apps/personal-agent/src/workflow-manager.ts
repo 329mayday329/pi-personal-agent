@@ -1,5 +1,6 @@
 // Builds a turn's context and runs it through the session manager.
 
+import { createHash } from "node:crypto";
 import type { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { type AdaptiveContinuation, type DelegateRuntime, runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarTarget, calendarDraftOf } from "./calendar-action.ts";
@@ -85,10 +86,16 @@ export function createWorkflow(
 		const selections = previous !== undefined || limit === 0 ? [] :
 			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message, ranking).slice(0, limit);
 		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
+		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
+		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined
+			? (checkpoint: ReturnType<RunTrace["checkpoint"]>) =>
+				codingTasks.saveTraceCheckpoint(eventId, lease, codingRun.runId, checkpoint, Date.now())
+			: undefined;
 		const steps = new RunTrace(
 			selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })),
 			Object.entries(preferences ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag),
-			previous?.trace,
+			traceCheckpoint,
+			persistCodingTrace,
 		);
 		const repository = repositoryTask ? tools?.snapshot() : undefined;
 		const taskProfile = profileSnapshot.profileVersions.find(
@@ -211,13 +218,22 @@ export function createWorkflow(
 							runId: codingRun.runId, eventId, lease, goal, context: systemContext, workspace,
 							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
 						}));
-					if (codingResult === undefined) result = { kind: "busy" };
-					else if (codingResult.kind === "completed") result = codingResult;
-					else result = {
-						kind: "coding_approval_required", runId: codingRun.runId, workspaceId: workspace.reference.id,
-						revision: codingResult.revision, stepId: codingResult.stepId, testId: codingResult.testId,
-						digest: codingResult.digest, selection: codingResult.selection,
-					};
+						if (codingResult === undefined) result = { kind: "busy" };
+						else if (codingResult.kind === "completed") result = codingResult;
+						else {
+							const selection = `${codingResult.selection.module}\n${codingResult.selection.test}`;
+							if (!steps.containsCodingAction(codingResult.revision, codingResult.stepId, "select_test")) {
+								const parent = steps.checkpoint().nextId - 1;
+								steps.planning({ kind: "coding_action", revision: codingResult.revision, taskId: codingResult.stepId, role: "test",
+									action: "select_test", inputDigest: codingResult.digest, outcome: "approval_required",
+									resultDigest: createHash("sha256").update(selection).digest("hex"), resultLength: selection.length }, [parent]);
+							}
+							result = {
+								kind: "coding_approval_required", runId: codingRun.runId, workspaceId: workspace.reference.id,
+								revision: codingResult.revision, stepId: codingResult.stepId, testId: codingResult.testId,
+								digest: codingResult.digest, selection: codingResult.selection,
+							};
+						}
 					}
 				}
 			} else result = await invoke();

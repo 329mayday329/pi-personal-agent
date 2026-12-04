@@ -46,6 +46,8 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	inbox.codingRuns.setWorkspace(event.id, firstClaim.lease, firstWorkspace.reference, 101);
 	const firstTools = codingTests.tools(firstWorkspace);
 	const policy = resolvePolicy({}, firstTools);
+	const firstTrace = new RunTrace([], [], undefined, (checkpoint) =>
+		inbox.codingTasks.saveTraceCheckpoint(event.id, firstClaim.lease, run.runId, checkpoint, Date.now()));
 	let testId = "";
 	let codeCalls = 0;
 	let reviewCalls = 0;
@@ -88,11 +90,15 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	};
 	const first = await runCodingWorkflow({
 		runId: run.runId, eventId: event.id, lease: firstClaim.lease, goal: turn.message, context: "",
-		workspace: firstWorkspace, tools: firstTools, tasks: inbox.codingTasks, policy, trace: new RunTrace([], []), runtime,
+		workspace: firstWorkspace, tools: firstTools, tasks: inbox.codingTasks, policy, trace: firstTrace, runtime,
 	});
 	assert.equal(first.kind, "approval_required");
 	if (first.kind !== "approval_required") throw new Error("test approval was not requested");
 	testId = first.testId;
+	firstTrace.planning({ kind: "coding_action", revision: first.revision, taskId: first.stepId, role: "test",
+		action: "select_test", inputDigest: first.digest, outcome: "approval_required",
+		resultDigest: "d".repeat(64), resultLength: 20 }, [firstTrace.checkpoint().nextId - 1]);
+	firstTrace.finish(null, "coding_approval_required", 100);
 	assert.equal(codeCalls, 1);
 	inbox.awaitCodingTest(firstClaim, {
 		runId: first.runId, workspaceId: first.workspaceId, revision: first.revision, stepId: first.stepId,
@@ -114,13 +120,19 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const resumedClaim = inbox.claim(110, 100);
 	assert.ok(resumedClaim);
 	const resumedTools: TurnTools = codingTests.tools(recoveredWorkspace);
+	const resumedTrace = new RunTrace([], [], inbox.codingTasks.traceCheckpoint(run.runId), (checkpoint) =>
+		inbox.codingTasks.saveTraceCheckpoint(event.id, resumedClaim.lease, run.runId, checkpoint, Date.now()));
 	const resumed = await runCodingWorkflow({
 		runId: run.runId, eventId: event.id, lease: resumedClaim.lease, goal: turn.message, context: "",
 		workspace: recoveredWorkspace, tools: resumedTools, tasks: inbox.codingTasks,
-		policy: resolvePolicy({}, resumedTools), trace: new RunTrace([], []), runtime,
+		policy: resolvePolicy({}, resumedTools), trace: resumedTrace, runtime,
 	});
 	assert.equal(resumed.kind, "completed");
 	assert.equal(reviewCalls, 1);
+	const completedTrace = resumedTrace.finish(null, "completed", 20);
+	assert.deepEqual(completedTrace.steps.filter(({ kind }) => kind === "coding_action").map((step) =>
+		step.kind === "coding_action" ? `${step.action}:${step.outcome}` : ""),
+		["implement:completed", "select_test:approval_required", "execute_test:passed", "review:accepted"]);
 	if (resumed.kind === "completed") inbox.complete(resumedClaim, resumed.reply);
 	assert.equal(inbox.get(event.id)?.status, "completed");
 	assert.equal(inbox.codingRuns.get(run.runId)?.workspaceId, run.workspaceId);

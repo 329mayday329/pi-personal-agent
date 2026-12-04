@@ -7,9 +7,10 @@ import { parseArgs } from "node:util";
 import { EventInbox } from "./event-inbox.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { createGateway } from "./gateway.ts";
+import { JavaContextEvolution } from "./java-context-evolution.ts";
 import { MemoryCapture } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
-import { createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
+import { createPiEvaluationRuntime, createPiPrompt, createPiRuntime } from "./pi-runtime.ts";
 import { createOutlookCalendarWriter } from "./outlook-calendar.ts";
 import { Scheduler } from "./scheduler.ts";
 import { DailyIntelligence } from "./daily-intelligence.ts";
@@ -73,19 +74,25 @@ const dailyIntelligence = new DailyIntelligence(dailyIntelligenceStore, createGi
 scheduler.ensureDailyIntelligence(Date.now());
 const trajectories = new TrajectoryStore(join(dataDir, "trajectories.sqlite"));
 const evolution = new EvolutionEngine(join(dataDir, "evolution.sqlite"), trajectories);
+const toolRouter = repository === undefined ? undefined : new ToolRouter(repository);
+const contextEvolution = toolRouter === undefined ? undefined : new JavaContextEvolution(
+	evolution, trajectories, memory, toolRouter, createPiEvaluationRuntime(piEntry, process.cwd()),
+);
 const execute = createWorkflow(
 	sessions,
 	memory,
 	trajectories,
 	evolution,
-	repository === undefined ? undefined : new ToolRouter(repository),
+	toolRouter,
 	calendar === undefined ? undefined : {
 		target: calendar.target,
 		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
 	},
 	memoryCapture,
 );
-const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, token);
+const server = createGateway(
+	{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, token,
+);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;

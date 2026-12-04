@@ -15,7 +15,7 @@ const MAX_SEARCH_ENTRIES = 5000;
 const MAX_SEARCH_MATCHES = 30;
 const git = promisify(execFile);
 
-type JavaSource = { path: string; content: string };
+export type JavaSource = { path: string; content: string };
 export type JavaSources =
 	| { kind: "read"; files: JavaSource[] }
 	| { kind: "invalid_source" }
@@ -40,6 +40,19 @@ export class ToolRouter {
 			// Java files can be analyzed from directories without an available Git revision.
 			return null;
 		}
+	}
+
+	async filesAtRevision(revision: string, paths: readonly string[]): Promise<JavaSource[]> {
+		const options = { cwd: this.#root, timeout: 3_000, windowsHide: true, maxBuffer: MAX_FILE_BYTES };
+		const { stdout: prefix } = await git("git", ["rev-parse", "--show-prefix"], options);
+		const verified = await git("git", ["rev-parse", "--verify", `${revision}^{commit}`], options);
+		if (verified.stdout.trim() !== revision) throw new Error("evaluation_revision_not_commit");
+		const files: JavaSource[] = [];
+		for (const path of paths) {
+			const { stdout: content } = await git("git", ["show", `${revision}:${prefix.replace(/\r?\n$/, "")}${path}`], options);
+			files.push({ path, content });
+		}
+		return files;
 	}
 
 	async invoke(name: string, args: unknown): Promise<ToolOutput> {

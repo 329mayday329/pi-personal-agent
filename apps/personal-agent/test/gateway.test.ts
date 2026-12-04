@@ -1,6 +1,7 @@
 // Exercises the HTTP gateway and the Pi process boundary without calling a model API.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { CALENDAR_REQUEST, type CalendarAction, type CalendarConnector } from "../src/calendar-action.ts";
 import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
@@ -16,11 +18,13 @@ import type { BilibiliBrowserClient } from "../src/daily-intelligence.ts";
 import type { DailyIntelligenceReport } from "../src/daily-intelligence.ts";
 import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { createGateway } from "../src/gateway.ts";
+import { JavaContextEvolution } from "../src/java-context-evolution.ts";
 import { replayJavaRun } from "../src/java-run-trace.ts";
 import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
-import { createPiRuntime } from "../src/pi-runtime.ts";
+import { createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
+import type { ProfileRecord } from "../src/profile-store.ts";
 import { JAVA_READ } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
 import { SessionManager } from "../src/session-manager.ts";
@@ -228,6 +232,7 @@ async function start(
 	calendar?: CalendarConnector,
 	bilibiliBrowser?: BilibiliBrowserClient,
 	memoryCapture?: MemoryCapture,
+	evaluateContext?: EvaluationRuntime,
 ) {
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
@@ -236,7 +241,11 @@ async function start(
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
 		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) }, memoryCapture);
-	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, TOKEN)
+	const contextEvolution = tools === undefined || evaluateContext === undefined
+		? undefined : new JavaContextEvolution(evolution, trajectories, memory, tools, evaluateContext);
+	const server = createGateway(
+		{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution }, TOKEN,
+	)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
@@ -719,6 +728,130 @@ test("requires approval before a validated profile affects later Java turns", as
 		release.resolve();
 		await running.close();
 	}
+});
+
+test("evaluates pinned context variants and deploys only a verified project profile", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-context-eval-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const git = promisify(execFile);
+	const opts = { cwd: dir };
+	await git("git", ["init", "--quiet"], opts);
+	await writeFile(join(dir, "Config.java"), "class Config {\n int ttl = 60;\n String prefix = \"cache:\";\n boolean enabled = true;\n}\n");
+	await git("git", ["add", "--", "Config.java"], opts);
+	await git("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--no-gpg-sign", "--quiet", "-m", "fixture"], opts);
+	const revision = (await git("git", ["rev-parse", "HEAD"], opts)).stdout.trim();
+	await writeFile(join(dir, "Config.java"), "class Config { int ttl = 999; }");
+	const projectId = "shortlink";
+	const questions = [
+		{ id: "ttl", message: "缓存 TTL 如何配置？", answerText: "默认 60 秒", line: 2, sourceText: "int ttl = 60;" },
+		{ id: "prefix", message: "缓存键前缀是什么？", answerText: "前缀为 cache:", line: 3, sourceText: "prefix = \"cache:\"" },
+		{ id: "enabled", message: "缓存默认开启吗？", answerText: "默认开启", line: 4, sourceText: "enabled = true;" },
+	];
+	const memory = new MemoryEngine(":memory:");
+	memory.longTerm.add({
+		kind: "project_fact", projectId, taskKind: "java-research",
+		title: "部署说明", content: "默认 60 秒，前缀为 cache:，默认开启。", source: "Config.java",
+	}, 1);
+	for (let index = 0; index < 6; index++) {
+		memory.longTerm.add({
+			kind: "preference", projectId, taskKind: "java-research",
+			title: `报告偏好 ${index}`, content: "报告使用简短列表。", source: "",
+		}, index + 2);
+	}
+	let calls = 0;
+	let improve = false;
+	const evaluate: EvaluationRuntime = async (model, message, instructions, onUsage) => {
+		calls++;
+		assert.deepEqual(model, { provider: "fixture", model: "fixture-v1" });
+		assert.match(message, /int ttl = 60/);
+		assert.doesNotMatch(message, /999/);
+		const item = questions.find(({ message: question }) => message.startsWith(question));
+		assert.ok(item);
+		onUsage({ tokens: 50, costUsd: 0.002, costSource: "catalog" });
+		if (instructions.includes("优先用本轮源码")) {
+			assert.match(instructions, /部署说明/);
+			if (!improve) return "引用了错误文件 [Bad.java:1]";
+			return `${item.answerText} [Config.java:${item.line}]`;
+		}
+		assert.doesNotMatch(instructions, /部署说明/);
+		return item.answerText;
+	};
+	const contexts: (string | undefined)[] = [];
+	const sessions = new SessionManager(":memory:", async (_id, _message, instructions) => {
+		contexts.push(instructions);
+		return "完成";
+	});
+	const running = await start(sessions, memory, new ToolRouter(await realpath(dir)), undefined, undefined, undefined, undefined, evaluate);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	const path = "/v1/evolution/java-context";
+	const tasks = questions.map(({ id, message, answerText, line, sourceText }) => ({
+		id, message, sources: ["Config.java"], expected: [{ answerText, path: "Config.java", line, sourceText }],
+	}));
+	const experiment = { projectId, revision, provider: "fixture", model: "fixture-v1", tasks };
+	const send = (message: string, id = projectId) => post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+		taskKind: "java-research", projectId: id, message,
+	});
+	const deploy = (decision: string, version: number | null, id = projectId) => fetch(`${running.base}${path}/active`, {
+		method: "PUT", headers, body: JSON.stringify({ projectId: id, version, decision }),
+	});
+	try {
+		assert.equal((await (await post(running.base, path, experiment)).json() as { kind: string }).kind, "insufficient_evidence");
+		for (const message of ["旧任务 A", "旧任务 B", "旧任务 C"]) {
+			const { traceId } = await (await send(message)).json() as { traceId: string };
+			const review = await fetch(`${running.base}/v1/trajectories/${traceId}/review`, {
+				method: "PUT", headers, body: JSON.stringify({ outcome: "needs_correction", missingEvidence: true, corrections: 1 }),
+			});
+			assert.equal(review.status, 200);
+		}
+		const overlap = { ...experiment, tasks: [{ ...tasks[0], message: "旧任务 A" }, ...tasks.slice(1)] };
+		assert.equal((await (await post(running.base, path, overlap)).json() as { kind: string }).kind, "task_overlap");
+		const wrong = { ...experiment, tasks: [{ ...tasks[0], expected: [{ ...tasks[0].expected[0], line: 1 }] }, ...tasks.slice(1)] };
+		assert.equal((await (await post(running.base, path, wrong)).json() as { kind: string }).kind, "invalid_evidence");
+		assert.equal(calls, 0);
+		const result = async () => {
+			const response = await post(running.base, path, experiment);
+			assert.equal(response.status, 200);
+			return await response.json() as { kind: string; candidate: ProfileRecord };
+		};
+		const failed = await result();
+		assert.equal(failed.kind, "rejected");
+		assert.equal((await deploy("approve", failed.candidate.profile.version)).status, 409);
+		improve = true;
+		const passed = await result();
+		assert.equal(passed.kind, "proposed");
+		const version = passed.candidate.profile.version;
+		assert.equal(calls, 18);
+		assert.equal(passed.candidate.candidate.trainingIds.length, 3);
+		const report = passed.candidate.candidate.evaluation.contextExperiment;
+		assert.equal(report?.revision, revision);
+		assert.deepEqual(report?.tasks[0].results.map(({ group, success, tokens }) => [group, success, tokens]), [
+			["baseline", false, 50], ["memory", false, 50], ["candidate", true, 50],
+		]);
+		await send("核对资料");
+		assert.doesNotMatch(contexts.at(-1) ?? "", /优先用本轮源码/);
+		assert.equal((await deploy("approve", version, "another-project")).status, 409);
+		assert.equal((await deploy("approve", version)).status, 200);
+		await send("核对资料");
+		assert.match(contexts.at(-1) ?? "", /优先用本轮源码.*部署说明/s);
+		const steps = running.trajectories.recent(1)[0].javaRun?.steps;
+		assert.ok(steps?.some((step) => step.kind === "context" && step.memories.some(({ reasons }) => reasons.includes("source_evidence"))));
+		await send("核对资料", "another-project");
+		assert.doesNotMatch(contexts.at(-1) ?? "", /优先用本轮源码|部署说明/);
+		assert.equal((await deploy("rollback", null)).status, 200);
+		await send("核对资料");
+		assert.doesNotMatch(contexts.at(-1) ?? "", /优先用本轮源码|部署说明/);
+	} finally {
+		await running.close();
+	}
+});
+
+test("runs the evaluation subprocess with no session and rejects a different actual model", async () => {
+	const run = createPiEvaluationRuntime(fileURLToPath(new URL("./faux-pi.mjs", import.meta.url)), process.cwd());
+	const pin = { provider: "fixture", model: "model-v1" };
+	const usage: number[] = [];
+	assert.equal(await run(pin, "benchmark", "context", ({ tokens }) => usage.push(tokens)), "isolated report");
+	assert.deepEqual(usage, [25]);
+	await assert.rejects(run(pin, "unexpected model", "context", () => {}), /evaluation_model_not_confirmed/);
 });
 
 function post(base: string, path: string, value?: object): Promise<Response> {

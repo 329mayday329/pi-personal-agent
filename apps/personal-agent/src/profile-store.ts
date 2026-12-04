@@ -112,6 +112,10 @@ export class ProfileStore {
 	}
 
 	createCandidate(input: NewProfileCandidate): ProfileRecord {
+		const experiment = input.evaluation.contextExperiment;
+		const provenance: HarnessProfileVersion["provenance"] = experiment === undefined
+			? { source: "evolution", trajectoryIds: [...input.trainingIds, ...input.heldOutIds] }
+			: { source: "evolution", trajectoryIds: input.trainingIds, evaluationRunId: experiment.id };
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
 			const result = this.#db.prepare(`
@@ -124,7 +128,7 @@ export class ProfileStore {
 				scopeKey(input.scope),
 				JSON.stringify(input.parentVersions),
 				JSON.stringify(input.config),
-				JSON.stringify({ source: "evolution", trajectoryIds: [...input.trainingIds, ...input.heldOutIds] }),
+				JSON.stringify(provenance),
 				input.createdAt,
 			);
 			const version = Number(result.lastInsertRowid);
@@ -149,10 +153,7 @@ export class ProfileStore {
 					scope: input.scope,
 					parentVersions: input.parentVersions,
 					config: input.config,
-					provenance: {
-						source: "evolution",
-						trajectoryIds: [...input.trainingIds, ...input.heldOutIds],
-					},
+					provenance,
 					createdAt: input.createdAt,
 				},
 				candidate: {

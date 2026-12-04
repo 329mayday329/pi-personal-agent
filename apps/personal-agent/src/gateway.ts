@@ -6,6 +6,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
+import type { JavaContextEvolution } from "./java-context-evolution.ts";
+import { contextExperimentOf, projectIdOf } from "./java-context-experiment.ts";
 import { replayJavaRun, type RunReview } from "./java-run-trace.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
@@ -32,10 +34,11 @@ type GatewayServices = {
 	execute: ExecuteTurn;
 	bilibiliBrowser?: BilibiliBrowserClient;
 	dailyIntelligenceStore: DailyIntelligenceStore;
+	contextEvolution?: JavaContextEvolution;
 };
 
 export function createGateway(services: GatewayServices, token: string): Server {
-	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore } = services;
+	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -204,6 +207,28 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "PUT" && request.url === "/v1/evolution/java-research/active") {
 				return await changeProfile(request, response, evolution);
 			}
+			if (request.method === "POST" && request.url === "/v1/evolution/java-context") {
+				if (contextEvolution === undefined) return json(response, 503, { error: "repository_not_configured" });
+				const input = await readJson(request);
+				if (input.kind === "too_large") return json(response, 413, { error: "experiment_too_large" });
+				const experiment = input.kind === "json" ? contextExperimentOf(input.value) : undefined;
+				if (experiment === undefined) return json(response, 400, { error: "invalid_context_experiment" });
+				try {
+					const result = await contextEvolution.propose(experiment);
+					return json(response, result.kind === "busy" || result.kind === "base_changed" ? 409 : 200, result);
+				} catch {
+					return json(response, 502, { error: "context_experiment_failed" });
+				}
+			}
+			if (request.method === "GET" && request.url?.startsWith("/v1/evolution/java-context?")) {
+				const projectId = new URL(request.url, "http://127.0.0.1").searchParams.get("projectId");
+				if (!projectIdOf(projectId)) return json(response, 400, { error: "invalid_project_id" });
+				const scope = { kind: "project", projectId } as const;
+				return json(response, 200, { active: evolution.active(scope), candidates: evolution.history(scope) });
+			}
+			if (request.method === "PUT" && request.url === "/v1/evolution/java-context/active") {
+				return await changeJavaContext(request, response, evolution);
+			}
 			const [, traceId] = /^\/v1\/trajectories\/([^/]+)\/feedback$/.exec(request.url ?? "") ?? [];
 			if (request.method === "PUT" && traceId !== undefined) {
 				const input = await readJson(request);
@@ -288,6 +313,26 @@ async function changeProfile(request: IncomingMessage, response: ServerResponse,
 	}
 	if (!evolution.activate(value.version, Date.now())) return json(response, 409, { error: "profile_not_approved" });
 	return json(response, 200, { active: evolution.active() });
+}
+
+async function changeJavaContext(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {
+	const input = await readJson(request);
+	if (input.kind === "too_large") return json(response, 413, { error: "approval_too_large" });
+	const value = input.kind === "json" ? input.value : undefined;
+	if (value === null || typeof value !== "object" || !("projectId" in value) || !projectIdOf(value.projectId) ||
+		!("decision" in value) || (value.decision !== "approve" && value.decision !== "rollback") ||
+		!("version" in value)) return json(response, 400, { error: "invalid_context_deployment" });
+	const version = value.version;
+	const now = Date.now();
+	if (version !== null && (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1)) {
+		return json(response, 400, { error: "invalid_profile_version" });
+	}
+	if (value.decision === "approve" && version === null) return json(response, 400, { error: "invalid_profile_version" });
+	const deployed = value.decision === "approve" && version !== null
+		? evolution.approveJavaContext(value.projectId, version, now)
+		: evolution.rollbackJavaContext(value.projectId, version, now);
+	return deployed ? json(response, 200, { active: evolution.active({ kind: "project", projectId: value.projectId }) }) :
+		json(response, 409, { error: "candidate_not_approvable" });
 }
 
 function feedbackOf(value: unknown): ResearchFeedback | undefined {

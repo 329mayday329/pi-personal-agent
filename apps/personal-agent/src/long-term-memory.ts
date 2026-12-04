@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
+import type { MemoryRanking } from "./harness-profile.ts";
 
 export type MemoryKind = "preference" | "project_fact" | "task_progress" | "delivered_result";
 export type MemoryDraft = {
@@ -61,7 +62,7 @@ export class LongTermMemory {
 		return this.#db.prepare("DELETE FROM memories WHERE id = ?").run(id).changes !== 0;
 	}
 
-	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string): MemorySelection[] {
+	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, ranking?: MemoryRanking): MemorySelection[] {
 		const candidates = this.#db.prepare(`
 			SELECT ${SELECT} FROM memories
 			WHERE (project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)
@@ -69,6 +70,9 @@ export class LongTermMemory {
 		`).all(projectId ?? null, taskKind) as MemoryEntry[];
 		const query = message.toLowerCase();
 		const terms = query.match(/[a-z0-9_]{2,}/g)?.slice(0, 30) ?? [];
+		const contextTerms = ranking === "source-first"
+			? query.match(/[a-z0-9_]{2,}|\p{Script=Han}{2}/gu)?.slice(0, 30) ?? []
+			: [];
 		return candidates
 			.map((entry) => {
 				const title = entry.title.toLowerCase();
@@ -76,9 +80,14 @@ export class LongTermMemory {
 				const scoped = entry.projectId !== null;
 				const task = entry.taskKind !== null;
 				const preferred = entry.kind === "preference" || entry.kind === "task_progress";
-				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(matches) * 4;
+				const content = contextTerms.length === 0 ? "" : entry.content.toLowerCase();
+				const contentMatches = contextTerms.some((term) => content.includes(term));
+				const sourced = ranking === "source-first" && entry.kind === "project_fact" && entry.source !== "";
+				const score = Number(scoped) * 4 + Number(task) * 2 + Number(preferred) + Number(matches) * 4 +
+					Number(sourced) * 6 + Number(contentMatches) * 4;
 				const reasons = [scoped ? "same_project" : "global", ...(task ? ["same_task"] : []),
-					...(matches ? ["title_match"] : []), ...(preferred ? ["priority_kind"] : [])];
+					...(matches ? ["title_match"] : []), ...(preferred ? ["priority_kind"] : []),
+					...(sourced ? ["source_evidence"] : []), ...(contentMatches ? ["content_match"] : [])];
 				return { entry, score, matches, reasons };
 			})
 			.filter(({ entry, matches }) => entry.kind !== "delivered_result" || matches)

@@ -21,6 +21,16 @@ export function createPiPrompt(piEntry: string, cwd: string): (message: string, 
 	return (message, systemContext) => runPi(piEntry, cwd, message, systemContext, { kind: "ephemeral" });
 }
 
+export type EvaluationModel = { provider: string; model: string };
+export type EvaluationRuntime = (
+	model: EvaluationModel, message: string, context: string, onUsage: (usage: ModelUsage) => void,
+) => Promise<string>;
+
+export function createPiEvaluationRuntime(piEntry: string, cwd: string): EvaluationRuntime {
+	return (model, message, context, onUsage) =>
+		runPi(piEntry, cwd, message, context, { kind: "ephemeral" }, undefined, onUsage, model);
+}
+
 type SessionMode = { kind: "persistent"; sessionId: string; sessionDir: string } | { kind: "ephemeral" };
 
 function runPi(
@@ -31,6 +41,7 @@ function runPi(
 	session: SessionMode,
 	tools?: TurnTools,
 	onUsage?: (usage: ModelUsage) => void,
+	model?: EvaluationModel,
 ): Promise<string> {
 	const env = { ...process.env };
 	delete env.PERSONAL_AGENT_TOKEN;
@@ -48,9 +59,10 @@ function runPi(
 		"--no-skills",
 		"--no-prompt-templates",
 		"--no-context-files",
+		...(model === undefined ? [] : ["--provider", model.provider, "--model", model.model]),
 		...(systemContext === undefined ? [] : ["--append-system-prompt", systemContext]),
 	];
-	if (tools !== undefined || onUsage !== undefined) return runWithTools(piEntry, args, { cwd, env }, message, tools, onUsage);
+	if (tools !== undefined || onUsage !== undefined) return runWithTools(piEntry, args, { cwd, env }, message, tools, onUsage, model);
 	return new Promise((resolve, reject) => {
 		const child = execFile(
 			process.execPath,
@@ -73,6 +85,7 @@ function runWithTools(
 	message: string,
 	tools: TurnTools | undefined,
 	onUsage: ((usage: ModelUsage) => void) | undefined,
+	expectedModel: EvaluationModel | undefined,
 ): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const child = fork(piEntry, args, {
@@ -83,6 +96,8 @@ function runWithTools(
 		});
 		const chunks: Buffer[] = [];
 		let bytes = 0;
+		let observedModel = false;
+		let differentModel = false;
 		child.stdout?.on("data", (chunk: Buffer) => {
 			bytes += chunk.length;
 			if (bytes > MAX_OUTPUT_BYTES) {
@@ -93,9 +108,14 @@ function runWithTools(
 			}
 		});
 		child.on("message", (request: unknown) => {
-			const usage = usageOf(request);
-			if (usage !== undefined) {
-				onUsage?.(usage);
+			if (request !== null && typeof request === "object" && "kind" in request && request.kind === "model_usage") {
+				if (expectedModel !== undefined) {
+					observedModel = true;
+					differentModel ||= !("provider" in request) || request.provider !== expectedModel.provider ||
+						!("model" in request) || request.model !== expectedModel.model;
+				}
+				const usage = usageOf(request);
+				if (usage !== undefined) onUsage?.(usage);
 				return;
 			}
 			if (!isToolInvocation(request)) return;
@@ -108,16 +128,16 @@ function runWithTools(
 		});
 		child.on("error", reject);
 		child.once("close", (code) => {
-			if (code === 0) resolve(Buffer.concat(chunks).toString("utf8").trimEnd());
-			else reject(new Error(`Pi exited with code ${code}.`));
+			if (code !== 0) reject(new Error(`Pi exited with code ${code}.`));
+			else if (expectedModel !== undefined && (!observedModel || differentModel)) reject(new Error("evaluation_model_not_confirmed"));
+			else resolve(Buffer.concat(chunks).toString("utf8").trimEnd());
 		});
 		child.stdin?.on("error", reject).end(message);
 	});
 }
 
-function usageOf(value: unknown): ModelUsage | undefined {
-	if (value === null || typeof value !== "object" || !("kind" in value) || value.kind !== "model_usage" ||
-		!("tokens" in value) || typeof value.tokens !== "number" || !Number.isSafeInteger(value.tokens) || value.tokens <= 0) return undefined;
+function usageOf(value: object): ModelUsage | undefined {
+	if (!("tokens" in value) || typeof value.tokens !== "number" || !Number.isSafeInteger(value.tokens) || value.tokens <= 0) return undefined;
 	const cost = "costUsd" in value && typeof value.costUsd === "number" && Number.isFinite(value.costUsd) && value.costUsd >= 0
 		? value.costUsd
 		: null;

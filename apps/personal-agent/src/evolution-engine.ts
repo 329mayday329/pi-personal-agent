@@ -12,6 +12,7 @@ import {
 	type ProfileReference,
 	type ProfileScope,
 } from "./harness-profile.ts";
+import type { ContextExperiment } from "./java-context-experiment.ts";
 import { ProfileStore, type ProfileRecord } from "./profile-store.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 
@@ -69,6 +70,40 @@ export class EvolutionEngine {
 
 	history(scope: ProfileScope = JAVA_RESEARCH_SCOPE): ProfileRecord[] {
 		return this.#profiles.history(scope);
+	}
+
+	proposeJavaContext(
+		projectId: string, baseVersion: number | null, trainingIds: string[], experiment: ContextExperiment, passed: boolean, now: number,
+	): ProfileRecord | undefined {
+		const scope: ProfileScope = { kind: "project", projectId };
+		const active = this.active(scope);
+		if ((active?.profile.version ?? null) !== baseVersion) return undefined;
+		return this.#profiles.createCandidate({
+			scope,
+			config: mergeProfileConfigs([
+				...(active === null ? [] : [active.profile.config]),
+				{ context: { memoryRanking: "source-first" } },
+			]),
+			parentVersions: active === null ? [] : [referenceOf(active.profile)],
+			baseVersion, trainingIds, heldOutIds: experiment.tasks.map(({ id }) => id),
+			evaluation: { passed, scores: [], contextExperiment: experiment }, createdAt: now,
+		});
+	}
+
+	approveJavaContext(projectId: string, version: number, now: number): boolean {
+		const scope: ProfileScope = { kind: "project", projectId };
+		const candidate = this.#profiles.get(scope, version);
+		const activeVersion = this.active(scope)?.profile.version ?? null;
+		if (candidate?.candidate.evaluation.contextExperiment === undefined) return false;
+		if (candidate.candidate.status === "approved" && activeVersion === version) return true;
+		return candidate.candidate.status === "proposed" && candidate.candidate.baseVersion === activeVersion &&
+			this.#profiles.approve(scope, version, now);
+	}
+
+	rollbackJavaContext(projectId: string, version: number | null, now: number): boolean {
+		const scope: ProfileScope = { kind: "project", projectId };
+		if (version !== null && this.#profiles.get(scope, version)?.candidate.evaluation.contextExperiment === undefined) return false;
+		return this.#profiles.deploy(scope, version, now);
 	}
 
 	resolve(

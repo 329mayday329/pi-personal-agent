@@ -7,6 +7,8 @@ export type JavaResearchPreferences = {
 	interviewSummary: boolean;
 };
 
+export type MemoryRanking = "source-first";
+
 export type ProfileScope =
 	| { kind: "global" }
 	| { kind: "user"; userId: string }
@@ -23,6 +25,7 @@ export type HarnessProfileConfig = {
 	context?: {
 		evidenceOrder?: ("architecture" | "call-chain" | "source-files")[];
 		codeDetail?: "concise" | "balanced" | "detailed";
+		memoryRanking?: MemoryRanking;
 	};
 	planning?: {
 		javaResearch?: Partial<Pick<JavaResearchPreferences, "architectureFirst" | "traceCalls">>;

@@ -7,7 +7,10 @@ export default function registerTools(pi) {
 	pi.on("message_end", ({ message }) => {
 		if (message.role === "assistant") {
 			const { totalTokens, cost } = message.usage;
-			process.send({ kind: "model_usage", tokens: totalTokens, costUsd: cost.total, billed: cost.totalFromProvider === true });
+			process.send({
+				kind: "model_usage", provider: message.provider, model: message.model,
+				tokens: totalTokens, costUsd: cost.total, billed: cost.totalFromProvider === true,
+			});
 		}
 	});
 	let nextId = 0;

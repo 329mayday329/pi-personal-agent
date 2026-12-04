@@ -106,9 +106,33 @@ API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/mem
 
 `GET /v1/evolution/java-research` 可查看当前部署版本、候选状态以及训练和验证轨迹编号。对通过验证的候选执行 `PUT /v1/evolution/java-research/candidates/<version>/approve` 后才会部署。`PUT /v1/evolution/java-research/active` 可回滚到以前已批准的 `{"version":1}`，或用 `{"version":null}` 停用。已开始的任务继续使用原快照。
 
-Profile 数据模型支持全局、用户、任务类型和项目四种作用域，并为 Context、Planning、Tool Routing、Workflow、Interaction、Memory 预留结构化策略字段。当前只有 Java 研究任务的 Planning 和 Interaction 偏好接入进化；其余维度和通用作用域的管理接口尚未接入运行时。合并顺序为全局、用户、任务类型、项目、已保存的明确 Java 偏好。用户本轮的明确指令由任务提示优先处理。
+Profile 数据模型支持全局、用户、任务类型和项目四种作用域。Java 研究的 Planning 和 Interaction 根据明确偏好调整，Context 支持项目级的证据优先策略。合并顺序为全局、用户、任务类型、项目、已保存的明确 Java 偏好。用户本轮的明确指令由任务提示优先处理。
 
-当前评估比较策略字段和历史偏好标签。固定真实仓库、同预算的模型输出和成本对照属于路线图中的实验阶段。
+### Java 上下文策略对照
+
+启动时传入 `--repository`。先给同项目至少 3 个不同的已完成任务加质量标注，至少 2 个且至少半数标为缺少证据。满足条件时可以生成一个「优先有来源的项目事实并结合正文匹配排序」的候选。用未参与标注的独立任务做留出评估，避免换个说法重用训练题。
+
+`POST /v1/evolution/java-context` 接受 `projectId`、完整 Git 提交哈希 `revision`、Pi 中配置的 `provider` 与 `model`、以及 3 至 6 条 `tasks`。其中一条任务的结构如下，路径、行号和源码片段要替换成固定提交中的实际值。
+
+```json
+{
+  "id": "cache-ttl",
+  "message": "核对默认缓存过期时间",
+  "sources": ["src/CacheConfig.java"],
+  "expected": [{
+    "answerText": "默认 60 秒",
+    "path": "src/CacheConfig.java",
+    "line": 12,
+    "sourceText": "int ttlSeconds = 60;"
+  }]
+}
+```
+
+每题用无历史会话、同一实际模型、相同固定版本的源码和零工具预算运行三次。三组依次比较基础上下文、当前记忆检索、候选上下文。报告保存事实和引用命中数、未匹配的引用数、耗时、Token 和费用。质量门槛要求候选相对当前记忆在每题无退化，并至少改善一项。这里的质量由人工编写的答案短语和源码行判定。用户纠正次数来自线上人工标注。
+
+- `GET /v1/evolution/java-context?projectId=shortlink` 查看该项目已启用的版本、候选和对照报告。
+- `PUT /v1/evolution/java-context/active` 提交 `{"projectId":"shortlink","decision":"approve","version":1}`。验证通过且基线仍有效时，版本仅用于该项目后续的 Java 分析。
+- 同一接口提交 `{"projectId":"shortlink","decision":"rollback","version":null}` 停用。可将 `null` 换成以前批准的版本号。
 
 ## 验证
 

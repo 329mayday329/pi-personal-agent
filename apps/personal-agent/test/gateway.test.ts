@@ -274,7 +274,7 @@ test("stores metadata and explicit feedback without storing the prompt or answer
 	}
 });
 
-test("publishes a validated profile only for later Java turns and can deactivate it", async () => {
+test("requires approval before a validated profile affects later Java turns", async () => {
 	const started = Promise.withResolvers<void>();
 	const release = Promise.withResolvers<void>();
 	const contexts: (string | undefined)[] = [];
@@ -300,15 +300,28 @@ test("publishes a validated profile only for later Java turns and can deactivate
 		const pending = prompt("in progress");
 		await started.promise;
 		const profileRoute = "/v1/evolution/java-research";
-		const published = await post(running.base, profileRoute);
-		const result = await published.json() as { kind: string; candidate: { version: number } };
-		assert.equal(result.kind, "published");
+		const proposed = await post(running.base, profileRoute);
+		const result = await proposed.json() as { kind: string; candidate: { profile: { version: number } } };
+		assert.equal(result.kind, "proposed");
+		const beforeApproval = await fetch(`${running.base}${profileRoute}`, {
+			headers: { authorization: `Bearer ${TOKEN}` },
+		});
+		assert.equal((await beforeApproval.json() as { active: unknown }).active, null);
+		const approved = await fetch(`${running.base}${profileRoute}/candidates/${result.candidate.profile.version}/approve`, {
+			method: "PUT",
+			headers: { authorization: `Bearer ${TOKEN}` },
+		});
+		assert.equal(approved.status, 200);
 		release.resolve();
 		assert.equal((await pending).status, 200);
 		assert.doesNotMatch(contexts[0] ?? "", /先用简短架构图/);
+		assert.equal(running.trajectories.recent(1)[0].profileSnapshot?.profileVersions.length, 0);
 		assert.equal((await prompt("second")).status, 200);
 		assert.match(contexts[1] ?? "", /先用简短架构图.*真实调用链.*短代码片段.*面试总结/s);
-		assert.equal(running.trajectories.recent(1)[0].profileVersion, result.candidate.version);
+		const secondTrace = running.trajectories.recent(1)[0];
+		assert.equal(secondTrace.profileVersion, result.candidate.profile.version);
+		assert.equal(secondTrace.profileSnapshot?.profileVersions[0].version, result.candidate.profile.version);
+		assert.equal(secondTrace.profileSnapshot?.config.planning?.javaResearch?.architectureFirst, true);
 		const deactivated = await fetch(`${running.base}${profileRoute}/active`, {
 			method: "PUT",
 			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },

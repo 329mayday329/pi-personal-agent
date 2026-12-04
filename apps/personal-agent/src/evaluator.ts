@@ -1,6 +1,6 @@
 // Scores a candidate's preference predictions against labels held out from training.
 
-import type { JavaResearchPreferences } from "./memory-engine.ts";
+import type { JavaResearchPreferences } from "./harness-profile.ts";
 import type { ResearchFeedback } from "./trajectory-store.ts";
 
 export const RESEARCH_KEYS = ["architectureFirst", "traceCalls", "conciseCode", "interviewSummary"] as const;

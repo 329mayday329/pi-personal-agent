@@ -84,6 +84,13 @@ export function createGateway(services: GatewayServices, token: string): Server 
 				if (request.method === "GET") return json(response, 200, { active: evolution.active(), candidates: evolution.history() });
 				if (request.method === "POST") return json(response, 200, evolution.evolve(Date.now()));
 			}
+			const [, candidateVersion] = /^\/v1\/evolution\/java-research\/candidates\/([^/]+)\/approve$/.exec(request.url ?? "") ?? [];
+			if (request.method === "PUT" && candidateVersion !== undefined) {
+				const version = Number(candidateVersion);
+				if (!Number.isSafeInteger(version) || version < 1) return json(response, 400, { error: "invalid_profile_version" });
+				if (!evolution.approve(version, Date.now())) return json(response, 409, { error: "candidate_not_approvable" });
+				return json(response, 200, { active: evolution.active() });
+			}
 			if (request.method === "PUT" && request.url === "/v1/evolution/java-research/active") {
 				return await changeProfile(request, response, evolution);
 			}
@@ -131,7 +138,7 @@ async function changeProfile(request: IncomingMessage, response: ServerResponse,
 	) {
 		return json(response, 400, { error: "invalid_profile_version" });
 	}
-	if (!evolution.activate(value.version)) return json(response, 409, { error: "profile_not_approved" });
+	if (!evolution.activate(value.version, Date.now())) return json(response, 409, { error: "profile_not_approved" });
 	return json(response, 200, { active: evolution.active() });
 }
 
@@ -260,9 +267,13 @@ function messageOf(value: unknown): TurnInput | undefined {
 	) {
 		return undefined;
 	}
+	const projectId: unknown = "projectId" in value ? value.projectId : undefined;
+	if (projectId !== undefined && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) {
+		return undefined;
+	}
 	const notify = "notify" in value ? value.notify : false;
 	if (typeof notify !== "boolean") return undefined;
-	return { message: value.message, taskKind, sourcePaths, notify };
+	return { message: value.message, taskKind, sourcePaths, ...(projectId === undefined ? {} : { projectId }), notify };
 }
 
 type Input = { kind: "json"; value: unknown } | { kind: "invalid" } | { kind: "too_large" };

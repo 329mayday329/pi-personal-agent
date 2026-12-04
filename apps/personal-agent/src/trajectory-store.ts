@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
-import type { JavaResearchPreferences } from "./memory-engine.ts";
+import type { HarnessProfileSnapshot, JavaResearchPreferences } from "./harness-profile.ts";
 
 export type ResearchFeedback = Partial<JavaResearchPreferences>;
 
@@ -13,6 +13,7 @@ export type TraceInput = {
 	taskKind: TaskKind;
 	preferences: JavaResearchPreferences | null;
 	profileVersion?: number;
+	profileSnapshot?: HarnessProfileSnapshot;
 	sourceCount: number;
 	startedAt: number;
 	elapsedMs: number;

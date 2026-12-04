@@ -1,13 +1,9 @@
 // Stores explicit Java research preferences for the local gateway owner.
 
 import { DatabaseSync } from "node:sqlite";
+import type { JavaResearchPreferences } from "./harness-profile.ts";
 
-export type JavaResearchPreferences = {
-	architectureFirst: boolean;
-	traceCalls: boolean;
-	conciseCode: boolean;
-	interviewSummary: boolean;
-};
+export type { JavaResearchPreferences } from "./harness-profile.ts";
 
 export class MemoryEngine {
 	readonly #db: DatabaseSync;

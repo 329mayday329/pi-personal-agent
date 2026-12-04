@@ -1,12 +1,24 @@
-// Proposes, evaluates, and versions learned Java research profiles.
+// Proposes, evaluates, and deploys immutable harness profile versions.
 
 import { DatabaseSync } from "node:sqlite";
 import { type Evaluation, evaluatePreferences, RESEARCH_KEYS } from "./evaluator.ts";
-import type { JavaResearchPreferences } from "./memory-engine.ts";
+import {
+	configForJavaResearch,
+	javaResearchFromConfig,
+	mergeProfileConfigs,
+	type HarnessProfileSnapshot,
+	type HarnessProfileVersion,
+	type JavaResearchPreferences,
+	type ProfileReference,
+	type ProfileScope,
+} from "./harness-profile.ts";
+import { ProfileStore, type ProfileRecord } from "./profile-store.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 
 const TRAINING_RUNS = 20;
 const HELD_OUT_RUNS = 10;
+const OWNER_PROFILE_ID = "local-owner";
+const JAVA_RESEARCH_SCOPE: ProfileScope = { kind: "task", taskKind: "java-research" };
 const BASELINE: JavaResearchPreferences = {
 	architectureFirst: false,
 	traceCalls: false,
@@ -14,7 +26,7 @@ const BASELINE: JavaResearchPreferences = {
 	interviewSummary: false,
 };
 
-type Proposal = {
+type LegacyProposal = {
 	baseVersion: number | null;
 	profile: JavaResearchPreferences;
 	trainingIds: string[];
@@ -22,16 +34,20 @@ type Proposal = {
 	evaluation: Evaluation;
 };
 
-export type ProfileVersion = Proposal & { version: number; createdAt: number };
+type LegacyProfileRow = { version: number; created_at: number; proposal: string };
+
+type LegacySelectionRow = { version: number | null };
 
 export type EvolutionResult =
 	| { kind: "insufficient_feedback"; available: number }
 	| { kind: "unchanged" }
-	| { kind: "published" | "rejected"; candidate: ProfileVersion };
+	| { kind: "proposed"; candidate: ProfileRecord }
+	| { kind: "rejected"; candidate: ProfileRecord };
 
 export class EvolutionEngine {
 	readonly #db: DatabaseSync;
 	readonly #trajectories: TrajectoryStore;
+	readonly #profiles: ProfileStore;
 
 	constructor(databasePath: string, trajectories: TrajectoryStore) {
 		this.#trajectories = trajectories;
@@ -43,19 +59,48 @@ export class EvolutionEngine {
 			CREATE TABLE IF NOT EXISTS profile_selection (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER);
 			INSERT INTO profile_selection (id, version) VALUES (1, NULL) ON CONFLICT(id) DO NOTHING;
 		`);
+		this.#profiles = new ProfileStore(this.#db);
+		this.#migrateLegacyProfiles();
 	}
 
-	active(): ProfileVersion | null {
-		const row = this.#db.prepare(`
-			SELECT profiles.* FROM profiles JOIN profile_selection ON profile_selection.version = profiles.version
-			WHERE profile_selection.id = 1
-		`).get() as ProfileRow | undefined;
-		return row === undefined ? null : profileOf(row);
+	active(scope: ProfileScope = JAVA_RESEARCH_SCOPE): ProfileRecord | null {
+		return this.#profiles.active(scope);
 	}
 
-	history(): ProfileVersion[] {
-		return (this.#db.prepare("SELECT * FROM profiles ORDER BY version DESC LIMIT 20").all() as ProfileRow[])
-			.map(profileOf);
+	history(scope: ProfileScope = JAVA_RESEARCH_SCOPE): ProfileRecord[] {
+		return this.#profiles.history(scope);
+	}
+
+	resolve(
+		taskKind: string,
+		explicitPreferences: JavaResearchPreferences | null,
+		projectId: string | undefined,
+		now: number,
+	): HarnessProfileSnapshot {
+		const global = this.#profiles.active({ kind: "global" });
+		const user = this.#profiles.active({ kind: "user", userId: OWNER_PROFILE_ID });
+		const task = this.#profiles.active({ kind: "task", taskKind });
+		const project = projectId === undefined ? null : this.#profiles.active({ kind: "project", projectId });
+		const records = [global, user, task, project].filter((record): record is ProfileRecord => record !== null);
+		const configs = [
+			...(global === null ? [] : [global.profile.config]),
+			...(user === null ? [] : [user.profile.config]),
+			...(explicitPreferences === null ? [] : [configForJavaResearch(explicitPreferences)]),
+			...(task === null ? [] : [task.profile.config]),
+			...(project === null ? [] : [project.profile.config]),
+		];
+		const profileVersions: ProfileReference[] = records.map(({ profile }) => ({
+			profileId: profile.profileId,
+			version: profile.version,
+			scope: profile.scope,
+		}));
+		return {
+			taskKind,
+			...(projectId === undefined ? {} : { projectId }),
+			profileVersions,
+			config: mergeProfileConfigs(configs),
+			capturedAt: now,
+		};
 	}
 
 	evolve(now: number): EvolutionResult {
@@ -66,56 +111,86 @@ export class EvolutionEngine {
 		const heldOut = sample.slice(0, HELD_OUT_RUNS);
 		const training = sample.slice(HELD_OUT_RUNS);
 		const active = this.active();
-		const baseline = active?.profile ?? BASELINE;
-		const profile = learn(baseline, training.map((trace) => trace.feedback));
-		if (RESEARCH_KEYS.every((key) => profile[key] === baseline[key])) return { kind: "unchanged" };
-		const proposal: Proposal = {
-			baseVersion: active?.version ?? null,
-			profile,
+		const baseline = active === null ? BASELINE : javaResearchFromConfig(active.profile.config);
+		const preferences = learn(baseline, training.map((trace) => trace.feedback));
+		if (RESEARCH_KEYS.every((key) => preferences[key] === baseline[key])) return { kind: "unchanged" };
+		const evaluation = evaluatePreferences(baseline, preferences, heldOut.map((trace) => trace.feedback));
+		const candidate = this.#profiles.createCandidate({
+			scope: JAVA_RESEARCH_SCOPE,
+			config: mergeProfileConfigs([
+				...(active === null ? [] : [active.profile.config]),
+				configForJavaResearch(preferences),
+			]),
+			parentVersions: active === null ? [] : [referenceOf(active.profile)],
+			baseVersion: active?.profile.version ?? null,
 			trainingIds: training.map((trace) => trace.id),
 			heldOutIds: heldOut.map((trace) => trace.id),
-			evaluation: evaluatePreferences(baseline, profile, heldOut.map((trace) => trace.feedback)),
-		};
-		this.#db.exec("BEGIN IMMEDIATE");
-		try {
-			const result = this.#db.prepare("INSERT INTO profiles (created_at, proposal) VALUES (?, ?)")
-				.run(now, JSON.stringify(proposal));
-			const version = Number(result.lastInsertRowid);
-			if (proposal.evaluation.passed) this.#select(version);
-			this.#db.exec("COMMIT");
-			return {
-				kind: proposal.evaluation.passed ? "published" : "rejected",
-				candidate: { ...proposal, version, createdAt: now },
-			};
-		} catch (error) {
-			this.#db.exec("ROLLBACK");
-			throw error;
-		}
+			evaluation,
+			createdAt: now,
+		});
+		return { kind: evaluation.passed ? "proposed" : "rejected", candidate };
 	}
 
-	activate(version: number | null): boolean {
-		if (version !== null) {
-			const row = this.#db.prepare("SELECT * FROM profiles WHERE version = ?").get(version) as ProfileRow | undefined;
-			if (row === undefined || !profileOf(row).evaluation.passed) return false;
-		}
-		this.#select(version);
-		return true;
+	approve(version: number, now: number): boolean {
+		const approved = this.#profiles.approve(JAVA_RESEARCH_SCOPE, version, now);
+		if (approved) this.#syncLegacySelection(version);
+		return approved;
+	}
+
+	activate(version: number | null, now: number): boolean {
+		const deployed = this.#profiles.deploy(JAVA_RESEARCH_SCOPE, version, now);
+		if (deployed) this.#syncLegacySelection(version);
+		return deployed;
 	}
 
 	close(): void {
 		this.#db.close();
 	}
 
-	#select(version: number | null): void {
+	#migrateLegacyProfiles(): void {
+		const rows = this.#db.prepare("SELECT * FROM profiles ORDER BY version").all() as LegacyProfileRow[];
+		for (const row of rows) {
+			const proposal = JSON.parse(row.proposal) as LegacyProposal;
+			const profile: HarnessProfileVersion = {
+				profileId: "task:java-research",
+				version: row.version,
+				schemaVersion: 1,
+				scope: JAVA_RESEARCH_SCOPE,
+				parentVersions: proposal.baseVersion === null
+					? []
+					: [{ profileId: "task:java-research", version: proposal.baseVersion, scope: JAVA_RESEARCH_SCOPE }],
+				config: configForJavaResearch(proposal.profile),
+				provenance: {
+					source: "evolution",
+					trajectoryIds: [...proposal.trainingIds, ...proposal.heldOutIds],
+				},
+				createdAt: row.created_at,
+			};
+			this.#profiles.importLegacy({
+				profile,
+				candidate: {
+					status: proposal.evaluation.passed ? "approved" : "rejected",
+					baseVersion: proposal.baseVersion,
+					trainingIds: proposal.trainingIds,
+					heldOutIds: proposal.heldOutIds,
+					evaluation: proposal.evaluation,
+				},
+			});
+		}
+		const selected = this.#db.prepare("SELECT version FROM profile_selection WHERE id = 1")
+			.get() as LegacySelectionRow | undefined;
+		if (selected?.version !== null && selected?.version !== undefined) {
+			this.#profiles.importLegacyDeployment(JAVA_RESEARCH_SCOPE, selected.version, Date.now());
+		}
+	}
+
+	#syncLegacySelection(version: number | null): void {
 		this.#db.prepare("UPDATE profile_selection SET version = ? WHERE id = 1").run(version);
 	}
 }
 
-type ProfileRow = { version: number; created_at: number; proposal: string };
-
-function profileOf(row: ProfileRow): ProfileVersion {
-	// Only evolve() writes this serialized proposal.
-	return { ...(JSON.parse(row.proposal) as Proposal), version: row.version, createdAt: row.created_at };
+function referenceOf(profile: HarnessProfileVersion): ProfileReference {
+	return { profileId: profile.profileId, version: profile.version, scope: profile.scope };
 }
 
 function learn(baseline: JavaResearchPreferences, training: readonly ResearchFeedback[]): JavaResearchPreferences {

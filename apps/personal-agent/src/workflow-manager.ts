@@ -2,12 +2,13 @@
 
 import { contextFor, type TaskKind } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
+import { javaResearchFromConfig } from "./harness-profile.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
-export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; notify?: boolean };
+export type TurnInput = { message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; notify?: boolean };
 type SourceFailure = Exclude<JavaSources, { kind: "read" }> | { kind: "repository_not_configured" };
 type TurnResult = SessionTurn | SourceFailure;
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string) => Promise<TurnResult & { traceId: string }>;
@@ -22,15 +23,19 @@ export function createWorkflow(
 	return async (sessionId, turn, eventId) => {
 		const startedAt = Date.now();
 		const explicit = turn.taskKind === "java-research" ? memory.getJavaResearch() : null;
-		const active = turn.taskKind === "java-research" && explicit === null ? evolution.active() : null;
-		const preferences = explicit ?? active?.profile ?? null;
+		const profileSnapshot = evolution.resolve(turn.taskKind, explicit, turn.projectId, startedAt);
+		const preferences = turn.taskKind === "java-research" ? javaResearchFromConfig(profileSnapshot.config) : null;
+		const taskProfile = profileSnapshot.profileVersions.find(
+			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
+		);
 		const record = (outcome: string) =>
 			trajectories.record({
 				sessionId,
 				eventId,
 				taskKind: turn.taskKind,
 				preferences,
-				profileVersion: active?.version,
+				profileVersion: taskProfile?.version,
+				profileSnapshot,
 				sourceCount: turn.sourcePaths.length,
 				startedAt,
 				elapsedMs: Date.now() - startedAt,

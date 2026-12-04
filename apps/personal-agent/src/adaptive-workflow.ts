@@ -32,6 +32,7 @@ export type AdaptiveProgress = {
 	history: number[];
 	feedback: Blocked[];
 	pending: PlanTask[];
+	batch: string[];
 };
 export type AdaptiveContinuation = { previous?: AdaptiveProgress; save(progress: AdaptiveProgress): void };
 
@@ -62,12 +63,13 @@ export async function runAdaptiveWorkflow(
 	let cause: PlanCause = previous?.cause ?? "initial";
 	let feedback: Blocked[] = previous?.feedback ?? [];
 	const pending = new Map(previous?.pending.map((task) => [task.id, task]));
+	let batch = previous?.batch ?? [];
 	let revision = previous?.revision ?? 1;
 	const findings = () => [...completed.values()].map(({ finding }) => finding);
 	const remainingBudget = () => policy.maxTasks - executed.size;
 	const save = () => continuation?.save({
 		position, revision, cause, feedback, pending: [...pending.values()], completed: [...completed.values()],
-		executed: [...executed], history,
+		executed: [...executed], history, batch,
 	});
 	const request = async (
 		role: DelegateRequest["role"], message: object, instructions: string, parent: number, scopedTools?: TurnTools,
@@ -103,13 +105,12 @@ export async function runAdaptiveWorkflow(
 			save();
 		}
 		const { planStep } = position;
-		while (pending.size > 0 && feedback.length === 0 && !signal.aborted) {
-			const ready = [...pending.values()].filter(({ dependsOn }) => dependsOn.every((id) => completed.has(id))).slice(0, policy.maxParallel);
-			for (const { id } of ready) {
-				pending.delete(id);
-				executed.add(id);
-			}
-			const results = await Promise.all(ready.map(async (task) => {
+		while (pending.size > 0 && (feedback.length === 0 || batch.length > 0) && !signal.aborted) {
+			const ready = batch.length === 0
+				? [...pending.values()].filter(({ dependsOn }) => dependsOn.every((id) => completed.has(id))).slice(0, policy.maxParallel)
+				: batch.map((id) => pending.get(id)!);
+			batch = ready.map(({ id }) => id);
+			await Promise.all(ready.map(async (task) => {
 				const parents = task.dependsOn.map((id) => completed.get(id)!);
 				const delegated = trace.planning({ kind: "delegate", revision, taskId: task.id }, [planStep, ...parents.map(({ stepId }) => stepId)]);
 				const started = Date.now();
@@ -133,21 +134,26 @@ export async function runAdaptiveWorkflow(
 				const stepId = trace.planning({ kind: "finding", revision, taskId: task.id, outcome: result.kind,
 					evidenceCount: result.kind === "verified" ? result.finding.evidence.length : 0 },
 					[delegated, ...trace.children(delegated)], Date.now() - started);
-				return { ...result, stepId } satisfies NodeResult;
-			}));
-			for (const result of results) {
-				history.push(result.stepId);
+				pending.delete(task.id);
+				executed.add(task.id);
+				batch = batch.filter((id) => id !== task.id);
+				history.push(stepId);
 				if (result.kind === "verified") {
-					completed.set(result.finding.taskId, result);
-					if (result.finding.followUp !== undefined) feedback.push({ taskId: result.finding.taskId, reason: result.finding.followUp });
-				} else feedback.push(result.problem);
-			}
-			if (feedback.length > 0) {
-				cause = results.some(({ kind }) => kind === "blocked") ? "blocked" : "new_evidence";
-				position = { kind: "plan" };
-				revision++;
-			}
-			save();
+					completed.set(task.id, { ...result, stepId });
+					if (result.finding.followUp !== undefined) {
+						if (feedback.length === 0) cause = "new_evidence";
+						feedback.push({ taskId: task.id, reason: result.finding.followUp });
+					}
+				} else {
+					cause = "blocked";
+					feedback.push(result.problem);
+				}
+				if (batch.length === 0 && feedback.length > 0) {
+					position = { kind: "plan" };
+					revision++;
+				}
+				save();
+			}));
 		}
 		if (feedback.length > 0 || signal.aborted) continue;
 		const reviewParent = history.at(-1)!;

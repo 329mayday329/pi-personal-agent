@@ -207,6 +207,8 @@ Profile 数据模型支持全局、用户、任务类型和项目四种作用域
 
 `GET /v1/evolution/repo-policy?projectId=shortlink` 查看候选与对照结果。用 `PUT /v1/evolution/repo-policy/active` 提交 `{"projectId":"shortlink","decision":"approve","version":1}` 部署，`{"projectId":"shortlink","decision":"rollback","version":null}` 停用。候选仅应用于该项目的新 `repo-research` 运行。
 
+策略实验也可通过 `POST /v1/evolution/task-policy` 显式指定 `taskKind`，目前支持 `java-research` 与 `repo-research`；查询使用 `GET /v1/evolution/task-policy?projectId=shortlink&taskKind=repo-research`，批准或回滚使用 `PUT /v1/evolution/task-policy/active`，请求中同样带 `taskKind`。两类研究策略按任务类型分别训练、留出验证和部署，实验任务必须使用固定源码版本并与训练任务不同。项目任务 Profile 可按任意已支持的任务类型分别保存和自动选择，包括 `repo-coding`；但自动策略学习与对照评估目前只覆盖 Java 研究和通用仓库研究，编码任务仍需先建设包含测试结果的固定基准集，不能仅凭轨迹频次自动部署策略。
+
 ## 验证
 
 ```powershell

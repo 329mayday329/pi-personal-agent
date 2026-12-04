@@ -27,6 +27,7 @@ import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
+import { PolicyEvolution } from "../src/policy-evolution.ts";
 import type { ProfileRecord } from "../src/profile-store.ts";
 import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_TEST_REQUEST, JAVA_READ, REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
 import { Scheduler, type Schedule } from "../src/scheduler.ts";
@@ -243,6 +244,8 @@ async function start(
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
 	const evolution = new EvolutionEngine(":memory:", trajectories);
+	const policyEvolution = tools === undefined || evaluateContext === undefined ? undefined :
+		new PolicyEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const dailyIntelligenceStore = new DailyIntelligenceStore(":memory:");
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
@@ -252,7 +255,7 @@ async function start(
 		? undefined : new JavaContextEvolution(evolution, trajectories, memory, () => tools, evaluateContext);
 	const server = createGateway(
 		{ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore, contextEvolution,
-			codingWorkspaces: coding?.workspaces, codingTests: coding?.tests }, TOKEN,
+			policyEvolution, codingWorkspaces: coding?.workspaces, codingTests: coding?.tests }, TOKEN,
 	)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -1037,6 +1040,60 @@ test("applies a new Profile to context, instructions, tool routing and actual co
 		assert.match(instructions[1] ?? "", /先列出关键子问题/);
 		assert.match(instructions[1] ?? "", /使用项目符号/);
 		assert.doesNotMatch(instructions[1] ?? "", /特定参考事实/);
+	} finally {
+		await running.close();
+	}
+});
+
+test("serves independently versioned project Profiles for each task kind", async () => {
+	const sessions = new SessionManager(":memory:", async () => "done");
+	const running = await start(sessions);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	const route = `${running.base}/v1/harness-profiles`;
+	const codingScope = { kind: "project-task", projectId: "shortlink-main", taskKind: "repo-coding" };
+	try {
+		const saved = await fetch(route, { method: "PUT", headers, body: JSON.stringify({
+			scope: codingScope, version: null, config: { planning: { mode: "guided" }, interaction: { format: "sections" } },
+		}) });
+		assert.equal(saved.status, 200);
+		const coding = await fetch(`${route}?kind=project-task&projectId=shortlink-main&taskKind=repo-coding`, { headers });
+		assert.equal(coding.status, 200);
+		assert.deepEqual((await coding.json() as { active: ProfileRecord }).active.profile.scope, codingScope);
+		const research = await fetch(`${route}?kind=project-task&projectId=shortlink-main&taskKind=repo-research`, { headers });
+		assert.equal(research.status, 200);
+		assert.equal((await research.json() as { active: ProfileRecord | null }).active, null);
+		const unknown = await fetch(`${route}?kind=project-task&projectId=shortlink-main&taskKind=unknown`, { headers });
+		assert.equal(unknown.status, 400);
+	} finally {
+		await running.close();
+	}
+});
+
+test("routes research policy experiments by task kind and keeps unsupported kinds out", async () => {
+	const sessions = new SessionManager(":memory:", async () => "done");
+	const tools = new ToolRouter(process.cwd());
+	const evaluate: EvaluationRuntime = async () => "done";
+	const running = await start(sessions, new MemoryEngine(":memory:"), tools, undefined, undefined, undefined, undefined, evaluate);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	try {
+		for (const taskKind of ["java-research", "repo-research"]) {
+			const response = await fetch(`${running.base}/v1/evolution/task-policy?projectId=shortlink&taskKind=${taskKind}`, { headers });
+			assert.equal(response.status, 200);
+			assert.equal((await response.json() as { active: unknown }).active, null);
+		}
+		const unsupported = await fetch(`${running.base}/v1/evolution/task-policy?projectId=shortlink&taskKind=repo-coding`, { headers });
+		assert.equal(unsupported.status, 400);
+		const invalid = await post(running.base, "/v1/evolution/task-policy", { taskKind: "repo-coding" });
+		assert.equal(invalid.status, 400);
+		const tasks = [1, 2, 3].map((line) => ({
+			id: `held-${line}`, message: `核对配置 ${line}`, sources: ["Config.java"],
+			expected: [{ path: "Config.java", line, answerText: `参数 ${line}`, sourceText: `parameter${line}` }],
+		}));
+		const experiment = await post(running.base, "/v1/evolution/task-policy", {
+			taskKind: "java-research", projectId: "shortlink", revision: "a".repeat(40), provider: "mock", model: "pinned", tasks,
+		});
+		assert.equal(experiment.status, 200);
+		assert.deepEqual(await experiment.json(), { kind: "insufficient_evidence", reviewed: 0 });
 	} finally {
 		await running.close();
 	}

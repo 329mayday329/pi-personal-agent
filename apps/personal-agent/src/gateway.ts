@@ -9,7 +9,7 @@ import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import type { JavaContextEvolution } from "./java-context-evolution.ts";
-import { contextExperimentOf, projectIdOf } from "./java-context-experiment.ts";
+import { contextExperimentOf, projectIdOf, type ResearchTaskKind } from "./java-context-experiment.ts";
 import { replayRun, type RunReview } from "./run-trace.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
@@ -242,13 +242,18 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.method === "PUT" && request.url === "/v1/evolution/java-research/active") {
 				return await changeProfile(request, response, evolution);
 			}
-			if (request.method === "POST" && (request.url === "/v1/evolution/java-context" || request.url === "/v1/evolution/repo-policy")) {
-				const kind = request.url === "/v1/evolution/java-context" ? "java" : "repository";
-				const experimenter = kind === "java" ? contextEvolution : policyEvolution;
-				if (experimenter === undefined) return json(response, 503, { error: "repository_not_configured" });
+			if (request.method === "POST" && (request.url === "/v1/evolution/java-context" ||
+				request.url === "/v1/evolution/repo-policy" || request.url === "/v1/evolution/task-policy")) {
+				const javaContext = request.url === "/v1/evolution/java-context";
 				const input = await readJson(request);
 				if (input.kind === "too_large") return json(response, 413, { error: "experiment_too_large" });
-				const experiment = input.kind === "json" ? contextExperimentOf(input.value, kind) : undefined;
+				const value = input.kind === "json" ? input.value : undefined;
+				const taskKind = javaContext ? "java-research" : request.url === "/v1/evolution/repo-policy"
+					? "repo-research" : researchTaskKindOf(value);
+				if (taskKind === undefined) return json(response, 400, { error: "invalid_experiment_task_kind" });
+				const experimenter = javaContext ? contextEvolution : policyEvolution;
+				if (experimenter === undefined) return json(response, 503, { error: "repository_not_configured" });
+				const experiment = input.kind === "json" ? contextExperimentOf(value, taskKind) : undefined;
 				if (experiment === undefined) return json(response, 400, { error: "invalid_context_experiment" });
 				try {
 					const result = await experimenter.propose(experiment);
@@ -258,16 +263,22 @@ export function createGateway(services: GatewayServices, token: string): Server 
 				}
 			}
 			if (request.method === "GET" && (request.url?.startsWith("/v1/evolution/java-context?") ||
-				request.url?.startsWith("/v1/evolution/repo-policy?"))) {
+				request.url?.startsWith("/v1/evolution/repo-policy?") || request.url?.startsWith("/v1/evolution/task-policy?"))) {
 				const projectId = new URL(request.url, "http://127.0.0.1").searchParams.get("projectId");
 				if (!projectIdOf(projectId)) return json(response, 400, { error: "invalid_project_id" });
+				const taskKind = request.url.startsWith("/v1/evolution/java-context?") ? "java-research" :
+					request.url.startsWith("/v1/evolution/repo-policy?") ? "repo-research" :
+					researchTaskKindOf({ taskKind: new URL(request.url, "http://127.0.0.1").searchParams.get("taskKind") });
+				if (taskKind === undefined) return json(response, 400, { error: "invalid_experiment_task_kind" });
 				const scope = request.url.startsWith("/v1/evolution/java-context?")
-					? { kind: "project", projectId } as const : { kind: "project-task", projectId, taskKind: "repo-research" } as const;
+					? { kind: "project", projectId } as const : { kind: "project-task", projectId, taskKind } as const;
 				return json(response, 200, { active: evolution.active(scope), candidates: evolution.history(scope) });
 			}
-			if (request.method === "PUT" && (request.url === "/v1/evolution/java-context/active" || request.url === "/v1/evolution/repo-policy/active")) {
+			if (request.method === "PUT" && (request.url === "/v1/evolution/java-context/active" ||
+				request.url === "/v1/evolution/repo-policy/active" || request.url === "/v1/evolution/task-policy/active")) {
 				return await changeEvaluatedProfile(request, response, evolution,
-					request.url === "/v1/evolution/java-context/active" ? "java-context" : "repo-policy");
+					request.url === "/v1/evolution/java-context/active" ? "java-context" :
+						request.url === "/v1/evolution/repo-policy/active" ? "repo-policy" : "task-policy");
 			}
 			const [, traceId] = /^\/v1\/trajectories\/([^/]+)\/feedback$/.exec(request.url ?? "") ?? [];
 			if (request.method === "PUT" && traceId !== undefined) {
@@ -439,7 +450,8 @@ async function changeProfile(request: IncomingMessage, response: ServerResponse,
 }
 
 async function changeEvaluatedProfile(
-	request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine, kind: "java-context" | "repo-policy",
+	request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine,
+	kind: "java-context" | "repo-policy" | "task-policy",
 ): Promise<void> {
 	const input = await readJson(request);
 	if (input.kind === "too_large") return json(response, 413, { error: "approval_too_large" });
@@ -453,14 +465,21 @@ async function changeEvaluatedProfile(
 		return json(response, 400, { error: "invalid_profile_version" });
 	}
 	if (value.decision === "approve" && version === null) return json(response, 400, { error: "invalid_profile_version" });
+	const taskKind = kind === "java-context" ? "java-research" : kind === "repo-policy" ? "repo-research" : researchTaskKindOf(value);
+	if (taskKind === undefined) return json(response, 400, { error: "invalid_experiment_task_kind" });
 	const scope = kind === "java-context" ? { kind: "project", projectId: value.projectId } as const :
-		{ kind: "project-task", projectId: value.projectId, taskKind: "repo-research" } as const;
+		{ kind: "project-task", projectId: value.projectId, taskKind } as const;
 	const deployed = scope.kind === "project" ? value.decision === "approve" && version !== null
 		? evolution.approveJavaContext(value.projectId, version, now) : evolution.rollbackJavaContext(value.projectId, version, now)
 		: value.decision === "approve" && version !== null
-		? evolution.approvePolicy(value.projectId, version, now) : evolution.selectProfile(scope, version, now);
+		? evolution.approvePolicy(value.projectId, taskKind, version, now) : evolution.selectProfile(scope, version, now);
 	return deployed ? json(response, 200, { active: evolution.active(scope) }) :
 		json(response, 409, { error: "candidate_not_approvable" });
+}
+
+function researchTaskKindOf(value: unknown): ResearchTaskKind | undefined {
+	if (value === null || typeof value !== "object" || !("taskKind" in value)) return undefined;
+	return value.taskKind === "java-research" || value.taskKind === "repo-research" ? value.taskKind : undefined;
 }
 
 function feedbackOf(value: unknown): ResearchFeedback | undefined {
@@ -622,7 +641,8 @@ function messageOf(value: unknown): TurnInput | undefined {
 		return undefined;
 	}
 	const projectId: unknown = "projectId" in value ? value.projectId : undefined;
-	if (projectId !== undefined && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) {
+	if (projectId !== undefined && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512 ||
+		/[\u0000-\u001f]/.test(projectId))) {
 		return undefined;
 	}
 	const notify = "notify" in value ? value.notify : false;

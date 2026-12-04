@@ -11,7 +11,8 @@ import type { JavaSource, ToolRouter } from "./tool-router.ts";
 
 type ExpectedFact = { answerText: string; path: string; line: number; sourceText: string };
 type BenchmarkTask = { id: string; message: string; sources: string[]; expected: ExpectedFact[] };
-export type ExperimentInput = EvaluationModel & { projectId: string; revision: string; tasks: BenchmarkTask[] };
+export type ResearchTaskKind = "java-research" | "repo-research";
+export type ExperimentInput = EvaluationModel & { taskKind: ResearchTaskKind; projectId: string; revision: string; tasks: BenchmarkTask[] };
 type Group = "baseline" | "memory" | "candidate";
 type TaskResult = {
 	group: Group; expected: number; factHits: number; evidenceHits: number; extraCitations: number;
@@ -25,11 +26,13 @@ export type ContextExperiment = {
 const ARM_ORDER: readonly Group[] = ["baseline", "memory", "candidate"];
 export const REPLY_FORMAT = "用简短事实句回答，每行一条，每条以 [仓库相对路径:行号] 标注证据。";
 
-export function contextExperimentOf(value: unknown, sourceKind: "java" | "repository" = "java"): ExperimentInput | undefined {
+export function contextExperimentOf(value: unknown, taskKind: ResearchTaskKind = "java-research"): ExperimentInput | undefined {
 	const record = objectOf(value);
 	if (record === undefined || !projectIdOf(record.projectId) || typeof record.revision !== "string" ||
 		!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(record.revision) || !modelIdentifier(record.provider) ||
-		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > 6) return undefined;
+		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > 6 ||
+		(record.taskKind !== undefined && record.taskKind !== taskKind)) return undefined;
+	const sourceKind = taskKind === "java-research" ? "java" : "repository";
 	const tasks: BenchmarkTask[] = [];
 	const sourcePath = (path: unknown): path is string =>
 		typeof path === "string" && path.length <= 300 &&
@@ -58,11 +61,11 @@ export function contextExperimentOf(value: unknown, sourceKind: "java" | "reposi
 		}
 		tasks.push({ id: task.id, message: task.message, sources, expected });
 	}
-	return { projectId: record.projectId, revision: record.revision, provider: record.provider, model: record.model, tasks };
+	return { taskKind, projectId: record.projectId, revision: record.revision, provider: record.provider, model: record.model, tasks };
 }
 
 export function projectIdOf(value: unknown): value is string {
-	return boundedText(value, 512) && value === value.trim();
+	return boundedText(value, 512) && value === value.trim() && !/[\u0000-\u001f]/.test(value);
 }
 
 export async function runContextExperiment(

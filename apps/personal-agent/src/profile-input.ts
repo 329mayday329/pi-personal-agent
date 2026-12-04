@@ -2,6 +2,7 @@
 
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import { type HarnessProfileConfig, OWNER_PROFILE_ID, type ProfileScope } from "./harness-profile.ts";
+import type { TaskKind } from "./context-engine.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
 	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
@@ -9,6 +10,7 @@ import {
 
 type Check = (value: unknown) => boolean;
 type Schema = { [key: string]: Schema | Check };
+const TASK_KINDS: readonly TaskKind[] = ["conversation", "java-research", "repo-research", "repo-coding", "calendar", "daily-intelligence"];
 const bool = (value: unknown) => typeof value === "boolean";
 const oneOf = (...values: string[]): Check => (value) => typeof value === "string" && values.includes(value);
 const integer = (min: number, max: number): Check =>
@@ -38,21 +40,26 @@ export function profileScopeOf(value: unknown): ProfileScope | undefined {
 		case "global": return { kind: "global" };
 		case "user": return { kind: "user", userId: OWNER_PROFILE_ID };
 		case "task":
-			if ("taskKind" in value && (value.taskKind === "conversation" || value.taskKind === "java-research" || value.taskKind === "calendar" ||
-				value.taskKind === "daily-intelligence" || value.taskKind === "repo-research" || value.taskKind === "repo-coding")) return { kind: "task", taskKind: value.taskKind };
+			if ("taskKind" in value && isTaskKind(value.taskKind)) return { kind: "task", taskKind: value.taskKind };
 			return undefined;
 		case "project":
-			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 && value.projectId.trim() !== "") {
+			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 &&
+				value.projectId.trim() !== "" && !/[\u0000-\u001f]/.test(value.projectId)) {
 				return { kind: "project", projectId: value.projectId.trim() };
 			}
 			return undefined;
 		case "project-task":
-			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 && value.projectId.trim() !== "" &&
-				"taskKind" in value && value.taskKind === "repo-research") {
+			if ("projectId" in value && typeof value.projectId === "string" && value.projectId.length <= 512 &&
+				value.projectId.trim() !== "" && !/[\u0000-\u001f]/.test(value.projectId) &&
+				"taskKind" in value && isTaskKind(value.taskKind)) {
 				return { kind: "project-task", projectId: value.projectId.trim(), taskKind: value.taskKind };
 			}
 	}
 	return undefined;
+}
+
+function isTaskKind(value: unknown): value is TaskKind {
+	return typeof value === "string" && TASK_KINDS.some((taskKind) => taskKind === value);
 }
 
 export function profileConfigOf(value: unknown): HarnessProfileConfig | undefined {

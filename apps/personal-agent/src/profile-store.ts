@@ -1,5 +1,6 @@
 // Persists immutable harness profile versions, candidate reviews, and deployments.
 
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Evaluation } from "./evaluator.ts";
 import type {
@@ -86,7 +87,42 @@ export class ProfileStore {
 				deployed_at INTEGER NOT NULL,
 				PRIMARY KEY(scope_kind, scope_key)
 			);
+			CREATE TABLE IF NOT EXISTS profile_scope_migrations (id INTEGER PRIMARY KEY);
 		`);
+		this.#migrateProjectTaskScopes();
+	}
+
+	#migrateProjectTaskScopes(): void {
+		if (this.#db.prepare("SELECT id FROM profile_scope_migrations WHERE id = 1").get() !== undefined) return;
+		const rows = this.#db.prepare(`
+			SELECT scope_key FROM harness_profiles WHERE scope_kind = 'project-task'
+			UNION SELECT scope_key FROM profile_deployments WHERE scope_kind = 'project-task'
+		`).all() as { scope_key: string }[];
+		const moves = rows.map(({ scope_key }, index) => ({
+			current: scope_key,
+			temporary: `scope-migration:${randomUUID()}:${index}`,
+			next: projectTaskScopeKey(scope_key, "repo-research"),
+		}));
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			for (const { current, temporary } of moves) {
+				this.#db.prepare("UPDATE harness_profiles SET scope_key = ? WHERE scope_kind = 'project-task' AND scope_key = ?")
+					.run(temporary, current);
+				this.#db.prepare("UPDATE profile_deployments SET scope_key = ? WHERE scope_kind = 'project-task' AND scope_key = ?")
+					.run(temporary, current);
+			}
+			for (const { temporary, next } of moves) {
+				this.#db.prepare("UPDATE harness_profiles SET scope_key = ? WHERE scope_kind = 'project-task' AND scope_key = ?")
+					.run(next, temporary);
+				this.#db.prepare("UPDATE profile_deployments SET scope_key = ? WHERE scope_kind = 'project-task' AND scope_key = ?")
+					.run(next, temporary);
+			}
+			this.#db.prepare("INSERT INTO profile_scope_migrations (id) VALUES (1)").run();
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	active(scope: ProfileScope): ProfileRecord | null {
@@ -273,12 +309,29 @@ function scopeKey(scope: ProfileScope): string {
 		case "project":
 			return scope.projectId;
 		case "project-task":
-			return scope.projectId;
+			return projectTaskScopeKey(scope.projectId, scope.taskKind);
 	}
 }
 
 function profileId(scope: ProfileScope): string {
+	if (scope.kind === "project-task" && scope.taskKind === "repo-research") return `${scope.kind}:${scope.projectId}`;
 	return `${scope.kind}:${scopeKey(scope)}`;
+}
+
+function projectTaskScopeKey(projectId: string, taskKind: string): string {
+	return `${projectId.length}:${projectId}:${taskKind}`;
+}
+
+function projectTaskScopeOf(scopeKeyValue: string): ProfileScope {
+	const separator = scopeKeyValue.indexOf(":");
+	const projectIdLength = Number(scopeKeyValue.slice(0, separator));
+	const projectIdStart = separator + 1;
+	const taskKindStart = projectIdStart + projectIdLength + 1;
+	return {
+		kind: "project-task",
+		projectId: scopeKeyValue.slice(projectIdStart, taskKindStart - 1),
+		taskKind: scopeKeyValue.slice(taskKindStart),
+	};
 }
 
 function recordOf(row: ProfileRow): ProfileRecord {
@@ -293,7 +346,7 @@ function recordOf(row: ProfileRow): ProfileRecord {
 			case "project":
 				return { kind: "project", projectId: row.scope_key };
 			case "project-task":
-				return { kind: "project-task", projectId: row.scope_key, taskKind: "repo-research" };
+				return projectTaskScopeOf(row.scope_key);
 		}
 	})();
 	return {

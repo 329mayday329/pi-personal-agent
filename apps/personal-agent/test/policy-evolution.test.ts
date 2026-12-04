@@ -65,14 +65,14 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 		id: `held-${line}`, message: `核对参数 ${line}`, sources: [path],
 		expected: [{ path, line, answerText: `参数 ${line}`, sourceText: ["ttl = 60", "slots = 5", "minimum = 2"][index] }],
 	}));
-	const input = contextExperimentOf({ projectId, revision, provider: "mock", model: "pinned", tasks }, "repository");
+	const input = contextExperimentOf({ projectId, revision, provider: "mock", model: "pinned", tasks }, "repo-research");
 	assert.ok(input);
 	const overlap = await service.propose({ ...input, tasks: [{ ...tasks[0], id: "train-1" }, ...tasks.slice(1)] });
 	assert.equal(overlap.kind, "task_overlap");
 	regress = true;
 	const rejected = await service.propose(input);
 	assert.equal(rejected.kind, "rejected");
-	assert.equal(evolution.approvePolicy(projectId, rejected.candidate.profile.version, 10), false);
+	assert.equal(evolution.approvePolicy(projectId, "repo-research", rejected.candidate.profile.version, 10), false);
 	regress = false;
 	calls.length = 0;
 	const result = await service.propose(input);
@@ -84,9 +84,71 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	assert.equal(experiment?.tasks[1]?.candidate.tokens, 24);
 	assert.deepEqual(result.candidate.profile.config.workflow, { execution: "parallel", maxParallel: 2 });
 	assert.equal(evolution.active(scope), null);
-	assert.ok(evolution.approvePolicy(projectId, result.candidate.profile.version, 20));
+	assert.ok(evolution.approvePolicy(projectId, "repo-research", result.candidate.profile.version, 20));
 	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.context?.memoryRanking, "source-first");
 	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.context?.memoryRanking, undefined);
 	assert.ok(evolution.selectProfile(scope, null, 22));
 	assert.equal(evolution.resolve("repo-research", null, projectId, 23).config.context?.memoryRanking, undefined);
+});
+
+test("策略学习按任务类型隔离，Java 与仓库研究各自比较并部署 Profile", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-policy-task-type-"));
+	const traces = new TrajectoryStore(":memory:");
+	const evolution = new EvolutionEngine(":memory:", traces);
+	const memory = new MemoryEngine(":memory:");
+	t.after(async () => {
+		memory.close();
+		evolution.close();
+		traces.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const path = "Config.java";
+	await writeFile(join(root, path), "class Config {\n  int ttl = 60;\n  int slots = 5;\n  int minimum = 2;\n}\n");
+	await workspaceGit(root, ["init", "--template="]);
+	await workspaceGit(root, ["add", "--", path]);
+	await workspaceGit(root, ["commit", "--no-gpg-sign", "-m", "固定 Java 评估源码"]);
+	const revision = (await workspaceGit(root, ["rev-parse", "HEAD"])).trim();
+	const projectId = "java-profile-scope";
+	const baseline = evolution.resolve("java-research", null, projectId, 1);
+	for (let index = 0; index < 3; index++) {
+		const trace = new RunTrace([], []);
+		trace.planning({ kind: "plan", revision: 1, cause: "initial", tasks: [
+			{ id: "read-a", dependsOn: [] }, { id: "read-b", dependsOn: [] },
+		] }, [1]);
+		const id = traces.record({
+			sessionId: "training", caseId: `java-train-${index}`, taskKind: "java-research",
+			taskFingerprint: taskFingerprint(`java training ${index}`), profileSnapshot: baseline, preferences: null,
+			outcome: "completed", sourceCount: 0, startedAt: index, elapsedMs: 2,
+			toolCalls: [{ name: REPO_READ, outcome: "failed", elapsedMs: 1 }],
+			run: trace.finish({ revision, clean: true }, "completed", 2),
+		});
+		assert.ok(traces.review(id, { outcome: "needs_correction", missingEvidence: true, corrections: 1 }));
+	}
+	const frozen = new ToolRouter(await realpath(root));
+	const service = new PolicyEvolution(evolution, traces, memory, () => frozen, async (_model, message, context, usage, tools) => {
+		assert.ok(tools);
+		assert.equal(tools.names[0], REPO_SEARCH);
+		const candidate = context.includes("先列出关键子问题");
+		const line = Number(message.slice(-1));
+		const sourceLine = line + 1;
+		const read = await tools.invoke(REPO_READ, { path, startLine: sourceLine, endLine: sourceLine });
+		assert.equal(read.isError, undefined);
+		usage({ tokens: candidate ? 20 : 30, costUsd: 0, costSource: "provider" });
+		if (!candidate && line === 2) return "未完成";
+		return `参数 ${line} [${path}:${sourceLine}]`;
+	});
+	const tasks = [1, 2, 3].map((line) => ({
+		id: `java-held-${line}`, message: `核对配置 ${line}`, sources: [path],
+		expected: [{ path, line: line + 1, answerText: `参数 ${line}`, sourceText: [`ttl = 60`, `slots = 5`, `minimum = 2`][line - 1]! }],
+	}));
+	const input = contextExperimentOf({ projectId, revision, provider: "mock", model: "java-model", tasks }, "java-research");
+	assert.ok(input);
+	const result = await service.propose(input);
+	assert.equal(result.kind, "proposed");
+	if (result.kind !== "proposed") throw new Error("Java research policy was not proposed");
+	assert.equal(result.candidate.candidate.evaluation.policyExperiment?.taskKind, "java-research");
+	assert.equal(evolution.active({ kind: "project-task", projectId, taskKind: "repo-research" }), null);
+	assert.ok(evolution.approvePolicy(projectId, "java-research", result.candidate.profile.version, 20));
+	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.planning?.mode, "guided");
+	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.planning?.mode, undefined);
 });

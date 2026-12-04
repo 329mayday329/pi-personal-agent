@@ -7,8 +7,8 @@ import { dirname, join } from "node:path";
 import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { applyContextPolicy, contextFor, withMemories } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
-import { type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
-import { type ExperimentInput, grade, REPLY_FORMAT } from "./java-context-experiment.ts";
+import { javaResearchFromConfig, type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
+import { type ExperimentInput, grade, REPLY_FORMAT, type ResearchTaskKind } from "./java-context-experiment.ts";
 import type { MemoryEngine } from "./memory-engine.ts";
 import type { EvaluationRuntime } from "./pi-runtime.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
@@ -23,7 +23,7 @@ type PolicyMetrics = Quality & {
 	toolCalls: number; failedTools: number; peakToolConcurrency: number; elapsedMs: number; tokens: number | null; costUsd: number | null;
 };
 export type PolicyExperiment = {
-	id: string; revision: string; provider: string; model: string;
+	id: string; taskKind: ResearchTaskKind; revision: string; provider: string; model: string;
 	tasks: { id: string; baseline: PolicyMetrics; candidate: PolicyMetrics }[];
 };
 
@@ -47,12 +47,13 @@ export class PolicyEvolution {
 	}
 
 	async propose(input: ExperimentInput) {
-		const { projectId } = input;
+		const { projectId, taskKind } = input;
 		const repository = this.#repository(projectId);
 		if (!repository) return { kind: "source_unavailable" } as const;
-		if (this.#running.has(projectId)) return { kind: "busy" } as const;
+		const runKey = `${projectId}\0${taskKind}`;
+		if (this.#running.has(runKey)) return { kind: "busy" } as const;
 		const reviewed = new Map<string, Trajectory>();
-		for (const run of this.#trajectories.reviewedRuns("repo-research", 100)) {
+		for (const run of this.#trajectories.reviewedRuns(taskKind, 100)) {
 			if (run.profileSnapshot?.projectId === projectId && run.outcome === "completed" &&
 				run.taskFingerprint !== undefined && !reviewed.has(run.taskFingerprint)) reviewed.set(run.taskFingerprint, run);
 		}
@@ -62,27 +63,29 @@ export class PolicyEvolution {
 		}
 		const training = [...reviewed.values()].slice(0, 30);
 		if (training.length < 3) return { kind: "insufficient_evidence", reviewed: training.length } as const;
-		const baseline = this.#evolution.resolve("repo-research", null, projectId, Date.now());
+		const preferences = taskKind === "java-research" ? this.#memory.getJavaResearch() : null;
+		const baseline = this.#evolution.resolve(taskKind, preferences, projectId, Date.now());
 		const changes = learnPolicy(baseline.config, training);
 		if (Object.keys(changes).length === 0) return { kind: "unchanged" } as const;
-		this.#running.add(projectId);
+		this.#running.add(runKey);
 		try {
 			const result = await this.#compare(input, repository, baseline.config, mergeProfileConfigs([baseline.config, changes]));
 			if (result.kind !== "evaluated") return result;
-			const candidate = this.#evolution.proposePolicy(projectId, baseline, changes, training.map(({ id }) => id),
+			const candidate = this.#evolution.proposePolicy(projectId, taskKind, baseline, changes, training.map(({ id }) => id),
 				result.experiment, result.passed, Date.now());
 			return candidate === undefined ? { kind: "base_changed" } as const :
 				{ kind: result.passed ? "proposed" : "rejected", candidate } as const;
 		} finally {
-			this.#running.delete(projectId);
+			this.#running.delete(runKey);
 		}
 	}
 
 	async #compare(input: ExperimentInput, repository: ToolRouter, baseline: HarnessProfileConfig, candidate: HarnessProfileConfig) {
-		const { revision, provider, model, projectId } = input;
+		const { taskKind, revision, provider, model, projectId } = input;
 		const modelId = { provider, model };
-		const experiment: PolicyExperiment = { id: randomUUID(), revision, provider, model, tasks: [] };
+		const experiment: PolicyExperiment = { id: randomUUID(), taskKind, revision, provider, model, tasks: [] };
 		const configs = { baseline, candidate };
+		const repositoryTools = repository.repositoryTools();
 		const prepared = [];
 		for (const task of input.tasks) {
 			const files = await repository.filesAtRevision(revision, task.sources).catch(() => undefined);
@@ -94,12 +97,16 @@ export class PolicyEvolution {
 			const context = (config: HarnessProfileConfig) => {
 				const { memoryRanking, memoryLimit = 6 } = config.context ?? {};
 				const memories = memoryLimit === 0 ? [] :
-					this.#memory.longTerm.retrieve("repo-research", projectId, task.message, memoryRanking).slice(0, memoryLimit);
-				return memories.map(({ entry }) => entry);
+					this.#memory.longTerm.retrieve(taskKind, projectId, task.message, memoryRanking).slice(0, memoryLimit);
+				const preferences = taskKind === "java-research"
+					? this.#memory.getJavaResearch() ?? javaResearchFromConfig(config) : null;
+				const instructions = applyContextPolicy(contextFor(taskKind, preferences, memoryRanking), config,
+					resolvePolicy(config, repositoryTools).tools);
+				return withMemories(instructions, memories.map(({ entry }) => entry)) ?? "";
 			};
-			prepared.push({ task, files, memories: { baseline: context(baseline), candidate: context(candidate) } });
+			prepared.push({ task, files, contexts: { baseline: context(baseline), candidate: context(candidate) } });
 		}
-		for (const [index, { task, files, memories }] of prepared.entries()) {
+		for (const [index, { task, files, contexts }] of prepared.entries()) {
 			const temp = await mkdtemp(join(tmpdir(), "personal-policy-"));
 			try {
 				for (const { path, content } of files) {
@@ -111,7 +118,7 @@ export class PolicyEvolution {
 				const execute = async (arm: Arm): Promise<PolicyMetrics> => {
 					const config = configs[arm];
 					const policy = resolvePolicy(config, repoTools);
-					const context = withMemories(applyContextPolicy(contextFor("repo-research", null), config, policy.tools), memories[arm]) ?? "";
+					const context = contexts[arm];
 					const gate = new ConcurrentWork(policy.maxParallel);
 					const usage: ModelUsage[] = [];
 					const sample = (value: ModelUsage) => usage.push(value);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DailyIntelligence } from "../src/daily-intelligence.ts";
+import { DailyIntelligence, renderDailyIntelligenceReport } from "../src/daily-intelligence.ts";
 import { shanghaiDate, todayNineInShanghai } from "../src/daily-intelligence-date.ts";
 import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { EventInbox } from "../src/event-inbox.ts";
@@ -102,6 +102,145 @@ test("keeps both source sections when one source fails and persists the report",
 	const reopened = new DailyIntelligenceStore(database);
 	try {
 		assert.equal(reopened.recent(10)[0]?.date, "2026-12-04");
+	} finally {
+		reopened.close();
+	}
+});
+
+test("scores videos with all five dimensions and keeps only the best three", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-video-score-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const store = new DailyIntelligenceStore(join(dir, "daily.sqlite"));
+	const now = Date.parse("2026-12-04T01:00:00Z");
+	const report = new DailyIntelligence(store, async () => ({ kind: "empty", reason: "没有新项目。" }), async () => ({
+		kind: "ready",
+		items: [1, 2, 3, 4].map((number) => ({
+			bvid: `BV${number}`,
+			title: `AI Agent MCP 智能体 大模型 记忆 工具编排 架构源码原理解析实现实战 ${number}`,
+			uploader: "UP 主",
+			duration: "12:30",
+			url: `https://www.bilibili.com/video/BV${number}`,
+			publishedAt: new Date(now - number * 60_000).toISOString(),
+			description: "GitHub 源码、项目文档和可复现的 Agent workflow 实现教程。论文、基准 benchmark、测评对比和演示证据。部署优化开发项目应用生产环境，提供清晰步骤与完整说明。同时提供测试数据、代码仓库链接、运行日志和对照实验结果，方便独立核对每个实现结论，并按步骤在本地环境中复现全部功能。",
+		})),
+	}));
+	try {
+		await report.run("2026-12-04", now);
+		const videos = store.get("2026-12-04")?.bilibili;
+		assert.equal(videos?.kind, "ready");
+		if (videos?.kind !== "ready") throw new Error("Expected scored Bilibili results");
+		assert.equal(videos.items.length, 3);
+		assert.equal(videos.items[0]?.bvid, "BV1");
+		for (const video of videos.items) {
+			assert.equal(video.score, 100);
+			assert.deepEqual(Object.values(video.dimensions), [30, 25, 20, 15, 10]);
+			assert.equal(video.rationale.length, 5);
+			assert.equal(video.recommendation, "new");
+		}
+		assert.match(renderDailyIntelligenceReport(store.get("2026-12-04")!), /推荐观看/);
+	} finally {
+		store.close();
+	}
+});
+
+test("delivers both sections and no watch reminder when every video is below threshold", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-low-score-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const store = new DailyIntelligenceStore(join(dir, "daily.sqlite"));
+	const now = Date.parse("2026-12-04T01:00:00Z");
+	const report = new DailyIntelligence(store, async () => ({ kind: "empty", reason: "没有新项目。" }), async () => ({
+		kind: "ready",
+		items: [{
+			bvid: "BVLOW",
+			title: "AI Agent 更新",
+			uploader: "UP 主",
+			duration: "01:00",
+			url: "https://www.bilibili.com/video/BVLOW",
+			publishedAt: new Date(now - 60_000).toISOString(),
+			description: "简单介绍。",
+		}],
+	}));
+	try {
+		const notification = await report.run("2026-12-04", now);
+		assert.match(notification, /GitHub 项目/);
+		assert.match(notification, /B 站视频/);
+		assert.doesNotMatch(notification, /推荐观看\n/);
+		assert.match(notification, /未达提醒阈值/);
+	} finally {
+		store.close();
+	}
+});
+
+test("does not repeat a BV reminder within 30 days and reuses a report after restart", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-video-reminder-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const database = join(dir, "daily.sqlite");
+	const store = new DailyIntelligenceStore(database);
+	const firstNow = Date.parse("2026-12-04T01:00:00Z");
+	let sourceCalls = 0;
+	const report = new DailyIntelligence(store, async () => ({ kind: "empty", reason: "没有新项目。" }), async () => {
+		sourceCalls++;
+		return {
+			kind: "ready",
+			items: [{
+				bvid: "BVREPEAT",
+				title: "AI Agent MCP 智能体 大模型 记忆 工具编排 架构源码原理解析实现实战",
+				uploader: "UP 主",
+				duration: "12:30",
+				url: "https://www.bilibili.com/video/BVREPEAT",
+				publishedAt: new Date(firstNow - 60_000).toISOString(),
+				description: "GitHub 源码、项目文档和可复现的 Agent workflow 实现教程。论文、基准 benchmark、测评对比和演示证据。部署优化开发项目应用生产环境，提供清晰步骤与完整说明。同时提供测试数据、代码仓库链接、运行日志和对照实验结果，方便独立核对每个实现结论，并按步骤在本地环境中复现全部功能。",
+			}],
+		};
+	});
+	try {
+		await report.run("2026-12-04", firstNow);
+		await report.run("2026-12-04", firstNow + 1_000);
+		assert.equal(sourceCalls, 1);
+		const next = new DailyIntelligence(store, async () => ({ kind: "empty", reason: "没有新项目。" }), async () => ({
+			kind: "ready",
+			items: [{
+				bvid: "BVREPEAT",
+				title: "AI Agent MCP 智能体 大模型 记忆 工具编排 架构源码原理解析实现实战",
+				uploader: "UP 主",
+				duration: "12:30",
+				url: "https://www.bilibili.com/video/BVREPEAT",
+				publishedAt: new Date(firstNow - 60_000).toISOString(),
+				description: "GitHub 源码、项目文档和可复现的 Agent workflow 实现教程。论文、基准 benchmark、测评对比和演示证据。部署优化开发项目应用生产环境，提供清晰步骤与完整说明。同时提供测试数据、代码仓库链接、运行日志和对照实验结果，方便独立核对每个实现结论，并按步骤在本地环境中复现全部功能。",
+			}],
+		}));
+		await next.run("2026-12-05", firstNow + 24 * 60 * 60 * 1000);
+		const nextVideos = store.get("2026-12-05")?.bilibili;
+		assert.equal(nextVideos?.kind, "ready");
+		if (nextVideos?.kind === "ready") assert.equal(nextVideos.items[0]?.recommendation, "already_sent");
+	} finally {
+		store.close();
+	}
+
+	const reopened = new DailyIntelligenceStore(database);
+	try {
+		const resumed = new DailyIntelligence(reopened, async () => { throw new Error("saved report should be reused"); }, async () => {
+			throw new Error("saved report should be reused");
+		});
+		const persisted = reopened.get("2026-12-04");
+		assert.ok(persisted);
+		assert.equal(await resumed.run("2026-12-04", firstNow + 5_000), renderDailyIntelligenceReport(persisted));
+		const olderThanWindow = new DailyIntelligence(reopened, async () => ({ kind: "empty", reason: "没有新项目。" }), async () => ({
+			kind: "ready",
+			items: [{
+				bvid: "BVREPEAT",
+				title: "AI Agent MCP 智能体 大模型 记忆 工具编排 架构源码原理解析实现实战",
+				uploader: "UP 主",
+				duration: "12:30",
+				url: "https://www.bilibili.com/video/BVREPEAT",
+				publishedAt: "2026-12-03T00:00:00.000Z",
+				description: "GitHub 源码、项目文档和可复现的 Agent workflow 实现教程。论文、基准 benchmark、测评对比和演示证据。部署优化开发项目应用生产环境，提供清晰步骤与完整说明。",
+			}],
+		}));
+		await olderThanWindow.run("2027-01-05", firstNow + 32 * 24 * 60 * 60 * 1000);
+		const videos = reopened.get("2027-01-05")?.bilibili;
+		assert.equal(videos?.kind, "ready");
+		if (videos?.kind === "ready") assert.equal(videos.items[0]?.recommendation, "new");
 	} finally {
 		reopened.close();
 	}

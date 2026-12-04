@@ -37,6 +37,21 @@ export class DailyIntelligenceStore {
 		`).all(limit).map((row) => JSON.parse((row as { report: string }).report) as DailyIntelligenceReport);
 	}
 
+	remindedBvids(since: number): Set<string> {
+		const reports = this.#db.prepare(`
+			SELECT report FROM daily_intelligence_reports WHERE generated_at >= ? ORDER BY generated_at DESC
+		`).all(since) as { report: string }[];
+		const bvids = new Set<string>();
+		for (const row of reports) {
+			const report = JSON.parse(row.report) as DailyIntelligenceReport;
+			if (report.bilibili.kind !== "ready") continue;
+			for (const video of report.bilibili.items) {
+				if (video.recommendation !== "below_threshold") bvids.add(video.bvid);
+			}
+		}
+		return bvids;
+	}
+
 	threshold(): number {
 		const row = this.#db.prepare("SELECT value FROM daily_intelligence_settings WHERE name = 'video_threshold'")
 			.get() as { value: number } | undefined;
@@ -44,6 +59,7 @@ export class DailyIntelligenceStore {
 	}
 
 	setThreshold(value: number): void {
+		if (!Number.isSafeInteger(value) || value < 0 || value > 100) throw new RangeError("Video threshold must be an integer between 0 and 100.");
 		this.#db.prepare(`
 			INSERT INTO daily_intelligence_settings (name, value) VALUES ('video_threshold', ?)
 			ON CONFLICT(name) DO UPDATE SET value = excluded.value

@@ -13,6 +13,8 @@ import type { Approval } from "../src/approval-store.ts";
 import { EventInbox, type PersonalEvent } from "../src/event-inbox.ts";
 import { EvolutionEngine } from "../src/evolution-engine.ts";
 import type { BilibiliBrowserClient } from "../src/daily-intelligence.ts";
+import type { DailyIntelligenceReport } from "../src/daily-intelligence.ts";
+import { DailyIntelligenceStore } from "../src/daily-intelligence-store.ts";
 import { createGateway } from "../src/gateway.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { createPiRuntime } from "../src/pi-runtime.ts";
@@ -201,10 +203,11 @@ async function start(
 	const scheduler = new Scheduler(":memory:", inbox);
 	const trajectories = new TrajectoryStore(":memory:");
 	const evolution = new EvolutionEngine(":memory:", trajectories);
+	const dailyIntelligenceStore = new DailyIntelligenceStore(":memory:");
 	const execute = createWorkflow(sessions, memory, trajectories, evolution, tools, calendar === undefined
 		? undefined
 		: { target: calendar.target, receipt: (sessionId) => inbox.approvals.receipt(sessionId) });
-	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser }, TOKEN)
+	const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, TOKEN)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
@@ -213,6 +216,7 @@ async function start(
 		base: `http://127.0.0.1:${address.port}`,
 		inbox,
 		scheduler,
+		dailyIntelligenceStore,
 		trajectories,
 		execute,
 		close: async () => {
@@ -220,6 +224,7 @@ async function start(
 			server.close();
 			await closed;
 			evolution.close();
+		dailyIntelligenceStore.close();
 			trajectories.close();
 			scheduler.close();
 			inbox.close();
@@ -355,6 +360,37 @@ test("manually starts one daily report per Beijing date and delivers it through 
 		assert.match(running.inbox.notifications.pending(10)[0].message, /^日报 \d{4}-\d{2}-\d{2}$/);
 	} finally {
 		await worker.close();
+		await running.close();
+	}
+});
+
+test("configures the video threshold and serves full daily report history", async () => {
+	const sessions = new SessionManager(":memory:", async () => "unused");
+	const running = await start(sessions);
+	try {
+		const settingsUrl = `${running.base}/v1/daily-intelligence/settings`;
+		const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+		assert.deepEqual(await (await fetch(settingsUrl, { headers })).json(), { threshold: 80 });
+		assert.equal((await fetch(settingsUrl, { method: "PUT", headers, body: JSON.stringify({ threshold: 101 }) })).status, 400);
+		assert.deepEqual(await (await fetch(settingsUrl, { method: "PUT", headers, body: JSON.stringify({ threshold: 85 }) })).json(), { threshold: 85 });
+		assert.deepEqual(await (await fetch(settingsUrl, { headers })).json(), { threshold: 85 });
+		running.dailyIntelligenceStore.save({
+			date: "2026-12-04",
+			generatedAt: 1_796_428_800_000,
+			threshold: 85,
+			github: { kind: "empty", reason: "没有合适项目。" },
+			bilibili: { kind: "empty", reason: "没有合适视频。" },
+		});
+		const history = await fetch(`${running.base}/v1/daily-intelligence/reports?limit=1`, { headers });
+		assert.equal(history.status, 200);
+		const historyBody = await history.json() as { reports: DailyIntelligenceReport[] };
+		assert.deepEqual(historyBody.reports.map((report) => report.date), ["2026-12-04"]);
+		const detail = await fetch(`${running.base}/v1/daily-intelligence/reports/2026-12-04`, { headers });
+		assert.equal(detail.status, 200);
+		const detailBody = await detail.json() as { report: DailyIntelligenceReport };
+		assert.equal(detailBody.report.threshold, 85);
+		assert.equal((await fetch(`${running.base}/v1/daily-intelligence/reports/2026-12-03`, { headers })).status, 404);
+	} finally {
 		await running.close();
 	}
 });

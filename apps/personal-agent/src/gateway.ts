@@ -11,6 +11,7 @@ import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { SessionManager } from "./session-manager.ts";
 import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
+import type { DailyIntelligenceStore } from "./daily-intelligence-store.ts";
 import { MAX_JAVA_SOURCES } from "./tool-router.ts";
 import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
@@ -28,10 +29,11 @@ type GatewayServices = {
 	evolution: EvolutionEngine;
 	execute: ExecuteTurn;
 	bilibiliBrowser?: BilibiliBrowserClient;
+	dailyIntelligenceStore: DailyIntelligenceStore;
 };
 
 export function createGateway(services: GatewayServices, token: string): Server {
-	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser } = services;
+	const { sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore } = services;
 	const expected = createHash("sha256").update(`Bearer ${token}`).digest();
 	return createServer(async (request, response) => {
 		if (request.method === "GET" && request.url === "/") {
@@ -54,6 +56,29 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			}
 			if (request.method === "POST" && request.url === "/v1/daily-intelligence/run") {
 				return json(response, 202, scheduler.triggerDailyIntelligence(Date.now()));
+			}
+			if (request.method === "GET" && request.url?.startsWith("/v1/daily-intelligence/reports")) {
+				const url = new URL(request.url, "http://127.0.0.1");
+				const date = /^\/v1\/daily-intelligence\/reports\/([0-9]{4}-[0-9]{2}-[0-9]{2})$/.exec(url.pathname)?.[1];
+				if (date !== undefined) {
+					const report = dailyIntelligenceStore.get(date);
+					return report === undefined ? json(response, 404, { error: "daily_report_not_found" }) : json(response, 200, { report });
+				}
+				if (url.pathname !== "/v1/daily-intelligence/reports") return json(response, 404, { error: "not_found" });
+				const rawLimit = url.searchParams.get("limit");
+				const limit = rawLimit === null ? 30 : Number(rawLimit);
+				if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return json(response, 400, { error: "invalid_report_limit" });
+				return json(response, 200, { reports: dailyIntelligenceStore.recent(limit) });
+			}
+			if (request.url === "/v1/daily-intelligence/settings") {
+				if (request.method === "GET") return json(response, 200, { threshold: dailyIntelligenceStore.threshold() });
+				if (request.method !== "PUT") return json(response, 405, { error: "method_not_allowed" });
+				const input = await readJson(request);
+				if (input.kind === "too_large") return json(response, 413, { error: "settings_too_large" });
+				const threshold = input.kind === "json" ? videoThresholdOf(input.value) : undefined;
+				if (threshold === undefined) return json(response, 400, { error: "invalid_video_threshold" });
+				dailyIntelligenceStore.setThreshold(threshold);
+				return json(response, 200, { threshold });
 			}
 			if (request.method === "POST" && request.url === "/v1/daily-intelligence/bilibili/login") {
 				if (bilibiliBrowser === undefined) return json(response, 503, { error: "bilibili_browser_unavailable" });
@@ -170,6 +195,14 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			json(response, 502, { error: "turn_failed" });
 		}
 	});
+}
+
+function videoThresholdOf(value: unknown): number | undefined {
+	if (value === null || typeof value !== "object" || !("threshold" in value) ||
+		typeof value.threshold !== "number" || !Number.isSafeInteger(value.threshold) || value.threshold < 0 || value.threshold > 100) {
+		return undefined;
+	}
+	return value.threshold;
 }
 
 async function memories(request: IncomingMessage, response: ServerResponse, memory: LongTermMemory, id?: string): Promise<void> {

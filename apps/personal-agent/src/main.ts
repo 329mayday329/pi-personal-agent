@@ -81,7 +81,7 @@ const execute = createWorkflow(
 		receipt: (sessionId) => inbox.approvals.receipt(sessionId),
 	},
 );
-const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser }, token);
+const server = createGateway({ sessions, memory, inbox, scheduler, trajectories, evolution, execute, bilibiliBrowser, dailyIntelligenceStore }, token);
 const listening = once(server, "listening");
 server.listen(port, "127.0.0.1");
 await listening;

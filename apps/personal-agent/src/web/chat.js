@@ -37,6 +37,8 @@ const errors = {
 	repository_not_configured: "网关启动时需通过 --repository 指定仓库。",
 	invalid_source: "请使用仓库内受支持的源码相对路径。",
 	invalid_memory: "请填写标题和内容。项目知识、进度和已交付结果需要项目 ID。",
+	invalid_memory_reason: "修改原因最多 200 个字符，且不能为空。",
+	memory_not_found: "记忆不存在。",
 	memory_candidate_not_found: "未找到该记忆候选。",
 	memory_version_conflict: "记忆已被其他操作修改。请刷新后重新编辑。",
 	source_unavailable: "读取文件失败。请检查路径和读取权限。",
@@ -94,7 +96,9 @@ memoryEditor.addEventListener("submit", async (event) => {
 	const draft = { ...fields, projectId: fields.projectId.trim() || null, taskKind: fields.taskKind || null };
 	try {
 		if (editingMemory === undefined) await post("/v1/memories", draft);
-		else await request(`/v1/memories/${editingMemory.id}`, "PUT", { ...draft, version: editingMemory.version });
+		else await request(`/v1/memories/${editingMemory.id}`, "PUT", {
+			...draft, version: editingMemory.version, reason: fields.reason.trim() || "用户编辑",
+		});
 		memoryEditor.reset();
 		await refreshMemories();
 		status.textContent = "记忆已保存。";
@@ -161,15 +165,27 @@ function memoryRow(entry) {
 	const detail = document.createElement("p");
 	detail.textContent = `项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}${entry.source ? `\n来源：${entry.source}` : ""}`;
 	const edit = document.createElement("button");
+	const showHistory = document.createElement("button");
+	const revisions = document.createElement("ol");
 	const remove = document.createElement("button");
 	edit.textContent = "编辑";
+	showHistory.textContent = "查看版本历史";
 	remove.textContent = "删除";
 	edit.addEventListener("click", () => {
 		editingMemory = entry;
-		for (const key of ["kind", "projectId", "taskKind", "title", "content", "source"]) {
+		for (const key of ["kind", "projectId", "taskKind", "title", "content", "source", "reason"]) {
 			memoryEditor.elements.namedItem(key).value = entry[key] ?? "";
 		}
 		memoryEditor.elements.namedItem("title").focus();
+	});
+	showHistory.addEventListener("click", async () => {
+		try {
+			const result = await request(`/v1/memories/${encodeURIComponent(entry.id)}/revisions`, "GET");
+			revisions.replaceChildren(...result.revisions.map(memoryRevisionRow));
+			showHistory.after(revisions);
+		} catch (error) {
+			status.textContent = error.message;
+		}
 	});
 	remove.addEventListener("click", async () => {
 		try {
@@ -181,7 +197,17 @@ function memoryRow(entry) {
 			status.textContent = error.message;
 		}
 	});
-	row.append(title, detail, edit, remove);
+	row.append(title, detail, edit, showHistory, remove);
+	return row;
+}
+
+function memoryRevisionRow(revision) {
+	const row = document.createElement("li");
+	const title = document.createElement("strong");
+	const detail = document.createElement("p");
+	title.textContent = `v${revision.version} · ${revision.reason}`;
+	detail.textContent = `${revision.title}\n${revision.content}\n修改时间：${new Date(revision.changedAt).toLocaleString("zh-CN")}`;
+	row.append(title, detail);
 	return row;
 }
 

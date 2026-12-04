@@ -165,6 +165,8 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。用 `GET /v1/memory-candidates` 查看待确认候选，用 `PUT /v1/memory-candidates/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。
 
+每条记忆的新增和修改都会保存版本快照及原因。编辑接口可附带 `reason`，省略时记录为“用户编辑”；`GET /v1/memories/<id>/revisions` 按版本顺序查看历史。旧数据会以当前内容建立迁移基线，无法还原迁移前未保存的版本。删除记忆时同时删除其修订历史。
+
 ## Java 策略进化
 
 `POST /v1/evolution/java-research` 读取最近 30 条带明确反馈的成功 Java 运行。较早的 20 条生成候选，最近的 10 条只做验证。每项学习须至少有 5 条训练标签且达到 75% 共识。每项候选变更须有至少 3 条留出标签，匹配率至少 70%，并高于现行策略。验证通过的候选进入待审批状态，不会自动影响任务。

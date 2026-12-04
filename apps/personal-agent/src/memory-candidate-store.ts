@@ -69,7 +69,7 @@ export class MemoryCandidateStore {
 			const candidate = row === undefined ? undefined : candidateOf(row);
 			if (candidate?.status === "pending") {
 				if (decision === "approve") {
-					candidate.memoryId = this.#memory.add(candidate.draft, now).id;
+					candidate.memoryId = this.#memory.add(candidate.draft, now, "用户批准记忆候选").id;
 					candidate.status = "approved";
 				} else {
 					candidate.status = "rejected";

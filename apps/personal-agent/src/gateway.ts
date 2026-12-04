@@ -128,6 +128,12 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			if (request.url === "/v1/harness-profiles" || request.url?.startsWith("/v1/harness-profiles?")) {
 				return await harnessProfiles(request, response, evolution);
 			}
+			const [, memoryRevisionId] = /^\/v1\/memories\/([^/]+)\/revisions$/.exec(request.url ?? "") ?? [];
+			if (request.method === "GET" && memoryRevisionId !== undefined) {
+				const revisions = memory.longTerm.revisions(memoryRevisionId);
+				return revisions === undefined ? json(response, 404, { error: "memory_not_found" }) :
+					json(response, 200, { revisions });
+			}
 			const memoryRoute = /^\/v1\/memories(?:\/([^/]+))?$/.exec(request.url ?? "");
 			if (memoryRoute !== null) return await memories(request, response, memory.longTerm, memoryRoute[1]);
 			if (request.method === "GET" && request.url === "/v1/memory-candidates") {
@@ -424,12 +430,16 @@ async function memories(request: IncomingMessage, response: ServerResponse, memo
 	const value = input.kind === "json" ? input.value : undefined;
 	const draft = memoryDraftOf(value);
 	if (draft === undefined) return json(response, 400, { error: "invalid_memory" });
-	if (id === undefined) return json(response, 201, memory.add(draft, Date.now()));
+	if (id === undefined) return json(response, 201, memory.add(draft, Date.now(), "用户创建"));
 	if (value === null || typeof value !== "object" || !("version" in value) ||
 		typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1) {
 		return json(response, 400, { error: "invalid_memory_version" });
 	}
-	const updated = memory.update(id, value.version, draft, Date.now());
+	const reason = "reason" in value ? value.reason : "用户编辑";
+	if (typeof reason !== "string" || reason.trim() === "" || reason.length > 200) {
+		return json(response, 400, { error: "invalid_memory_reason" });
+	}
+	const updated = memory.update(id, value.version, draft, Date.now(), reason.trim());
 	return updated === undefined ? json(response, 409, { error: "memory_version_conflict" }) : json(response, 200, updated);
 }
 

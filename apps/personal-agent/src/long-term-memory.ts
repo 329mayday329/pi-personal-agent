@@ -15,10 +15,12 @@ export type MemoryDraft = {
 	source: string;
 };
 export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt: number };
+export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, updated_at AS updatedAt";
+const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, reason, changed_at AS changedAt";
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
@@ -31,7 +33,34 @@ export class LongTermMemory {
 				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL, updated_at INTEGER NOT NULL
 			);
 			CREATE INDEX IF NOT EXISTS memory_scope ON memories(project_id, task_kind, updated_at);
+			CREATE TABLE IF NOT EXISTS memory_revisions (
+				memory_id TEXT NOT NULL, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
+				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
+				reason TEXT NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY(memory_id, version)
+			);
+			CREATE TABLE IF NOT EXISTS memory_revision_migrations (id INTEGER PRIMARY KEY);
 		`);
+		this.#migrateRevisionBaseline();
+	}
+
+	#migrateRevisionBaseline(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const migration = this.#db.prepare("SELECT id FROM memory_revision_migrations WHERE id = 1").get();
+			if (migration === undefined) {
+				this.#db.prepare(`
+					INSERT OR IGNORE INTO memory_revisions (
+						memory_id, version, kind, project_id, task_kind, title, content, source, reason, changed_at
+					)
+					SELECT id, version, kind, project_id, task_kind, title, content, source, '迁移前版本基线', updated_at FROM memories
+				`).run();
+				this.#db.prepare("INSERT INTO memory_revision_migrations (id) VALUES (1)").run();
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	recent(): MemoryEntry[] {
@@ -39,27 +68,62 @@ export class LongTermMemory {
 			.all() as MemoryEntry[];
 	}
 
-	add(draft: MemoryDraft, now: number): MemoryEntry {
+	add(draft: MemoryDraft, now: number, reason: string): MemoryEntry {
 		const id = randomUUID();
 		const { kind, projectId, taskKind, title, content, source } = draft;
-		this.#db.prepare(`
-			INSERT INTO memories (id, version, kind, project_id, task_kind, title, content, source, updated_at)
-			VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)
-		`).run(id, kind, projectId, taskKind, title, content, source, now);
-		return { ...draft, id, version: 1, updatedAt: now };
+		this.#db.exec("SAVEPOINT memory_add");
+		try {
+			this.#db.prepare(`
+				INSERT INTO memories (id, version, kind, project_id, task_kind, title, content, source, updated_at)
+				VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)
+			`).run(id, kind, projectId, taskKind, title, content, source, now);
+			this.#recordRevision(id, 1, draft, reason, now);
+			this.#db.exec("RELEASE memory_add");
+			return { ...draft, id, version: 1, updatedAt: now };
+		} catch (error) {
+			this.#db.exec("ROLLBACK TO memory_add");
+			this.#db.exec("RELEASE memory_add");
+			throw error;
+		}
 	}
 
-	update(id: string, version: number, draft: MemoryDraft, now: number): MemoryEntry | undefined {
+	update(id: string, version: number, draft: MemoryDraft, now: number, reason: string): MemoryEntry | undefined {
 		const { kind, projectId, taskKind, title, content, source } = draft;
-		return this.#db.prepare(`
-			UPDATE memories SET version = version + 1, kind = ?, project_id = ?, task_kind = ?,
-				title = ?, content = ?, source = ?, updated_at = ?
-			WHERE id = ? AND version = ? RETURNING ${SELECT}
-		`).get(kind, projectId, taskKind, title, content, source, now, id, version) as MemoryEntry | undefined;
+		this.#db.exec("SAVEPOINT memory_update");
+		try {
+			const entry = this.#db.prepare(`
+				UPDATE memories SET version = version + 1, kind = ?, project_id = ?, task_kind = ?,
+					title = ?, content = ?, source = ?, updated_at = ?
+				WHERE id = ? AND version = ? RETURNING ${SELECT}
+			`).get(kind, projectId, taskKind, title, content, source, now, id, version) as MemoryEntry | undefined;
+			if (entry !== undefined) this.#recordRevision(id, entry.version, draft, reason, now);
+			this.#db.exec("RELEASE memory_update");
+			return entry;
+		} catch (error) {
+			this.#db.exec("ROLLBACK TO memory_update");
+			this.#db.exec("RELEASE memory_update");
+			throw error;
+		}
+	}
+
+	revisions(id: string): MemoryRevision[] | undefined {
+		const exists = this.#db.prepare("SELECT id FROM memories WHERE id = ?").get(id);
+		if (exists === undefined) return undefined;
+		return this.#db.prepare(`SELECT ${REVISION_SELECT} FROM memory_revisions WHERE memory_id = ? ORDER BY version`)
+			.all(id) as MemoryRevision[];
 	}
 
 	delete(id: string): boolean {
-		return this.#db.prepare("DELETE FROM memories WHERE id = ?").run(id).changes !== 0;
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const deleted = this.#db.prepare("DELETE FROM memories WHERE id = ?").run(id).changes !== 0;
+			if (deleted) this.#db.prepare("DELETE FROM memory_revisions WHERE memory_id = ?").run(id);
+			this.#db.exec("COMMIT");
+			return deleted;
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, ranking?: MemoryRanking): MemorySelection[] {
@@ -94,6 +158,14 @@ export class LongTermMemory {
 			.sort((left, right) => right.score - left.score)
 			.slice(0, 6)
 			.map(({ entry, reasons }) => ({ entry, reasons }));
+	}
+
+	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
+		const { kind, projectId, taskKind, title, content, source } = draft;
+		this.#db.prepare(`
+			INSERT INTO memory_revisions (memory_id, version, kind, project_id, task_kind, title, content, source, reason, changed_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, reason, changedAt);
 	}
 }
 

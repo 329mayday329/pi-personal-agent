@@ -678,14 +678,24 @@ test("uses project memories across sessions and records only their IDs and versi
 
 		const route = `${running.base}/v1/memories/${id}`;
 		const update = () => fetch(route, {
-			method: "PUT", headers, body: JSON.stringify({ ...draft, version, content: "库存已分析完毕。" }),
+			method: "PUT", headers, body: JSON.stringify({
+				...draft, version, content: "库存已分析完毕。", reason: "修正订单任务状态",
+			}),
 		});
 		assert.equal((await update()).status, 200);
 		assert.equal((await update()).status, 409);
+		const history = await fetch(`${route}/revisions`, { headers });
+		assert.equal(history.status, 200);
+		const revisions = await history.json() as { revisions: { version: number; content: string; reason: string }[] };
+		assert.deepEqual(revisions.revisions.map(({ version: entryVersion, content, reason }) => [entryVersion, content, reason]), [
+			[1, "已读入口，下一步看库存。", "用户创建"],
+			[2, "库存已分析完毕。", "修正订单任务状态"],
+		]);
 		assert.equal((await prompt("store-backend")).status, 200);
 		assert.match(contexts.at(-1) ?? "", /库存已分析完毕/);
 		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, [{ id, version: version + 1 }]);
 		assert.equal((await fetch(route, { method: "DELETE", headers })).status, 200);
+		assert.equal((await fetch(`${route}/revisions`, { headers })).status, 404);
 		assert.equal((await prompt("store-backend")).status, 200);
 		assert.doesNotMatch(contexts.at(-1) ?? "", /库存/);
 		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, []);
@@ -880,12 +890,12 @@ test("evaluates pinned context variants and deploys only a verified project prof
 	memory.longTerm.add({
 		kind: "project_fact", projectId, taskKind: "java-research",
 		title: "部署说明", content: "默认 60 秒，前缀为 cache:，默认开启。", source: "Config.java",
-	}, 1);
+	}, 1, "测试记忆");
 	for (let index = 0; index < 6; index++) {
 		memory.longTerm.add({
 			kind: "preference", projectId, taskKind: "java-research",
 			title: `报告偏好 ${index}`, content: "报告使用简短列表。", source: "",
-		}, index + 2);
+		}, index + 2, "测试记忆");
 	}
 	let calls = 0;
 	let improve = false;
@@ -988,7 +998,7 @@ test("applies a new Profile to context, instructions, tool routing and actual co
 	memory.longTerm.add({
 		kind: "project_fact", projectId: "shortlink-main", taskKind: "java-research",
 		title: "跳转模块", content: "特定参考事实", source: "Link.java:10",
-	}, 1);
+	}, 1, "测试记忆");
 	const calls: string[] = [];
 	class MockTools extends ToolRouter {
 		override async invoke(name: string) {

@@ -1,0 +1,28 @@
+// Defines the private tool bridge between the Pi extension and the gateway.
+
+export const JAVA_SEARCH = "personal_java_search";
+export const JAVA_READ = "personal_java_read";
+
+export type ToolOutput = { text: string; isError?: true };
+export type ToolInvocation = { kind: "invoke"; id: number; name: string; args: unknown };
+export type TurnTools = {
+	names: readonly string[];
+	invoke(name: string, args: unknown): Promise<ToolOutput>;
+};
+
+export type ToolTrace = {
+	name: string;
+	outcome: "completed" | "failed";
+	elapsedMs: number;
+};
+
+export function toolError(text: string): ToolOutput {
+	return { text, isError: true };
+}
+
+export function isToolInvocation(value: unknown): value is ToolInvocation {
+	return value !== null && typeof value === "object" &&
+		"kind" in value && value.kind === "invoke" &&
+		"id" in value && typeof value.id === "number" && Number.isSafeInteger(value.id) &&
+		"name" in value && typeof value.name === "string" && "args" in value;
+}

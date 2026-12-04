@@ -3,7 +3,9 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import install from "../src/pi-tools.mjs";
 
 const { values } = parseArgs({
 	options: {
@@ -11,6 +13,8 @@ const { values } = parseArgs({
 		"session-id": { type: "string" },
 		"session-dir": { type: "string" },
 		"no-tools": { type: "boolean" },
+		extension: { type: "string" },
+		tools: { type: "string" },
 		"no-extensions": { type: "boolean" },
 		"no-mcp": { type: "boolean" },
 		"no-skills": { type: "boolean" },
@@ -22,7 +26,27 @@ const { values } = parseArgs({
 
 if (process.env.PERSONAL_AGENT_TOKEN) throw new Error("Gateway credential reached the fixture");
 const log = join(values["session-dir"], `${values["session-id"]}.jsonl`);
-await appendFile(log, `${JSON.stringify(await text(process.stdin))}\n`);
-const history = (await readFile(log, "utf8")).trimEnd().split("\n").map(JSON.parse);
-console.log(history.join(" → "));
-if (values["append-system-prompt"]) console.log(values["append-system-prompt"]);
+const message = await text(process.stdin);
+await appendFile(log, `${JSON.stringify(message)}\n`);
+if (message === "@follow-java-call") {
+	const registered = new Map();
+	if (values.extension !== fileURLToPath(new URL("../src/pi-tools.mjs", import.meta.url))) {
+		throw new Error("Expected the gateway tool extension.");
+	}
+	install({ registerTool: (tool) => registered.set(tool.name, tool) });
+	const call = (name, args) => {
+		if (!values.tools.split(",").includes(name)) throw new Error(`Tool not offered: ${name}`);
+		return registered.get(name).execute(name, args);
+	};
+	const search = await call("personal_java_search", { query: "start()" });
+	const evidence = search.content[0].text;
+	const [path, line] = evidence.split(":");
+	const read = await call("personal_java_read", { path, startLine: Number(line), endLine: Number(line) });
+	const denied = await call("personal_java_read", { path: "jump/Private.java", startLine: 1, endLine: 1 });
+	console.log(evidence, read.content[0].text, denied.isError, denied.content[0].text);
+	if (process.connected) process.disconnect();
+} else {
+	const history = (await readFile(log, "utf8")).trimEnd().split("\n").map(JSON.parse);
+	console.log(history.join(" → "));
+	if (values["append-system-prompt"]) console.log(values["append-system-prompt"]);
+}

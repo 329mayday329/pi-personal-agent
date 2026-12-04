@@ -158,6 +158,35 @@ test("routes only selected repository sources into the Java turn", async (contex
 	}
 });
 
+test("allows a Pi turn to search and read Java with line numbers and records the denied escape", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-tools-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const repo = join(dir, "repo");
+	await mkdir(repo);
+	await writeFile(join(repo, "Service.java"), "class Service {\n  void start() { run(); }\n}\n");
+	await writeFile(join(dir, "Private.java"), "void start() { privateData(); }");
+	await symlink(dir, join(repo, "jump"), process.platform === "win32" ? "junction" : "dir");
+	const runtime = createPiRuntime(fileURLToPath(new URL("./faux-pi.mjs", import.meta.url)), dir, dir);
+	const sessions = new SessionManager(":memory:", runtime);
+	const running = await start(sessions, new MemoryEngine(":memory:"), new ToolRouter(await realpath(repo)));
+	try {
+		const route = `/v1/sessions/${sessions.create()}/messages`;
+		const response = await post(running.base, route, { message: "@follow-java-call", taskKind: "java-research" });
+		assert.equal(response.status, 200);
+		const { reply } = (await response.json()) as { reply: string };
+		assert.match(reply, /Service\.java:2: void start\(\) \{ run\(\); \}/);
+		assert.match(reply, /2:   void start\(\) \{ run\(\); \} true invalid_source/);
+		assert.doesNotMatch(reply, /privateData/);
+		assert.deepEqual(running.trajectories.recent(1)[0].toolCalls?.map(({ name, outcome }) => [name, outcome]), [
+			["personal_java_search", "completed"],
+			["personal_java_read", "completed"],
+			["personal_java_read", "failed"],
+		]);
+	} finally {
+		await running.close();
+	}
+});
+
 async function start(sessions: SessionManager, memory = new MemoryEngine(":memory:"), tools?: ToolRouter) {
 	const inbox = new EventInbox(":memory:");
 	const scheduler = new Scheduler(":memory:", inbox);

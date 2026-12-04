@@ -1,12 +1,15 @@
-// Reads explicitly selected Java files under the operator's configured repository.
+// Routes bounded Java source searches and reads within the configured repository.
 
 import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { buffer } from "node:stream/consumers";
+import { JAVA_READ, JAVA_SEARCH, type ToolOutput, toolError } from "./runtime-tools.ts";
 
 export const MAX_JAVA_SOURCES = 8;
 const MAX_FILE_BYTES = 32 * 1024;
+const MAX_SEARCH_ENTRIES = 5000;
+const MAX_SEARCH_MATCHES = 30;
 
 type JavaSource = { path: string; content: string };
 export type JavaSources =
@@ -16,10 +19,67 @@ export type JavaSources =
 	| { kind: "source_too_large" };
 
 export class ToolRouter {
+	readonly names = [JAVA_SEARCH, JAVA_READ];
 	readonly #root: string;
 
 	constructor(canonicalRoot: string) {
 		this.#root = canonicalRoot;
+	}
+
+	async invoke(name: string, args: unknown): Promise<ToolOutput> {
+		if (args === null || typeof args !== "object") return toolError("无效的工具参数。");
+		switch (name) {
+			case JAVA_SEARCH: {
+				if (!("query" in args) || typeof args.query !== "string" || !args.query.trim() || args.query.length > 120) {
+					return toolError("搜索内容必须是 1 至 120 个字符。");
+				}
+				return this.#search(args.query);
+			}
+			case JAVA_READ: {
+				if (
+					!("path" in args) || typeof args.path !== "string" ||
+					!("startLine" in args) || typeof args.startLine !== "number" || !Number.isSafeInteger(args.startLine) ||
+					!("endLine" in args) || typeof args.endLine !== "number" || !Number.isSafeInteger(args.endLine) ||
+					args.startLine < 1 || args.endLine < args.startLine || args.endLine - args.startLine >= 150
+				) return toolError("请提供 Java 相对路径及不超过 150 行的有效范围。");
+				const source = await this.readJavaSources([args.path]);
+				if (source.kind !== "read") return toolError(source.kind);
+				const { path, content } = source.files[0];
+				const start = args.startLine;
+				const lines = content.split(/\r?\n/).slice(start - 1, args.endLine);
+				return { text: [path, ...lines.map((line, index) => `${start + index}: ${line}`)].join("\n") };
+			}
+			default:
+				return toolError("此任务未授权该工具。");
+		}
+	}
+
+	async #search(query: string): Promise<ToolOutput> {
+		const pending = [this.#root];
+		const matches: string[] = [];
+		let scanned = 0;
+		while (pending.length > 0) {
+			const directory = pending.pop()!;
+			const canonical = await realpath(directory);
+			if (canonical !== this.#root && !within(this.#root, canonical)) continue;
+			for (const entry of await readdir(canonical, { withFileTypes: true })) {
+				if (++scanned > MAX_SEARCH_ENTRIES) return { text: [...matches, "达到搜索范围上限。"].join("\n") };
+				const path = resolve(canonical, entry.name);
+				if (entry.isDirectory()) {
+					if (!entry.name.startsWith(".") && entry.name !== "node_modules") pending.push(path);
+				} else if (entry.isFile() && extname(entry.name) === ".java") {
+					const source = await this.readJavaSources([relative(this.#root, path)]);
+					if (source.kind !== "read") continue;
+					const [{ content, path: sourcePath }] = source.files;
+					for (const [index, line] of content.split(/\r?\n/).entries()) {
+						if (!line.includes(query)) continue;
+						matches.push(`${sourcePath}:${index + 1}: ${line.trim().slice(0, 240)}`);
+						if (matches.length === MAX_SEARCH_MATCHES) return { text: [...matches, "达到匹配数量上限。"].join("\n") };
+					}
+				}
+			}
+		}
+		return { text: matches.length === 0 ? "未找到匹配的 Java 源码。" : matches.join("\n") };
 	}
 
 	async readJavaSources(paths: readonly string[]): Promise<JavaSources> {

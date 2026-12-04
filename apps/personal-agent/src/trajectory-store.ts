@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
 import type { HarnessProfileSnapshot, JavaResearchPreferences } from "./harness-profile.ts";
+import type { ToolTrace } from "./runtime-tools.ts";
 
 export type ResearchFeedback = Partial<JavaResearchPreferences>;
 
@@ -14,6 +15,7 @@ export type TraceInput = {
 	preferences: JavaResearchPreferences | null;
 	profileVersion?: number;
 	profileSnapshot?: HarnessProfileSnapshot;
+	toolCalls?: ToolTrace[];
 	sourceCount: number;
 	startedAt: number;
 	elapsedMs: number;

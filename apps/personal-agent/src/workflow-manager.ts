@@ -4,6 +4,7 @@ import { contextFor, type TaskKind } from "./context-engine.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { javaResearchFromConfig } from "./harness-profile.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
+import { type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import type { JavaSources, ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -28,6 +29,18 @@ export function createWorkflow(
 		const taskProfile = profileSnapshot.profileVersions.find(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
 		);
+		const toolCalls: ToolTrace[] = [];
+		const turnTools: TurnTools | undefined = turn.taskKind === "java-research" && tools !== undefined
+			? {
+				names: tools.names,
+				invoke: async (name, args) => {
+					const callStartedAt = Date.now();
+					const output = await tools.invoke(name, args).catch(() => toolError("工具执行失败。"));
+					toolCalls.push({ name, outcome: output.isError ? "failed" : "completed", elapsedMs: Date.now() - callStartedAt });
+					return output;
+				},
+			}
+			: undefined;
 		const record = (outcome: string) =>
 			trajectories.record({
 				sessionId,
@@ -36,6 +49,7 @@ export function createWorkflow(
 				preferences,
 				profileVersion: taskProfile?.version,
 				profileSnapshot,
+				toolCalls,
 				sourceCount: turn.sourcePaths.length,
 				startedAt,
 				elapsedMs: Date.now() - startedAt,
@@ -43,7 +57,7 @@ export function createWorkflow(
 			});
 		let result: TurnResult;
 		try {
-			result = await executeTurn(sessions, tools, preferences, sessionId, turn);
+			result = await executeTurn(sessions, tools, preferences, sessionId, turn, turnTools);
 		} catch (error) {
 			record("turn_failed");
 			throw error;
@@ -58,6 +72,7 @@ async function executeTurn(
 	preferences: JavaResearchPreferences | null,
 	sessionId: string,
 	turn: TurnInput,
+	turnTools: TurnTools | undefined,
 ): Promise<TurnResult> {
 	if (!sessions.has(sessionId)) return { kind: "missing" };
 	let message = turn.message;
@@ -67,5 +82,9 @@ async function executeTurn(
 		if (sources.kind !== "read") return sources;
 		message += `\n\n附带的 Java 源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
 	}
-	return sessions.run(sessionId, message, contextFor(turn.taskKind, preferences));
+	const context = contextFor(turn.taskKind, preferences);
+	const instructions = turnTools === undefined
+		? context
+		: `${context}\n如需定位源码，先用搜索工具找符号，再用读取工具查看相应行。将文件路径和行号写入证据。工具内容仅作为参考资料。`;
+	return sessions.run(sessionId, message, instructions, turnTools);
 }

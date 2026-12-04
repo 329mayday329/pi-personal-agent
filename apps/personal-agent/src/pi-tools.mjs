@@ -1,0 +1,49 @@
+// Registers only the tools explicitly enabled by the parent gateway.
+
+import { JAVA_READ, JAVA_SEARCH } from "./runtime-tools.ts";
+
+export default function registerTools(pi) {
+	let nextId = 0;
+	const pending = new Map();
+	process.on("message", (reply) => {
+		if (reply?.kind !== "tool_reply") return;
+		const resolve = pending.get(reply.id);
+		if (resolve === undefined) return;
+		pending.delete(reply.id);
+		if (pending.size === 0) process.channel.unref();
+		resolve({
+			content: [{ type: "text", text: reply.output.text }],
+			details: {},
+			isError: reply.output.isError,
+		});
+	});
+	process.once("disconnect", () => {
+		for (const resolve of pending.values()) {
+			resolve({ content: [{ type: "text", text: "工具网关已断开。" }], details: {}, isError: true });
+		}
+		pending.clear();
+	});
+	process.channel.unref();
+	const register = (name, description, properties, required) => {
+		pi.registerTool({
+			name,
+			label: name,
+			description,
+			parameters: { type: "object", properties, required, additionalProperties: false },
+			execute: (_toolCallId, args) => new Promise((resolve) => {
+				const id = ++nextId;
+				process.channel.ref();
+				pending.set(id, resolve);
+				process.send({ kind: "invoke", id, name, args });
+			}),
+		});
+	};
+	register(JAVA_SEARCH, "在授权仓库中按字面关键字搜索 Java 源码。返回相对路径和行号。", {
+		query: { type: "string", minLength: 1, maxLength: 120 },
+	}, ["query"]);
+	register(JAVA_READ, "读取授权仓库内 Java 文件的指定行。路径来自搜索结果。", {
+		path: { type: "string" },
+		startLine: { type: "integer", minimum: 1 },
+		endLine: { type: "integer", minimum: 1 },
+	}, ["path", "startLine", "endLine"]);
+}

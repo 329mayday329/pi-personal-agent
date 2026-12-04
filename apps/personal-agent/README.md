@@ -18,7 +18,7 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry
 
 HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST /v1/sessions` 返回 `sessionId`，`POST /v1/sessions/<sessionId>/messages` 接收 `{"message":"你好"}` 并返回 `reply`。消息可选携带 `projectId`，用于匹配项目级 Profile。同一会话并行提交会返回 `409`。
 
-默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。此切片为单用户、单进程服务，执行文本轮次时关闭了工具、扩展和 MCP 接入。
+默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。服务为单用户、单进程。普通对话不开放工具，Java 研究只开放网关提供的只读工具。
 
 ## Java 研究偏好
 
@@ -31,6 +31,8 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 `GET` 可查看当前偏好，`DELETE` 可撤销。发送消息时设 `"taskKind":"java-research"`，网关将在本轮开始时读取一次偏好，将计划交给 Pi。普通对话不会加载这份配置。
 
 用 `--repository <目录>` 启动后，可以在 Java 分析的 `sourcePaths` 字段或网页的文件框里指定相对路径。每轮最多读取 8 个仓库内 `.java` 文件，单个上限 32 KiB。所选文件的路径和正文会随本轮消息进入 Pi 会话，并交给配置的模型。请只选择允许发送给该模型的文件。
+
+文件框留空时，Java 研究也可通过 `personal_java_search` 自行查找符号，再通过 `personal_java_read` 读取相关行。工具仅可读取配置仓库内的 `.java` 文件，搜索结果带相对路径和行号。工具返回的源码同样会进入模型和 Pi 会话。轨迹记录工具名称、状态和耗时。
 
 ## 异步事件
 

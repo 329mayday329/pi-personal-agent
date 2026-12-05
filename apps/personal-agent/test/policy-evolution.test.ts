@@ -32,7 +32,9 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	const revision = (await workspaceGit(root, ["rev-parse", "HEAD"])).trim();
 	const projectId = "example";
 	const scope = { kind: "project-task", projectId, taskKind: "repo-research" } as const;
-	assert.ok(evolution.saveProfile({ kind: "global" }, { context: { maxInputTokens: 60, maxOutputTokens: 10, safetyMargin: 10 } }, null, 1));
+	assert.ok(evolution.saveProfile({ kind: "global" }, {
+		context: { maxInputTokens: 60, maxOutputTokens: 10, safetyMargin: 10, memoryTokenBudget: 2_000 },
+	}, null, 1));
 	const baseline = evolution.resolve("repo-research", null, projectId, 2);
 	memory.longTerm.add({
 		kind: "semantic", projectId, taskKind: "repo-research", title: "参数检查的历史记忆",
@@ -41,6 +43,8 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	}, 3, "测试记忆");
 	for (let index = 0; index < 3; index++) {
 		const trace = new RunTrace([], []);
+		trace.setRetrieval({ level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.5,
+			disposition: "cache_miss", candidateCount: 12, fullTextCandidateCount: 8, selectedCount: 4, selectedTokenEstimate: 1_900 });
 		trace.planning({ kind: "plan", revision: 1, cause: "initial", tasks: [{ id: "a", dependsOn: [] }, { id: "b", dependsOn: [] }] }, [1]);
 		const id = traces.record({
 			sessionId: "training", caseId: `train-${index}`, taskKind: "repo-research", taskFingerprint: taskFingerprint(`training ${index}`),
@@ -93,9 +97,11 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	assert.equal(experiment?.tasks[1]?.baseline.context.compressionLevel, "hard");
 	assert.ok((experiment?.tasks[1]?.baseline.context.omittedBlockCount ?? 0) > 0);
 	assert.deepEqual(result.candidate.profile.config.workflow, { execution: "parallel", maxParallel: 2 });
+	assert.equal(result.candidate.profile.config.context?.memoryTokenBudget, 2_512);
 	assert.equal(evolution.active(scope), null);
 	assert.ok(evolution.approvePolicy(projectId, "repo-research", result.candidate.profile.version, 20));
 	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.context?.memoryRanking, "source-first");
+	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.context?.memoryTokenBudget, 2_512);
 	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.context?.memoryRanking, undefined);
 	assert.ok(evolution.selectProfile(scope, null, 22));
 	assert.equal(evolution.resolve("repo-research", null, projectId, 23).config.context?.memoryRanking, undefined);
@@ -157,6 +163,7 @@ test("策略学习按任务类型隔离，Java 与仓库研究各自比较并部
 	assert.equal(result.kind, "proposed");
 	if (result.kind !== "proposed") throw new Error("Java research policy was not proposed");
 	assert.equal(result.candidate.candidate.evaluation.policyExperiment?.taskKind, "java-research");
+	assert.equal(result.candidate.profile.config.context?.memoryTokenBudget, undefined);
 	assert.equal(evolution.active({ kind: "project-task", projectId, taskKind: "repo-research" }), null);
 	assert.ok(evolution.approvePolicy(projectId, "java-research", result.candidate.profile.version, 20));
 	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.planning?.mode, "guided");

@@ -13,7 +13,7 @@ import { DEFAULT_MEMORY_TOKEN_BUDGET, javaResearchFromConfig, type HarnessProfil
 import { type ExperimentInput, grade, REPLY_FORMAT, type ResearchTaskKind } from "./java-context-experiment.ts";
 import type { MemoryEngine } from "./memory-engine.ts";
 import type { EvaluationRuntime } from "./pi-runtime.ts";
-import { RunTrace, taskFingerprint } from "./run-trace.ts";
+import { RunTrace, taskFingerprint, type RetrievalTrace, type RunStep } from "./run-trace.ts";
 import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { type ModelUsage, REPO_READ, REPO_SEARCH, type TurnTools, toolError } from "./runtime-tools.ts";
 import { ToolRouter } from "./tool-router.ts";
@@ -224,9 +224,20 @@ export class PolicyEvolution {
 
 function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): HarnessProfileConfig {
 	const config: HarnessProfileConfig = {};
-	const missing = runs.filter(({ review }) => review?.missingEvidence).length;
+	const missingEvidenceRuns = runs.filter(({ review }) => review?.missingEvidence);
+	const missing = missingEvidenceRuns.length;
 	if (missing >= 2 && missing * 2 >= runs.length && baseline.context?.memoryRanking !== "source-first") {
 		config.context = { memoryRanking: "source-first", evidenceOrder: ["source-files", "call-chain", "architecture"] };
+	}
+	const memoryTokenBudget = baseline.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
+	if (missing >= 2 && missing * 2 >= runs.length && memoryTokenBudget < 32_000) {
+		const saturated = missingEvidenceRuns.filter(({ run }) => {
+			const selectedTokens = retrievalOf(run)?.selectedTokenEstimate;
+			return selectedTokens !== undefined && selectedTokens > 0 && selectedTokens >= memoryTokenBudget * 0.9;
+		}).length;
+		if (saturated >= 2 && saturated * 2 >= missing) {
+			config.context = { ...config.context, memoryTokenBudget: Math.min(memoryTokenBudget + 512, 32_000) };
+		}
 	}
 	const corrections = runs.filter(({ review }) => (review?.corrections ?? 0) > 0).length;
 	if (corrections >= 2 && baseline.planning?.mode !== "adaptive" && baseline.planning?.mode !== "guided") {
@@ -243,4 +254,9 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 		config.workflow = { execution: "parallel", maxParallel: 2 };
 	}
 	return config;
+}
+
+function retrievalOf(run: Trajectory["run"]): RetrievalTrace | undefined {
+	const context = run?.steps.find((step): step is Extract<RunStep, { kind: "context" }> => step.kind === "context");
+	return context?.retrieval;
 }

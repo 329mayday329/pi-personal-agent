@@ -10,6 +10,22 @@ import type { MemoryExtractionInput } from "../src/memory-extraction-job-store.t
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { MemoryExtractionJobStore } from "../src/memory-extraction-job-store.ts";
+import type { MemoryRolloutSummary } from "../src/memory-rollout-summary.ts";
+
+const summary: MemoryRolloutSummary = {
+	taskKind: "repo-research",
+	outcome: "completed",
+	elapsedMs: 120,
+	profileVersions: [1],
+	retrieval: { level: "L1", reason: "task_default", scope: "project", disposition: "cache_miss", selectedCount: 1 },
+	tools: [{ name: "personal_repo_read", outcome: "completed" }],
+	planning: {
+		plans: [{ revision: 1, cause: "initial", taskCount: 1 }],
+		delegatedTaskCount: 1,
+		findings: { verified: 1, blocked: 0, unverified: 0 },
+		qualityOutcomes: ["accepted"],
+	},
+};
 
 const input: MemoryExtractionInput = {
 	traceId: "trace-1",
@@ -18,6 +34,7 @@ const input: MemoryExtractionInput = {
 	message: "分析缓存",
 	reply: "已确认缓存 TTL。",
 	sources: [{ label: "Cache.ts", text: "const ttlSeconds = 60;" }],
+	rolloutSummary: summary,
 };
 
 test("resumes a persisted extraction job after reopening the memory database", async (context) => {
@@ -30,16 +47,23 @@ test("resumes a persisted extraction job after reopening the memory database", a
 
 	const memory = new MemoryEngine(databasePath);
 	try {
-		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async () => JSON.stringify([{
-			kind: "semantic", title: "缓存 TTL", content: "缓存 TTL 为 60 秒。",
-			sourceIndex: 2, quote: "const ttlSeconds = 60;",
-		}]));
+		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message) => {
+			const request = JSON.parse(message) as { rolloutSummary: MemoryRolloutSummary | null };
+			assert.deepEqual(request.rolloutSummary, summary);
+			return JSON.stringify([{
+				kind: "semantic", title: "缓存 TTL", content: "缓存 TTL 为 60 秒。",
+				sourceIndex: 2, quote: "const ttlSeconds = 60;",
+			}]);
+		});
 		await capture.drain();
 		assert.deepEqual(memory.extractionJobs.get(input.traceId), {
 			traceId: input.traceId, status: "completed", attempts: 1, availableAt: 100, error: null,
 		});
 		assert.deepEqual(memory.candidates.pending().map(({ traceId, draft }) => [traceId, draft.title]), [
 			[input.traceId, "缓存 TTL"],
+		]);
+		assert.deepEqual(memory.extractionJobs.recentRolloutSummaries(1), [
+			{ traceId: input.traceId, summary, createdAt: 100 },
 		]);
 	} finally {
 		memory.close();

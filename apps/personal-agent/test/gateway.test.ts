@@ -26,6 +26,7 @@ import { replayRun } from "../src/run-trace.ts";
 import type { MemoryCandidate } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
+import type { MemoryRolloutSummary } from "../src/memory-rollout-summary.ts";
 import { createPiDelegateRuntime, createPiEvaluationRuntime, createPiRuntime, type EvaluationRuntime } from "../src/pi-runtime.ts";
 import { PolicyEvolution } from "../src/policy-evolution.ts";
 import type { ProfileRecord } from "../src/profile-store.ts";
@@ -755,7 +756,12 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message, systemContext) => {
 			assert.match(systemContext, /episodic/);
 			assert.doesNotMatch(systemContext, /task_progress/);
-			const { sources } = JSON.parse(message) as { sources: { label: string; text: string }[] };
+			const { sources, rolloutSummary } = JSON.parse(message) as {
+				sources: { label: string; text: string }[]; rolloutSummary: MemoryRolloutSummary;
+			};
+			assert.equal(rolloutSummary.taskKind, "java-research");
+			assert.equal(rolloutSummary.outcome, "completed");
+			assert.doesNotMatch(JSON.stringify(rolloutSummary), /Cache\.java|ttlSeconds/);
 			extractionCount++;
 			if (sources[0].text !== preference) return "[]";
 			assert.equal(sources[2].label, "Cache.java");

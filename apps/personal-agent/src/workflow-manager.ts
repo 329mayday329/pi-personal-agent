@@ -23,6 +23,7 @@ import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./mem
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { JAVA_READ, JAVA_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
+import { memoryRolloutSummaryOf } from "./memory-rollout-summary.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -208,7 +209,7 @@ export function createWorkflow(
 		const record = async (outcome: string) => {
 			const elapsedMs = Date.now() - startedAt;
 			const run = steps.finish(await repository ?? null, outcome, elapsedMs);
-			return trajectories.record({
+			const trace = {
 				sessionId,
 				eventId,
 				caseId: turn.caseId,
@@ -226,13 +227,20 @@ export function createWorkflow(
 				run,
 				taskFingerprint: repositoryTask ? taskFingerprint(turn.message) : undefined,
 				workspace: workspace?.reference,
-			});
+			};
+			const traceId = trajectories.record(trace);
+			return {
+				traceId,
+				rolloutSummary: memoryRolloutSummaryOf(
+					turn.taskKind, outcome, elapsedMs, profileSnapshot.profileVersions.map(({ version }) => version), run,
+				),
+			};
 		};
 		let result: TurnResult;
 		try {
 			const snapshot = policy.planningMode === "adaptive" && eventId !== undefined ? await repository : undefined;
 			if (previous !== undefined && (!snapshot?.clean || snapshot.revision !== previous.revision)) {
-				return { kind: "adaptive_source_changed", traceId: await record("adaptive_source_changed") };
+				return { kind: "adaptive_source_changed", traceId: (await record("adaptive_source_changed")).traceId };
 			}
 			const continuation: AdaptiveContinuation | undefined =
 				eventId !== undefined && lease !== undefined && checkpoints !== undefined && snapshot?.clean
@@ -324,14 +332,15 @@ export function createWorkflow(
 			await record("turn_failed");
 			throw error;
 		}
-		const traceId = await record(result.kind);
+		const { traceId, rolloutSummary } = await record(result.kind);
 		if (result.kind === "completed" && eventId !== undefined && lease !== undefined && checkpoints?.get(eventId)?.kind === "planning") {
 			checkpoints.save(eventId, lease, { kind: "delivered", traceId, reply: result.reply });
 		}
 		if (result.kind === "completed" && capture !== undefined) {
 			const snapshot = await repository;
 			capture.queue.enqueue({ traceId, projectId: capture.projectId, taskKind: capture.taskKind, message: turn.message,
-				reply: result.reply, sourceRevision: !coding && snapshot?.clean ? snapshot.revision : null, sources: capture.sources });
+				reply: result.reply, sourceRevision: !coding && snapshot?.clean ? snapshot.revision : null,
+				sources: capture.sources, rolloutSummary });
 		}
 		return { ...result, traceId, workspace: workspace?.reference };
 	};

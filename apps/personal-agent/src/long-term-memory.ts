@@ -19,9 +19,10 @@ export type MemoryDraft = {
 	sourceRef: string | null;
 	sourceQuote: string;
 	sourceRevision: string | null;
+	expiresAt?: number | null;
 };
-export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt: number };
-export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
+export type MemoryEntry = MemoryDraft & { expiresAt: number | null; id: string; version: number; updatedAt: number };
+export type MemoryRevision = MemoryDraft & { expiresAt: number | null; memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 export type MemoryRetrievalMetrics = {
@@ -69,9 +70,9 @@ type ResolvedMemoryRetrieval = {
 };
 type MemoryScopeBucket = { where: string; parameters: (string | null)[] };
 
-const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
-const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.updated_at AS updatedAt";
-const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, reason, changed_at AS changedAt";
+const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, expires_at AS expiresAt, updated_at AS updatedAt";
+const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.expires_at AS expiresAt, m.updated_at AS updatedAt";
+const REVISION_SELECT = "memory_id AS memoryId, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, expires_at AS expiresAt, reason, changed_at AS changedAt";
 const MAX_RETRIEVAL_CANDIDATES = 60;
 const MAX_SELECTED_MEMORIES = 6;
 const RETRIEVAL_CACHE_CAPACITY = 256;
@@ -93,13 +94,14 @@ export class LongTermMemory {
 				id TEXT PRIMARY KEY, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
 				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
 				source_type TEXT NOT NULL DEFAULT 'user', source_ref TEXT, source_quote TEXT NOT NULL DEFAULT '',
-				source_revision TEXT, updated_at INTEGER NOT NULL
+				source_revision TEXT, expires_at INTEGER, updated_at INTEGER NOT NULL
 			);
 			CREATE INDEX IF NOT EXISTS memory_scope ON memories(project_id, task_kind, updated_at);
 			CREATE TABLE IF NOT EXISTS memory_revisions (
 				memory_id TEXT NOT NULL, version INTEGER NOT NULL, kind TEXT NOT NULL, project_id TEXT,
 				task_kind TEXT, title TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL,
 				source_type TEXT NOT NULL DEFAULT 'user', source_ref TEXT, source_quote TEXT NOT NULL DEFAULT '', source_revision TEXT,
+				expires_at INTEGER,
 				reason TEXT NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY(memory_id, version)
 			);
 			CREATE TABLE IF NOT EXISTS memory_revision_migrations (id INTEGER PRIMARY KEY);
@@ -107,6 +109,7 @@ export class LongTermMemory {
 			CREATE TABLE IF NOT EXISTS memory_provenance_migrations (id INTEGER PRIMARY KEY);
 		`);
 		this.#migrateProvenanceColumns();
+		this.#migrateExpiryColumns();
 		this.#migrateRevisionBaseline();
 		this.#migrateMemoryLayers();
 		this.#migrateMemoryProvenance();
@@ -125,6 +128,15 @@ export class LongTermMemory {
 		}
 	}
 
+	#migrateExpiryColumns(): void {
+		for (const table of ["memories", "memory_revisions"] as const) {
+			const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+			if (!columns.some(({ name }) => name === "expires_at")) {
+				this.#db.exec(`ALTER TABLE ${table} ADD COLUMN expires_at INTEGER`);
+			}
+		}
+	}
+
 	#migrateRevisionBaseline(): void {
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
@@ -133,10 +145,10 @@ export class LongTermMemory {
 				this.#db.prepare(`
 					INSERT OR IGNORE INTO memory_revisions (
 						memory_id, version, kind, project_id, task_kind, title, content, source,
-						source_type, source_ref, source_quote, source_revision, reason, changed_at
+						source_type, source_ref, source_quote, source_revision, expires_at, reason, changed_at
 					)
 					SELECT id, version, kind, project_id, task_kind, title, content, source,
-						source_type, source_ref, source_quote, source_revision, '迁移前版本基线', updated_at FROM memories
+						source_type, source_ref, source_quote, source_revision, expires_at, '迁移前版本基线', updated_at FROM memories
 				`).run();
 				this.#db.prepare("INSERT INTO memory_revision_migrations (id) VALUES (1)").run();
 			}
@@ -251,6 +263,7 @@ export class LongTermMemory {
 	}
 
 	recent(): MemoryEntry[] {
+		this.pruneExpired(Date.now());
 		return this.#db.prepare(`SELECT ${SELECT} FROM memories ORDER BY updated_at DESC, rowid DESC LIMIT 100`)
 			.all() as MemoryEntry[];
 	}
@@ -265,8 +278,8 @@ export class LongTermMemory {
 	resolveCurrent(references: readonly MemoryReference[]): MemoryEntry[] | undefined {
 		if (references.length === 0) return [];
 		const placeholders = references.map(() => "?").join(", ");
-		const rows = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders})`)
-			.all(...references.map(({ id }) => id)) as MemoryEntry[];
+		const rows = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders}) AND (expires_at IS NULL OR expires_at > ?)`)
+			.all(...references.map(({ id }) => id), Date.now()) as MemoryEntry[];
 		const entries = new Map(rows.map((entry) => [entry.id, entry]));
 		const resolved: MemoryEntry[] = [];
 		for (const reference of references) {
@@ -285,13 +298,14 @@ export class LongTermMemory {
 			this.#db.prepare(`
 				INSERT INTO memories (
 					id, version, kind, project_id, task_kind, title, content, source,
-					source_type, source_ref, source_quote, source_revision, updated_at
-				) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`).run(id, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, now);
+					source_type, source_ref, source_quote, source_revision, expires_at, updated_at
+				) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`).run(id, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote,
+				sourceRevision, draft.expiresAt ?? null, now);
 			this.#recordRevision(id, 1, draft, reason, now);
 			this.#db.exec("RELEASE memory_add");
 			this.#invalidateRetrievalCache();
-			return { ...draft, id, version: 1, updatedAt: now };
+			return { ...draft, expiresAt: draft.expiresAt ?? null, id, version: 1, updatedAt: now };
 		} catch (error) {
 			this.#db.exec("ROLLBACK TO memory_add");
 			this.#db.exec("RELEASE memory_add");
@@ -305,9 +319,11 @@ export class LongTermMemory {
 		try {
 			const entry = this.#db.prepare(`
 				UPDATE memories SET version = version + 1, kind = ?, project_id = ?, task_kind = ?,
-					title = ?, content = ?, source = ?, source_type = ?, source_ref = ?, source_quote = ?, source_revision = ?, updated_at = ?
-				WHERE id = ? AND version = ? RETURNING ${SELECT}
-			`).get(kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, now, id, version) as MemoryEntry | undefined;
+					title = ?, content = ?, source = ?, source_type = ?, source_ref = ?, source_quote = ?, source_revision = ?,
+					expires_at = ?, updated_at = ?
+				WHERE id = ? AND version = ? AND (expires_at IS NULL OR expires_at > ?) RETURNING ${SELECT}
+			`).get(kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision,
+				draft.expiresAt ?? null, now, id, version, now) as MemoryEntry | undefined;
 			if (entry !== undefined) this.#recordRevision(id, entry.version, draft, reason, now);
 			this.#db.exec("RELEASE memory_update");
 			if (entry !== undefined) this.#invalidateRetrievalCache();
@@ -320,10 +336,22 @@ export class LongTermMemory {
 	}
 
 	revisions(id: string): MemoryRevision[] | undefined {
-		const exists = this.#db.prepare("SELECT id FROM memories WHERE id = ?").get(id);
-		if (exists === undefined) return undefined;
-		return this.#db.prepare(`SELECT ${REVISION_SELECT} FROM memory_revisions WHERE memory_id = ? ORDER BY version`)
+		const revisions = this.#db.prepare(`SELECT ${REVISION_SELECT} FROM memory_revisions WHERE memory_id = ? ORDER BY version`)
 			.all(id) as MemoryRevision[];
+		return revisions.length === 0 ? undefined : revisions;
+	}
+
+	pruneExpired(now: number): number {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			const removed = Number(this.#db.prepare("DELETE FROM memories WHERE expires_at IS NOT NULL AND expires_at <= ?").run(now).changes);
+			this.#db.exec("COMMIT");
+			if (removed > 0) this.#invalidateRetrievalCache();
+			return removed;
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	delete(id: string): boolean {
@@ -380,10 +408,10 @@ export class LongTermMemory {
 		const candidates = memoryScope === "all"
 			? this.#db.prepare(`
 				SELECT ${SELECT} FROM memories
-				WHERE ${scope.where}
+				WHERE ${scope.where} AND (expires_at IS NULL OR expires_at > ?)
 				ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT ?
-			`).all(...scope.parameters, candidateLimit) as MemoryEntry[]
-			: this.#scopedCandidates(memoryScope, projectId, taskKind, options.memoryKind, candidateLimit);
+			`).all(...scope.parameters, now, candidateLimit) as MemoryEntry[]
+			: this.#scopedCandidates(memoryScope, projectId, taskKind, options.memoryKind, candidateLimit, now);
 		const candidateQueryMs = candidateStartedAt === undefined ? 0 : performance.now() - candidateStartedAt;
 		const fullTextStartedAt = measuredAt === undefined ? undefined : performance.now();
 		const fullTextQuery = fullTextQueryOf(message);
@@ -392,10 +420,10 @@ export class LongTermMemory {
 		const fullTextCandidates = fullTextQuery === undefined ? [] : this.#db.prepare(`
 			SELECT ${SEARCH_SELECT} FROM memory_search
 			CROSS JOIN memories AS m ON m.rowid = memory_search.rowid
-			WHERE memory_search MATCH ? AND ${fullTextScope.where}
+			WHERE memory_search MATCH ? AND ${fullTextScope.where} AND (m.expires_at IS NULL OR m.expires_at > ?)
 			ORDER BY bm25(memory_search, 4.0, 1.0, 0.5), m.updated_at DESC, m.rowid DESC
 			LIMIT ?
-		`).all(fullTextQuery, ...fullTextScope.parameters, candidateLimit) as MemoryEntry[];
+		`).all(fullTextQuery, ...fullTextScope.parameters, now, candidateLimit) as MemoryEntry[];
 		const fullTextQueryMs = fullTextStartedAt === undefined ? 0 : performance.now() - fullTextStartedAt;
 		const rankingStartedAt = measuredAt === undefined ? undefined : performance.now();
 		const fullTextRanks = new Map(fullTextCandidates.map(({ id }, rank) => [id, rank]));
@@ -464,8 +492,8 @@ export class LongTermMemory {
 		if (cached === undefined) return undefined;
 		if (cached.selections.length === 0) return { ...cached, selections: [] };
 		const placeholders = cached.selections.map(() => "?").join(", ");
-		const current = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders})`)
-			.all(...cached.selections.map(({ id }) => id)) as MemoryEntry[];
+		const current = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders}) AND (expires_at IS NULL OR expires_at > ?)`)
+			.all(...cached.selections.map(({ id }) => id), now) as MemoryEntry[];
 		const entries = new Map(current.map((entry) => [entry.id, entry]));
 		const selections: MemorySelection[] = [];
 		for (const reference of cached.selections) {
@@ -485,6 +513,7 @@ export class LongTermMemory {
 		taskKind: TaskKind,
 		memoryKind: MemoryKind | undefined,
 		candidateLimit: number,
+		now: number,
 	): MemoryEntry[] {
 		const candidates: MemoryEntry[] = [];
 		for (const bucket of memoryScopeBuckets(memoryScope, projectId, taskKind, memoryKind)) {
@@ -492,9 +521,9 @@ export class LongTermMemory {
 			if (remaining === 0) return candidates;
 			const matches = this.#db.prepare(`
 				SELECT ${SELECT} FROM memories
-				WHERE ${bucket.where}
+				WHERE ${bucket.where} AND (expires_at IS NULL OR expires_at > ?)
 				ORDER BY updated_at DESC, rowid DESC LIMIT ?
-			`).all(...bucket.parameters, remaining) as MemoryEntry[];
+			`).all(...bucket.parameters, now, remaining) as MemoryEntry[];
 			candidates.push(...matches);
 		}
 		return candidates;
@@ -509,9 +538,10 @@ export class LongTermMemory {
 		this.#db.prepare(`
 			INSERT INTO memory_revisions (
 				memory_id, version, kind, project_id, task_kind, title, content, source,
-				source_type, source_ref, source_quote, source_revision, reason, changed_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, reason, changedAt);
+				source_type, source_ref, source_quote, source_revision, expires_at, reason, changed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote,
+			sourceRevision, draft.expiresAt ?? null, reason, changedAt);
 	}
 }
 
@@ -652,6 +682,7 @@ export function memoryDraftOf(value: unknown): MemoryDraft | undefined {
 		typeof source === "string" && source.trim() !== "" ? source.trim() : null;
 	const sourceQuote = "sourceQuote" in value ? value.sourceQuote : "";
 	const sourceRevision = "sourceRevision" in value ? value.sourceRevision : null;
+	const expiresAt = "expiresAt" in value ? value.expiresAt : null;
 	if (
 		(projectId !== null && (typeof projectId !== "string" || projectId.trim() === "" || projectId.length > 512)) ||
 		(projectId === null && value.kind !== "profile" && value.kind !== "procedural") ||
@@ -664,8 +695,9 @@ export function memoryDraftOf(value: unknown): MemoryDraft | undefined {
 		(sourceRef !== null && (typeof sourceRef !== "string" || sourceRef.trim() === "" || sourceRef.length > 512)) ||
 		typeof sourceQuote !== "string" || sourceQuote.length > 1000 ||
 		(sourceRevision !== null && (typeof sourceRevision !== "string" || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(sourceRevision)))
+		|| (expiresAt !== null && (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt < 0))
 	) return undefined;
 	return { kind: value.kind, projectId: projectId?.trim() ?? null, taskKind, title: value.title.trim(),
 		content: value.content.trim(), source: source.trim(), sourceType, sourceRef: sourceRef?.trim() ?? null,
-		sourceQuote: sourceQuote.trim(), sourceRevision };
+		sourceQuote: sourceQuote.trim(), sourceRevision, expiresAt };
 }

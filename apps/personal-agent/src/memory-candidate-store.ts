@@ -90,12 +90,13 @@ export class MemoryCandidateStore {
 			"INSERT INTO memory_candidates (id, trace_id, project_id, task_kind, kind, title, content, evidence)",
 			"SELECT ?, ?, ?, ?, ?, ?, ?, ?",
 			"WHERE NOT EXISTS (SELECT 1 FROM memories",
-			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content = ?)",
+			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content = ?",
+			"AND (expires_at IS NULL OR expires_at > ?))",
 			"ON CONFLICT DO NOTHING",
 		].join("\n"));
 		for (const { draft, evidence } of proposals) {
 			insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content, JSON.stringify(evidence),
-				projectId, taskKind, draft.kind, draft.title, draft.content);
+				projectId, taskKind, draft.kind, draft.title, draft.content, Date.now());
 		}
 	}
 
@@ -138,8 +139,9 @@ export class MemoryCandidateStore {
 		const approved = this.#db.prepare([
 			"SELECT id, content FROM memories",
 			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content <> ?",
+			"AND (expires_at IS NULL OR expires_at > ?)",
 			"ORDER BY rowid DESC LIMIT 20",
-		].join("\n")).all(row.project_id, row.task_kind, row.kind, row.title, row.content) as { id: string; content: string }[];
+		].join("\n")).all(row.project_id, row.task_kind, row.kind, row.title, row.content, Date.now()) as { id: string; content: string }[];
 		return [
 			...pending.map(({ id, content }) => ({ kind: "pending_candidate" as const, id, content })),
 			...approved.map(({ id, content }) => ({ kind: "approved_memory" as const, id, content })),

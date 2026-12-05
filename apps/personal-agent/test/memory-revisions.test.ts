@@ -27,7 +27,7 @@ test("preserves memory revision reasons and migrates the current legacy version"
 	assert.deepEqual(memory.revisions("legacy")?.map((revision) => ({ ...revision })), [{
 		memoryId: "legacy", version: 4, kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",
 		title: "旧事实", content: "当前内容", source: "Cache.ts:4", sourceType: "source", sourceRef: "Cache.ts:4",
-		sourceQuote: "", sourceRevision: null, reason: "迁移前版本基线", changedAt: 40,
+		sourceQuote: "", sourceRevision: null, expiresAt: null, reason: "迁移前版本基线", changedAt: 40,
 	}]);
 	const revisedDraft = {
 		kind: "semantic", projectId: "shortlink-main", taskKind: "repo-research",

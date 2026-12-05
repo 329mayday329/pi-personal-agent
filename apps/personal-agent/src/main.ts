@@ -104,6 +104,7 @@ const sessions = new SessionManager(
 	createPiRuntime(piEntry, sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
+memory.longTerm.pruneExpired(Date.now());
 const memoryCapture = new MemoryCapture(memory.extractionJobs, memory.rawMemories, memory.candidates, createPiPrompt(piEntry, process.cwd()));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
@@ -188,12 +189,14 @@ async function openRepository(path: string): Promise<ToolRouter> {
 	return new ToolRouter(directory);
 }
 const timer = setInterval(() => scheduler.tick(Date.now()), 1000);
+const memoryCleanupTimer = setInterval(() => memory.longTerm.pruneExpired(Date.now()), 60 * 60 * 1000);
 console.log("Personal Agent gateway listening", server.address());
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => server.close());
 try {
 	await Promise.race([closed, worker.done, memoryWorker.done]);
 } finally {
 	clearInterval(timer);
+	clearInterval(memoryCleanupTimer);
 	if (server.listening) server.close();
 	try {
 		await Promise.all([closed, worker.close(), memoryWorker.close(), mailWatcher?.close(), bilibiliBrowser.close()]);

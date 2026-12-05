@@ -101,7 +101,13 @@ memoryEditor.addEventListener("reset", () => { editingMemory = undefined; });
 memoryEditor.addEventListener("submit", async (event) => {
 	event.preventDefault();
 	const fields = Object.fromEntries(new FormData(memoryEditor));
-	const draft = { ...fields, projectId: fields.projectId.trim() || null, taskKind: fields.taskKind || null };
+	const expiration = fields.expiresAt.trim();
+	const draft = {
+		...fields,
+		projectId: fields.projectId.trim() || null,
+		taskKind: fields.taskKind || null,
+		expiresAt: expiration === "" ? null : Date.parse(expiration),
+	};
 	try {
 		if (editingMemory === undefined) await post("/v1/memories", draft);
 		else await request(`/v1/memories/${editingMemory.id}`, "PUT", {
@@ -191,6 +197,8 @@ function memoryRow(entry) {
 		for (const key of ["kind", "projectId", "taskKind", "title", "content", "source", "reason"]) {
 			memoryEditor.elements.namedItem(key).value = entry[key] ?? "";
 		}
+		memoryEditor.elements.namedItem("expiresAt").value =
+			entry.expiresAt === null ? "" : localDateTimeValue(entry.expiresAt);
 		memoryEditor.elements.namedItem("title").focus();
 	});
 	showHistory.addEventListener("click", async () => {
@@ -212,6 +220,9 @@ function memoryRow(entry) {
 			status.textContent = error.message;
 		}
 	});
+	detail.textContent += entry.expiresAt === null
+		? "\n过期时间：长期有效"
+		: "\n过期时间：" + new Date(entry.expiresAt).toLocaleString("zh-CN");
 	row.append(title, detail, edit, showHistory, remove);
 	return row;
 }
@@ -225,6 +236,9 @@ function memoryRevisionRow(revision) {
 		`${revision.sourceQuote ? `\n证据摘录：${revision.sourceQuote}` : ""}` +
 		`${revision.sourceRevision ? `\n仓库版本：${revision.sourceRevision}` : ""}` +
 		`\n修改时间：${new Date(revision.changedAt).toLocaleString("zh-CN")}`;
+	detail.textContent += revision.expiresAt === null
+		? "\n过期时间：长期有效"
+		: "\n过期时间：" + new Date(revision.expiresAt).toLocaleString("zh-CN");
 	row.append(title, detail);
 	return row;
 }
@@ -389,4 +403,9 @@ function append(author, text) {
 	content.textContent = text;
 	row.append(name, content);
 	history.append(row);
+}
+
+function localDateTimeValue(timestamp) {
+	const date = new Date(timestamp);
+	return new Date(timestamp - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }

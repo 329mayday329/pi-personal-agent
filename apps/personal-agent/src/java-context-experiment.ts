@@ -26,6 +26,7 @@ export type ContextExperiment = {
 };
 
 const ARM_ORDER: readonly Group[] = ["baseline", "memory", "candidate"];
+const MAX_EXPERIMENT_TASKS = 30;
 const MAX_REPETITIONS = 5;
 export const REPLY_FORMAT = "用简短事实句回答，每行一条，每条以 [仓库相对路径:行号] 标注证据。";
 
@@ -34,7 +35,7 @@ export function contextExperimentOf(value: unknown, taskKind: ResearchTaskKind =
 	const repetitions = record?.repetitions === undefined ? 1 : record.repetitions;
 	if (record === undefined || !projectIdOf(record.projectId) || typeof record.revision !== "string" ||
 		!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(record.revision) || !modelIdentifier(record.provider) ||
-		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > 6 ||
+		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > MAX_EXPERIMENT_TASKS ||
 		(record.taskKind !== undefined && record.taskKind !== taskKind) || typeof repetitions !== "number" ||
 		!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > MAX_REPETITIONS ||
 		(taskKind !== "java-research" && record.repetitions !== undefined)) return undefined;

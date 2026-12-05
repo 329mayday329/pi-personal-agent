@@ -170,7 +170,7 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 - `GET /v1/trajectory-dataset?projectId=shortlink-main&taskKind=repo-research&minReward=0.7` 导出通用数据集。提交任务时可附 `caseId`，导出可按 `projectId`、`caseId`、`taskKind`、`outcome`、`profileVersion` 和 `minReward` 筛选，使用 `limit`、`offset` 分页。默认只导出已标注运行，传 `reviewedOnly=false` 可查看待评估样本。
 - `GET /v1/trajectory-dataset/java-research` 导出最近 100 条有人工标注的步骤数据及 Profile 版本。导出只保留摘要，不含原始消息、回答、源码、查询文本、文件路径或工具输出。该数据可用于策略分析及回放验证。
 - `GET /v1/trajectory-dataset/quality` 统计当前筛选页的样本质量与排除原因。通过门槛的记录具备有效步骤依赖、原 Profile、至少两次可识别的工具调用和人工验收。Repo Coding 还需包含实现、测试选择、测试通过和 Review 动作。仓库任务还需固定源码版本，工具观察保留可核对的摘要。加 `reviewedOnly=false` 可检查缺少人工标注的样本。
-- `GET /v1/trajectory-dataset/jsonl` 用同一组筛选条件下载通过质量检查的记录，当前数据架构版本为 2。每行包含运行、步骤、工具 Action、Observation、依赖、Profile 版本、反馈和奖励。项目、用例、查询、路径、角色结果及工具输出用摘要或编号表示。用相同版本的授权源码和原始参数重跑工具后，可核对记录里的观察摘要。
+- `GET /v1/trajectory-dataset/jsonl` 用同一组筛选条件下载通过质量检查的记录，当前数据架构版本为 3。每行包含运行、步骤、工具 Action、Observation、依赖、Profile 版本、检索等级、命中状态、检索耗时、候选数、反馈和奖励。检索记录不包含查询文本和记忆正文；项目、用例、路径、角色结果及工具输出用摘要或编号表示。用相同版本的授权源码和原始参数重跑工具后，可核对记录里的观察摘要。
 
 在成功的 Java 分析后，可对 `/v1/trajectories/<traceId>/feedback` 执行 `PUT`。提交一项或多项明确偏好，例如 `{"architectureFirst":true,"conciseCode":false}`，省略的字段不参与统计。`true` 表示希望以后采用这项策略，`false` 表示明确不希望。
 

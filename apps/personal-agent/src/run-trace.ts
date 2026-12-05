@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { ContextBlockKind, ContextPacketMetadata, ContextPhase } from "./context-packet.ts";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import type { CodingRole } from "./task-graph.ts";
+import type { RetrievalRoute } from "./retrieval-router.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
@@ -48,6 +49,14 @@ export type ContextCheckpoint = {
 	blocks: ContextBlockVersion[];
 	refresh: ContextRefreshReport;
 };
+export type RetrievalTrace = Pick<RetrievalRoute, "level" | "reason" | "scope" | "candidateLimit" | "mmrLambda"> & {
+	disposition: "cache_hit" | "cache_miss" | "checkpoint_reuse" | "skipped";
+	elapsedMs?: number;
+	candidateCount?: number;
+	fullTextCandidateCount?: number;
+	selectedCount: number;
+	selectedTokenEstimate?: number;
+};
 type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
 	{ name: "patch-preview"; pathHash?: string; beforeLength?: number; afterLength?: number } |
@@ -59,7 +68,7 @@ type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?
 	{ kind: "pending" };
 export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[]; packet?: ContextPacketMetadata;
-		phasePackets?: ContextPacketMetadata[]; checkpoint?: ContextCheckpoint })
+		phasePackets?: ContextPacketMetadata[]; checkpoint?: ContextCheckpoint; retrieval?: RetrievalTrace })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
 	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "running" | "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string })
@@ -137,6 +146,13 @@ export class RunTrace {
 		if (context?.kind !== "context") return;
 		const { checkpoint: _staleCheckpoint, ...withoutCheckpoint } = context;
 		this.#steps[0] = { ...withoutCheckpoint, memories };
+		this.#changed();
+	}
+
+	setRetrieval(retrieval: RetrievalTrace): void {
+		const context = this.#steps[0];
+		if (context?.kind !== "context") return;
+		this.#steps[0] = { ...context, retrieval };
 		this.#changed();
 	}
 

@@ -693,6 +693,11 @@ test("uses project memories across sessions and records only their IDs and versi
 		const contextStep = firstTrace.run?.steps.find((step) => step.kind === "context");
 		assert.equal(contextStep?.kind, "context");
 		if (contextStep?.kind !== "context") assert.fail();
+		assert.equal(contextStep.retrieval?.level, "L3");
+		assert.equal(contextStep.retrieval?.disposition, "cache_miss");
+		assert.equal(contextStep.retrieval?.selectedCount, 1);
+		assert.ok((contextStep.retrieval?.elapsedMs ?? -1) >= 0);
+		assert.doesNotMatch(JSON.stringify(contextStep.retrieval), /继续看订单/);
 		assert.deepEqual(contextStep.packet?.blocks.map(({ kind }) => kind), ["system_policy", "user_request", "memories"]);
 		assert.doesNotMatch(JSON.stringify(contextStep.packet), /已读入口，下一步看库存/);
 

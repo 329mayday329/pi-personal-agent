@@ -12,6 +12,9 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	const query = "PRIVATE_LOOKUP";
 	const reply = "private code with token fixture";
 	const runTrace = new RunTrace([{ id: "saved-memory", version: 1, kind: "semantic", reasons: ["private-memory-reason"] }], []);
+	runTrace.setRetrieval({ level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.7,
+		disposition: "cache_miss", elapsedMs: 12.5, candidateCount: 18, fullTextCandidateCount: 7,
+		selectedCount: 1, selectedTokenEstimate: 42 });
 	const plan = runTrace.planning({
 		kind: "plan", revision: 1, cause: "initial",
 		tasks: [{ id: "private-lookup", dependsOn: [] }, { id: "private-check", dependsOn: ["private-lookup"] }],
@@ -46,11 +49,17 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	assert.doesNotMatch(jsonl, /PRIVATE_LOOKUP|PrivateClass|private code|private-case|private-session|private-lookup|saved-memory|shortlink-main|AfterSaleFlow-Agent/);
 	const rows = jsonl.trim().split("\n").map((line) => JSON.parse(line));
 	assert.equal(rows.length, 2);
+	assert.equal(rows[0].schemaVersion, 3);
 	assert.deepEqual(rows[0].profileVersions, [5]);
 	assert.equal(rows[0].repositoryRevision, revision);
 	assert.equal(rows[0].reward, 0.92);
 	assert.deepEqual(rows[0].steps.find(({ kind }: { kind: string }) => kind === "plan").nodes,
 		[{ task: 1, dependsOn: [] }, { task: 2, dependsOn: [1] }]);
+	assert.deepEqual(rows[0].steps.find(({ kind }: { kind: string }) => kind === "context").retrieval, {
+		level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.7,
+		disposition: "cache_miss", elapsedMs: 12.5, candidateCount: 18, fullTextCandidateCount: 7,
+		selectedCount: 1, selectedTokenEstimate: 42,
+	});
 	assert.ok(rows[0].steps.filter(({ kind }: { kind: string }) => kind === "tool").every(
 		({ observation }: { observation: { digest?: string } }) => observation.digest?.length === 64,
 	));
@@ -99,7 +108,7 @@ test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) 
 	const jsonl = trajectoryJsonl(runs);
 	assert.doesNotMatch(jsonl, /PRIVATE_QUERY|PRIVATE_SEARCH_RESULT|PrivateSource|PRIVATE_SOURCE_LINE|private-project|private-session/);
 	const row = JSON.parse(jsonl.trim()) as { schemaVersion: number; steps: { kind: string; action?: string }[] };
-	assert.equal(row.schemaVersion, 2);
+	assert.equal(row.schemaVersion, 3);
 	assert.deepEqual(row.steps.filter(({ kind }) => kind === "coding_action").map(({ action }) => action),
 		["implement", "select_test", "execute_test", "review"]);
 });

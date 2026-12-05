@@ -18,8 +18,8 @@ import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.t
 import { ContextCompressor, type ContextCompressionPolicy } from "./context-compressor.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
-import { RunTrace, taskFingerprint } from "./run-trace.ts";
-import type { MemoryEntry } from "./long-term-memory.ts";
+import { RunTrace, taskFingerprint, type RetrievalTrace } from "./run-trace.ts";
+import type { MemoryEntry, MemoryRetrievalMetrics } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
@@ -115,12 +115,14 @@ export function createWorkflow(
 			? memory.longTerm.resolveCurrent(previous.memories) : undefined;
 		const reuseCodingMemories = coding && cachedSelections !== undefined;
 		const reuseAdaptiveMemories = adaptiveMemories !== undefined;
+		let retrievalMetrics: MemoryRetrievalMetrics | undefined;
 		const selections = limit === 0 || retrieval.level === "L0" || reuseCodingMemories || reuseAdaptiveMemories ?
 			cachedSelections ?? [] :
 			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message,
 				{
 					ranking, limit, maxTokens: memoryTokenBudget, candidateLimit: retrieval.candidateLimit,
 					memoryScope: retrieval.scope, memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda, profileVersion,
+					onMetrics: (metrics) => { retrievalMetrics = metrics; },
 				});
 		const memories = adaptiveMemories ?? selections.map(({ entry }) => entry);
 		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined
@@ -137,6 +139,20 @@ export function createWorkflow(
 			(previous !== undefined && !reuseAdaptiveMemories)) {
 			steps.setMemories(selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })));
 		}
+		const retrievalTrace: RetrievalTrace = {
+			level: retrieval.level, reason: retrieval.reason, scope: retrieval.scope,
+			candidateLimit: retrieval.candidateLimit, mmrLambda: retrieval.mmrLambda,
+			disposition: retrievalMetrics !== undefined ? retrievalMetrics.cacheHit ? "cache_hit" : "cache_miss" :
+				reuseCodingMemories || reuseAdaptiveMemories ? "checkpoint_reuse" : "skipped",
+			selectedCount: memories.length,
+			...(retrievalMetrics === undefined ? {} : {
+				elapsedMs: retrievalMetrics.elapsedMs,
+				candidateCount: retrievalMetrics.candidateCount,
+				fullTextCandidateCount: retrievalMetrics.fullTextCandidateCount,
+				selectedTokenEstimate: retrievalMetrics.selectedTokenEstimate,
+			}),
+		};
+		steps.setRetrieval(retrievalTrace);
 		const repository = repositoryTask ? tools?.snapshot() : undefined;
 		const taskProfile = profileSnapshot.profileVersions.find(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,

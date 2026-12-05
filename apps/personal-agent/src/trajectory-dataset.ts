@@ -57,7 +57,7 @@ export function trajectoryJsonl(runs: ExportedRun[]): string {
 			}
 		}
 		rows.push(JSON.stringify({
-			schemaVersion: 2,
+			schemaVersion: 3,
 			runId: run.runId,
 			taskKind: run.taskKind,
 			projectHash: run.projectId === null ? null : createHash("sha256").update(run.projectId).digest("hex"),
@@ -78,7 +78,8 @@ function datasetStep(step: RunStep, taskNumbers: ReadonlyMap<string, number>) {
 	const base = { id: step.id, kind: step.kind, dependsOn: step.dependsOn, elapsedMs: step.elapsedMs };
 	switch (step.kind) {
 		case "context":
-			return { ...base, memoryCount: step.memories.length, preferenceCount: step.preferences.length };
+			return { ...base, memoryCount: step.memories.length, preferenceCount: step.preferences.length,
+				retrieval: step.retrieval ?? null };
 		case "model":
 			return { ...base, usage: step.usage };
 		case "tool":

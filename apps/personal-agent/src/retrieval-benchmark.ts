@@ -9,10 +9,18 @@ export type RetrievalBenchmarkInput = {
 	taskKind: TaskKind;
 	projectId: string;
 	query: string;
+	qualityCases: readonly RetrievalBenchmarkCase[];
 	databaseSize: number;
 	warmupCount: number;
 	sampleCount: number;
 	storage: "temporary_file" | "in_memory";
+};
+export type RetrievalBenchmarkCase = {
+	id: string;
+	taskKind: TaskKind;
+	projectId: string;
+	query: string;
+	relevantMemoryIds: readonly string[];
 };
 export type RetrievalBenchmarkSample = {
 	elapsedMs: number;
@@ -46,9 +54,17 @@ export type RetrievalBenchmarkScenario = {
 	meanFullTextCandidateCount: number;
 	meanSelectedCount: number;
 	meanSelectedTokenEstimate: number;
+	quality: RetrievalBenchmarkQuality;
+};
+export type RetrievalBenchmarkQuality = {
+	labeledCases: number;
+	k: number;
+	precisionAtK: number;
+	recallAtK: number;
+	meanReciprocalRankAtK: number;
 };
 export type RetrievalBenchmarkReport = {
-	schemaVersion: 1;
+	schemaVersion: 2;
 	createdAt: string;
 	environment: { node: string; platform: string; release: string; architecture: string; cpuModel: string; logicalCpuCount: number };
 	databaseSize: number;
@@ -58,6 +74,7 @@ export type RetrievalBenchmarkReport = {
 	sampleCount: number;
 	semanticRetrieval: false;
 	reranker: "off";
+	qualityEvaluation: "synthetic_labeled_memory_relevance";
 	scenarios: RetrievalBenchmarkScenario[];
 };
 
@@ -70,6 +87,7 @@ export function runRetrievalBenchmark(
 	const scenarios: RetrievalBenchmarkScenario[] = [];
 	for (const level of ["L1", "L2", "L3"] as const) {
 		const options = optionsFor(level);
+		const quality = qualityFor(memory, input.qualityCases, level, options);
 		for (let index = 0; index < input.warmupCount; index++) {
 			memory.retrieve(input.taskKind, input.projectId, input.query, {
 				...options, profileVersion: `benchmark:${level}:warmup:${index}`,
@@ -88,13 +106,13 @@ export function runRetrievalBenchmark(
 			if (measured === undefined) throw new Error("retrieval_benchmark_metrics_missing");
 			return measured;
 		});
-		scenarios.push(summarize(level, "miss", options, cacheMissSamples));
-		scenarios.push(summarize(level, "hit", options, warmSamples));
+		scenarios.push(summarize(level, "miss", options, cacheMissSamples, quality));
+		scenarios.push(summarize(level, "hit", options, warmSamples, quality));
 	}
 	const processors = cpus();
 	const cpu = processors[0];
 	return {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		createdAt: now.toISOString(),
 		environment: {
 			node: process.version,
@@ -111,6 +129,7 @@ export function runRetrievalBenchmark(
 		sampleCount: input.sampleCount,
 		semanticRetrieval: false,
 		reranker: "off",
+		qualityEvaluation: "synthetic_labeled_memory_relevance",
 		scenarios,
 	};
 }
@@ -150,6 +169,7 @@ function summarize(
 	cache: "miss" | "hit",
 	options: MemoryRetrievalOptions,
 	samples: RetrievalBenchmarkSample[],
+	quality: RetrievalBenchmarkQuality,
 ): RetrievalBenchmarkScenario {
 	const elapsed = samples.map(({ elapsedMs }) => elapsedMs).toSorted((left, right) => left - right);
 	const mean = (select: (sample: RetrievalBenchmarkSample) => number) =>
@@ -177,6 +197,45 @@ function summarize(
 		meanFullTextCandidateCount: mean(({ fullTextCandidateCount }) => fullTextCandidateCount),
 		meanSelectedCount: mean(({ selectedCount }) => selectedCount),
 		meanSelectedTokenEstimate: mean(({ selectedTokenEstimate }) => selectedTokenEstimate),
+		quality,
+	};
+}
+
+function qualityFor(
+	memory: LongTermMemory,
+	cases: readonly RetrievalBenchmarkCase[],
+	level: RetrievalLevel,
+	options: MemoryRetrievalOptions,
+): RetrievalBenchmarkQuality {
+	const k = options.limit ?? 6;
+	let precisionTotal = 0;
+	let recallTotal = 0;
+	let reciprocalRankTotal = 0;
+	for (const benchmarkCase of cases) {
+		const relevant = new Set(benchmarkCase.relevantMemoryIds);
+		const selected = memory.retrieve(benchmarkCase.taskKind, benchmarkCase.projectId, benchmarkCase.query, {
+			...options,
+			profileVersion: `benchmark:${level}:quality:${benchmarkCase.id}`,
+		});
+		let relevantRetrieved = 0;
+		let reciprocalRank = 0;
+		for (let index = 0; index < selected.length; index++) {
+			if (relevant.has(selected[index]!.entry.id)) {
+				relevantRetrieved++;
+				if (reciprocalRank === 0) reciprocalRank = 1 / (index + 1);
+			}
+		}
+		precisionTotal += relevantRetrieved / k;
+		recallTotal += relevant.size === 0 ? 0 : relevantRetrieved / relevant.size;
+		reciprocalRankTotal += reciprocalRank;
+	}
+	const divisor = Math.max(1, cases.length);
+	return {
+		labeledCases: cases.length,
+		k,
+		precisionAtK: rounded(precisionTotal / divisor),
+		recallAtK: rounded(recallTotal / divisor),
+		meanReciprocalRankAtK: rounded(reciprocalRankTotal / divisor),
 	};
 }
 

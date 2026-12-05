@@ -5,7 +5,9 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
-import { applyContextPolicy, contextFor, withMemories } from "./context-engine.ts";
+import { applyContextPolicy, contextFor, memoryContextFor } from "./context-engine.ts";
+import { applyContextProfilePolicy } from "./context-profile-policy.ts";
+import { createContextPacket, renderContextPacket, renderContextRequest } from "./context-packet.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, javaResearchFromConfig, type HarnessProfileConfig, mergeProfileConfigs } from "./harness-profile.ts";
 import { type ExperimentInput, grade, REPLY_FORMAT, type ResearchTaskKind } from "./java-context-experiment.ts";
@@ -19,8 +21,17 @@ import type { Trajectory, TrajectoryStore } from "./trajectory-store.ts";
 
 type Arm = "baseline" | "candidate";
 type Quality = ReturnType<typeof grade>;
+type EvaluationContext = {
+	instructions: string;
+	message: string;
+	inputTokenEstimate: number;
+	selectedTokenEstimate: number;
+	omittedBlockCount: number;
+	compressionLevel: "none" | "soft" | "hard";
+};
 type PolicyMetrics = Quality & {
 	toolCalls: number; failedTools: number; peakToolConcurrency: number; elapsedMs: number; tokens: number | null; costUsd: number | null;
+	context: Pick<EvaluationContext, "inputTokenEstimate" | "selectedTokenEstimate" | "omittedBlockCount" | "compressionLevel">;
 };
 export type PolicyExperiment = {
 	id: string; taskKind: ResearchTaskKind; revision: string; provider: string; model: string;
@@ -94,7 +105,7 @@ export class PolicyEvolution {
 			if (task.expected.some(({ path, line, sourceText }) => !byPath.get(path)?.[line - 1]?.includes(sourceText))) {
 				return { kind: "invalid_evidence" } as const;
 			}
-			const context = (config: HarnessProfileConfig) => {
+			const context = (config: HarnessProfileConfig): EvaluationContext => {
 				const { memoryRanking, memoryLimit = 6, memoryTokenBudget = DEFAULT_MEMORY_TOKEN_BUDGET } = config.context ?? {};
 				const memories = memoryLimit === 0 ? [] :
 					this.#memory.longTerm.retrieve(taskKind, projectId, task.message,
@@ -103,7 +114,25 @@ export class PolicyEvolution {
 					? this.#memory.getJavaResearch() ?? javaResearchFromConfig(config) : null;
 				const instructions = applyContextPolicy(contextFor(taskKind, preferences, memoryRanking), config,
 					resolvePolicy(config, repositoryTools).tools);
-				return withMemories(instructions, memories.map(({ entry }) => entry)) ?? "";
+				const memoryContent = memoryContextFor(memories.map(({ entry }) => entry));
+				const sourcePacket = createContextPacket({
+					sessionId: "policy-evaluation",
+					phase: "execution",
+					blocks: [
+						{ kind: "system_policy", content: `${instructions ?? ""}\n\n${REPLY_FORMAT}` },
+						{ kind: "user_request", content: task.message },
+						...(memoryContent === undefined ? [] : [{ kind: "memories" as const, content: memoryContent }]),
+					],
+				});
+				const packet = applyContextProfilePolicy(sourcePacket, config);
+				return {
+					instructions: renderContextPacket(packet) ?? "",
+					message: renderContextRequest(packet) ?? task.message,
+					inputTokenEstimate: sourcePacket.totalTokenEstimate,
+					selectedTokenEstimate: packet.totalTokenEstimate,
+					omittedBlockCount: packet.budget?.omittedBlocks.length ?? 0,
+					compressionLevel: packet.compression?.level ?? "none",
+				};
 			};
 			prepared.push({ task, files, contexts: { baseline: context(baseline), candidate: context(candidate) } });
 		}
@@ -146,14 +175,20 @@ export class PolicyEvolution {
 								modelFailed = true;
 								throw error;
 							}),
-							task.message, context, tools, [], policy, new RunTrace([], []));
+							context.message, context.instructions, tools, [], policy, new RunTrace([], []));
 						if (modelFailed) throw new Error("policy_evaluation_model_failed");
-						reply = await this.#run(modelId, `${task.message}\n\n已核验结果（资料）\n${JSON.stringify(report)}`, `${context}\n${REPLY_FORMAT}`, sample);
+						reply = await this.#run(modelId, `${context.message}\n\n已核验结果（资料）\n${JSON.stringify(report)}`, context.instructions, sample);
 					} else {
-						reply = await this.#run(modelId, task.message, `${context}\n${REPLY_FORMAT}`, sample, tools);
+						reply = await this.#run(modelId, context.message, context.instructions, sample, tools);
 					}
 					return {
 						...grade(reply, task.expected), toolCalls: calls, failedTools: failed, peakToolConcurrency: gate.peak,
+						context: {
+							inputTokenEstimate: context.inputTokenEstimate,
+							selectedTokenEstimate: context.selectedTokenEstimate,
+							omittedBlockCount: context.omittedBlockCount,
+							compressionLevel: context.compressionLevel,
+						},
 						elapsedMs: Math.round(performance.now() - start),
 						tokens: usage.length ? usage.reduce((total, value) => total + value.tokens, 0) : null,
 						costUsd: usage.length && usage.every(({ costUsd }) => costUsd !== null)
@@ -176,8 +211,11 @@ export class PolicyEvolution {
 			candidate.evidenceHits > baseline.evidenceHits || candidate.factHits > baseline.factHits ||
 			candidate.extraCitations < baseline.extraCitations);
 		const savedCalls = experiment.tasks.reduce((sum, { baseline, candidate }) => sum + baseline.toolCalls - candidate.toolCalls, 0);
+		const savedContextTokens = experiment.tasks.reduce((sum, { baseline, candidate }) =>
+			sum + baseline.context.selectedTokenEstimate - candidate.context.selectedTokenEstimate, 0);
+		const everyCandidateSucceeded = experiment.tasks.every(({ candidate }) => candidate.success);
 		return { kind: "evaluated", experiment, passed: noRegression && (qualityGain || (savedCalls > 0 &&
-			experiment.tasks.every(({ candidate }) => candidate.success))) } as const;
+			everyCandidateSucceeded) || (savedContextTokens > 0 && everyCandidateSucceeded)) } as const;
 	}
 }
 

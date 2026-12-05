@@ -232,7 +232,7 @@ Java 研究偏好候选保存在任务级 Profile，调整 Planning 和 Interact
 
 给同项目至少三个不同的 `repo-research` 运行添加质量标注。系统基于证据缺失、用户纠正、读取失败和任务图中独立步骤的出现频次，分别提出 Context、Planning、Tool Routing 与 Workflow 配置。没有稳定信号时，继续使用当前配置。
 
-`POST /v1/evolution/repo-policy` 使用上方对照实验的请求结构，源码也可来自 TypeScript、Python 等支持的类型。3 至 6 个留出任务必须与历史训练任务的 ID 和消息指纹互异。两组交替运行，使用同一实际模型、固定 Git 源码和相同的只读工具实现。报告记录事实与引用命中、成功率所需的逐题结果、工具调用、并发峰值、Token、费用和耗时。候选须逐题通过质量门槛，并至少提高一项事实或引用指标，或在全部答对时减少工具调用。
+`POST /v1/evolution/repo-policy` 使用上方对照实验的请求结构，源码也可来自 TypeScript、Python 等支持的类型。3 至 6 个留出任务必须与历史训练任务的 ID 和消息指纹互异。两组交替运行，使用同一实际模型、固定 Git 源码和相同的只读工具实现。评估按各组 Profile 应用 Context Token 预算和规则压缩。报告记录逐题事实与引用命中、工具调用、并发峰值、模型 Token 与费用、输入和选中 Context Token 估算、被裁剪 Block 数、压缩等级和耗时。候选须逐题不低于基线；质量提升、全部答对时减少工具调用，或全部答对且选中 Context Token 估算下降，才可通过。
 
 `GET /v1/evolution/repo-policy?projectId=shortlink` 查看候选与对照结果。用 `PUT /v1/evolution/repo-policy/active` 提交 `{"projectId":"shortlink","decision":"approve","version":1}` 部署，`{"projectId":"shortlink","decision":"rollback","version":null}` 停用。候选仅应用于该项目的新 `repo-research` 运行。
 

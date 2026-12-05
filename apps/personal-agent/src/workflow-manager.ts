@@ -14,8 +14,7 @@ import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
 } from "./context-packet.ts";
-import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
-import { ContextCompressor, type ContextCompressionPolicy } from "./context-compressor.ts";
+import { applyContextProfilePolicy, contextBudgetPolicyForProfile, contextCompressionPolicyForProfile } from "./context-profile-policy.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint, type RetrievalTrace } from "./run-trace.ts";
@@ -28,9 +27,6 @@ import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 import { routeMemoryRetrieval } from "./retrieval-router.ts";
-
-const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
-const CONTEXT_COMPRESSOR = new ContextCompressor();
 
 export type TurnInput = {
 	message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean; workspaceId?: string;
@@ -341,35 +337,6 @@ export function createWorkflow(
 	};
 }
 
-function contextPacketForProfile(packet: ReturnType<typeof createContextPacket>, config: HarnessProfileConfig) {
-	const policy = contextBudgetPolicyForProfile(config);
-	if (policy === undefined) return packet;
-	const compression = contextCompressionPolicyForProfile(config);
-	if (compression === undefined) return TOKEN_BUDGET_MANAGER.allocate(packet, policy);
-	const compressed = CONTEXT_COMPRESSOR.compress(packet, compression);
-	return TOKEN_BUDGET_MANAGER.allocate(compressed, policy);
-}
-
-function contextBudgetPolicyForProfile(config: HarnessProfileConfig): ContextBudgetPolicy | undefined {
-	const context = config.context;
-	if (context?.maxInputTokens === undefined) return undefined;
-	return {
-		maxInputTokens: context.maxInputTokens,
-		maxOutputTokens: context.maxOutputTokens ?? 0,
-		safetyMarginTokens: context.safetyMargin ?? 2_000,
-	};
-}
-
-function contextCompressionPolicyForProfile(config: HarnessProfileConfig): ContextCompressionPolicy | undefined {
-	const budget = contextBudgetPolicyForProfile(config);
-	if (budget === undefined) return undefined;
-	return {
-		availableTokens: Math.max(0, budget.maxInputTokens - budget.maxOutputTokens - budget.safetyMarginTokens),
-		softThreshold: config.context?.compressionSoftThreshold ?? 0.7,
-		hardThreshold: config.context?.compressionHardThreshold ?? 0.85,
-	};
-}
-
 async function executeTurn(
 	sessions: SessionManager,
 	tools: ToolRouter | undefined,
@@ -435,7 +402,7 @@ async function executeTurn(
 	...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, format: "code" as const, content: evidenceContext,
 			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 	];
-	const packet = contextPacketForProfile(createContextPacket({
+	const packet = applyContextProfilePolicy(createContextPacket({
 		...(planning.runId === undefined ? {} : { runId: planning.runId }),
 		sessionId, phase: planning.phase, profileVersion: planning.profileVersion,
 		memoryIndexVersion: planning.memoryIndexVersion,

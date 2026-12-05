@@ -32,7 +32,13 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	const revision = (await workspaceGit(root, ["rev-parse", "HEAD"])).trim();
 	const projectId = "example";
 	const scope = { kind: "project-task", projectId, taskKind: "repo-research" } as const;
-	const baseline = evolution.resolve("repo-research", null, projectId, 1);
+	assert.ok(evolution.saveProfile({ kind: "global" }, { context: { maxInputTokens: 60, maxOutputTokens: 10, safetyMargin: 10 } }, null, 1));
+	const baseline = evolution.resolve("repo-research", null, projectId, 2);
+	memory.longTerm.add({
+		kind: "semantic", projectId, taskKind: "repo-research", title: "参数检查的历史记忆",
+		content: "历史上下文用于解释参数校验和项目约束。".repeat(30), source: path,
+		sourceType: "source", sourceRef: path, sourceQuote: "", sourceRevision: revision,
+	}, 3, "测试记忆");
 	for (let index = 0; index < 3; index++) {
 		const trace = new RunTrace([], []);
 		trace.planning({ kind: "plan", revision: 1, cause: "initial", tasks: [{ id: "a", dependsOn: [] }, { id: "b", dependsOn: [] }] }, [1]);
@@ -82,6 +88,10 @@ test("仓库策略来自历史反馈，在相同留出任务上验证后才能�
 	assert.equal(experiment?.tasks[1]?.baseline.success, false);
 	assert.equal(experiment?.tasks[1]?.candidate.success, true);
 	assert.equal(experiment?.tasks[1]?.candidate.tokens, 24);
+	assert.ok((experiment?.tasks[1]?.baseline.context.inputTokenEstimate ?? 0) > 0);
+	assert.ok((experiment?.tasks[1]?.candidate.context.selectedTokenEstimate ?? 0) > 0);
+	assert.equal(experiment?.tasks[1]?.baseline.context.compressionLevel, "hard");
+	assert.ok((experiment?.tasks[1]?.baseline.context.omittedBlockCount ?? 0) > 0);
 	assert.deepEqual(result.candidate.profile.config.workflow, { execution: "parallel", maxParallel: 2 });
 	assert.equal(evolution.active(scope), null);
 	assert.ok(evolution.approvePolicy(projectId, "repo-research", result.candidate.profile.version, 20));

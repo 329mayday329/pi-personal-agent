@@ -112,6 +112,40 @@ test("fits relevant memories within the configured token budget", () => {
 	}
 });
 
+test("retrieves across task and project scopes only when requested", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const sameProject = memory.add(memoryDraft("alpha", "java-research", "Redis 缓存", "Redis 缓存策略来自 Java 研究。"), 1, "测试");
+		const otherProject = memory.add(memoryDraft("beta", "java-research", "Redis 缓存", "Redis 缓存策略来自其他项目。"), 2, "测试");
+
+		const projectResults = memory.retrieve("repo-research", "alpha", "Redis 缓存", { memoryScope: "project" });
+		assert.equal(projectResults.some(({ entry }) => entry.id === sameProject.id), true);
+		assert.equal(projectResults.some(({ entry }) => entry.id === otherProject.id), false);
+		const allResults = memory.retrieve("repo-research", "alpha", "Redis 缓存", { memoryScope: "all" });
+		assert.equal(allResults.some(({ entry }) => entry.id === otherProject.id), true);
+	} finally {
+		database.close();
+	}
+});
+
+test("limits fast profile retrieval to profile memories", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		memory.add({ ...memoryDraft("alpha", "repo-research", "缓存偏好", "优先解释缓存架构。"), kind: "profile" }, 1, "测试");
+		memory.add(memoryDraft("alpha", "repo-research", "缓存事实", "缓存策略采用固定 TTL。"), 2, "测试");
+
+		const selected = memory.retrieve("repo-research", "alpha", "缓存策略", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, mmrLambda: 1,
+		});
+		assert.ok(selected.length > 0);
+		assert.equal(selected.every(({ entry }) => entry.kind === "profile"), true);
+	} finally {
+		database.close();
+	}
+});
+
 function memoryDraft(projectId: string, taskKind: TaskKind, title: string, content: string): MemoryDraft {
 	return {
 		kind: "semantic", projectId, taskKind, title, content, source: "测试源码",

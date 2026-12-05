@@ -687,7 +687,8 @@ test("uses project memories across sessions and records only their IDs and versi
 		assert.equal((await prompt("another-project")).status, 200);
 		assert.doesNotMatch(contexts.at(-1) ?? "", /已读入口/);
 		assert.equal((await prompt("store-backend", "conversation")).status, 200);
-		assert.equal(contexts.at(-1), undefined);
+		assert.match(contexts.at(-1) ?? "", /已读入口，下一步看库存/);
+		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, [{ id, version }]);
 
 		const route = `${running.base}/v1/memories/${id}`;
 		const update = () => fetch(route, {

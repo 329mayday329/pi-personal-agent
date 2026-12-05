@@ -21,6 +21,7 @@ import { JAVA_READ, JAVA_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, typ
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
+import { routeMemoryRetrieval } from "./retrieval-router.ts";
 
 export type TurnInput = {
 	message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean; workspaceId?: string;
@@ -84,9 +85,13 @@ export function createWorkflow(
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
 		const memoryTokenBudget = profileSnapshot.config.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
-		const selections = previous !== undefined || limit === 0 ? [] :
+		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId);
+		const selections = previous !== undefined || limit === 0 || retrieval.level === "L0" ? [] :
 			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message,
-				{ ranking, limit, maxTokens: memoryTokenBudget });
+				{
+					ranking, limit, maxTokens: memoryTokenBudget, candidateLimit: retrieval.candidateLimit,
+					memoryScope: retrieval.scope, memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda,
+				});
 		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
 		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
 		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined

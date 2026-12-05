@@ -23,7 +23,15 @@ export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt
 export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
-export type MemoryRetrievalOptions = { ranking?: MemoryRanking; limit?: number; maxTokens?: number };
+export type MemoryRetrievalOptions = {
+	ranking?: MemoryRanking;
+	limit?: number;
+	maxTokens?: number;
+	candidateLimit?: number;
+	memoryScope?: "task" | "project" | "all";
+	memoryKind?: MemoryKind;
+	mmrLambda?: number;
+};
 type RankedMemoryCandidate = {
 	entry: MemoryEntry;
 	score: number;
@@ -263,21 +271,41 @@ export class LongTermMemory {
 	}
 
 	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, options: MemoryRetrievalOptions = {}): MemorySelection[] {
-		const scope = "(project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)";
+		const memoryScope = options.memoryScope ?? "task";
+		const createScope = (alias?: string) => {
+			const column = (name: string) => alias === undefined ? name : `${alias}.${name}`;
+			const filters = ["1=1"];
+			const parameters: (string | null)[] = [];
+			if (memoryScope !== "all") {
+				filters.push(`(${column("project_id")} IS NULL OR ${column("project_id")} = ?)`);
+				parameters.push(projectId ?? null);
+			}
+			if (memoryScope === "task") {
+				filters.push(`(${column("task_kind")} IS NULL OR ${column("task_kind")} = ?)`);
+				parameters.push(taskKind);
+			}
+			if (options.memoryKind !== undefined) {
+				filters.push(`${column("kind")} = ?`);
+				parameters.push(options.memoryKind);
+			}
+			return { where: filters.join(" AND "), parameters };
+		};
+		const scope = createScope();
+		const candidateLimit = Math.min(options.candidateLimit ?? MAX_RETRIEVAL_CANDIDATES, MAX_RETRIEVAL_CANDIDATES);
 		const candidates = this.#db.prepare(`
 			SELECT ${SELECT} FROM memories
-			WHERE ${scope}
-			ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT 60
-		`).all(projectId ?? null, taskKind) as MemoryEntry[];
+			WHERE ${scope.where}
+			ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT ?
+		`).all(...scope.parameters, candidateLimit) as MemoryEntry[];
 		const fullTextQuery = fullTextQueryOf(message);
+		const fullTextScope = createScope("m");
 		const fullTextCandidates = fullTextQuery === undefined ? [] : this.#db.prepare(`
 			SELECT ${SEARCH_SELECT} FROM memory_search
 			JOIN memories AS m ON m.rowid = memory_search.rowid
-			WHERE memory_search MATCH ? AND (m.project_id IS NULL OR m.project_id = ?)
-				AND (m.task_kind IS NULL OR m.task_kind = ?)
+			WHERE memory_search MATCH ? AND ${fullTextScope.where}
 			ORDER BY bm25(memory_search, 4.0, 1.0, 0.5), m.updated_at DESC, m.rowid DESC
-			LIMIT ${MAX_RETRIEVAL_CANDIDATES}
-		`).all(fullTextQuery, projectId ?? null, taskKind) as MemoryEntry[];
+			LIMIT ?
+		`).all(fullTextQuery, ...fullTextScope.parameters, candidateLimit) as MemoryEntry[];
 		const fullTextRanks = new Map(fullTextCandidates.map(({ id }, rank) => [id, rank]));
 		const candidatesById = new Map(candidates.map((entry) => [entry.id, entry]));
 		for (const entry of fullTextCandidates) candidatesById.set(entry.id, entry);
@@ -307,7 +335,8 @@ export class LongTermMemory {
 					...(sourced ? ["source_evidence"] : []), ...(contentMatches ? ["content_match"] : [])];
 				return {
 					entry, score, fullTextRank: fullTextRanks.get(entry.id), matches,
-					eligible: matches || preferred || sourced, reasons, features: memoryFeaturesOf(entry),
+					eligible: matches || preferred || sourced, reasons,
+					features: options.mmrLambda === 1 ? new Set<string>() : memoryFeaturesOf(entry),
 					estimatedTokens: memoryTokenEstimate(entry),
 				};
 			})
@@ -322,7 +351,7 @@ export class LongTermMemory {
 		const relevant = scopedMemories.filter(({ eligible }) => eligible);
 		const selected = relevant.length > 0 || candidatesById.size > MAX_SELECTED_MEMORIES ? relevant : scopedMemories;
 		return diverseSelection(selected, options.limit ?? MAX_SELECTED_MEMORIES,
-			options.maxTokens ?? DEFAULT_MEMORY_TOKEN_BUDGET);
+			options.maxTokens ?? DEFAULT_MEMORY_TOKEN_BUDGET, options.mmrLambda ?? MMR_RELEVANCE_WEIGHT);
 	}
 
 	#recordRevision(memoryId: string, version: number, draft: MemoryDraft, reason: string, changedAt: number): void {
@@ -336,7 +365,7 @@ export class LongTermMemory {
 	}
 }
 
-function diverseSelection(ranked: RankedMemoryCandidate[], limit: number, maxTokens: number): MemorySelection[] {
+function diverseSelection(ranked: RankedMemoryCandidate[], limit: number, maxTokens: number, mmrLambda: number): MemorySelection[] {
 	const relevanceScale = Math.max(1, ...ranked.map(({ score }) => score));
 	let remaining = ranked;
 	const selected: RankedMemoryCandidate[] = [];
@@ -348,9 +377,10 @@ function diverseSelection(ranked: RankedMemoryCandidate[], limit: number, maxTok
 		for (const candidate of remaining) {
 			if (candidate.estimatedTokens > remainingTokens) continue;
 			let redundancy = 0;
-			for (const prior of selected) redundancy = Math.max(redundancy, featureSimilarity(candidate.features, prior.features));
-			const score = MMR_RELEVANCE_WEIGHT * candidate.score / relevanceScale -
-				(1 - MMR_RELEVANCE_WEIGHT) * redundancy;
+			if (mmrLambda !== 1) {
+				for (const prior of selected) redundancy = Math.max(redundancy, featureSimilarity(candidate.features, prior.features));
+			}
+			const score = mmrLambda * candidate.score / relevanceScale - (1 - mmrLambda) * redundancy;
 			if (score > bestScore) {
 				best = candidate;
 				bestScore = score;

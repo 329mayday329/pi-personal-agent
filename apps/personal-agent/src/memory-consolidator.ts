@@ -18,10 +18,20 @@ export class MemoryConsolidator {
 			const claim = this.#raw.claim(Date.now(), 180_000);
 			if (claim === undefined) return;
 			try {
-				this.#candidates.propose(claim.traceId, claim.projectId, claim.taskKind, [{
-					draft: claim.draft,
-					evidence: claim.evidence,
-				}]);
+				if (claim.draft.kind !== "procedural") {
+					this.#candidates.propose(claim.traceId, claim.projectId, claim.taskKind, [{
+						draft: claim.draft,
+						evidence: claim.evidence,
+					}]);
+				} else {
+					const supportingRuns = this.#raw.supportingRuns(claim);
+					if (supportingRuns.length >= 3) {
+						this.#candidates.propose(claim.traceId, claim.projectId, claim.taskKind, [{
+							draft: claim.draft,
+							evidence: { ...claim.evidence, supportingRuns },
+						}]);
+					}
+				}
 				this.#raw.complete(claim);
 			} catch {
 				this.#raw.retry(claim, "consolidation_failed", Date.now());

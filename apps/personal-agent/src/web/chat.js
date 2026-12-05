@@ -162,16 +162,21 @@ function memoryCandidateRow(candidate) {
 	title.textContent = draft.title;
 	const conflicts = candidate.conflicts.map(({ kind, content }) =>
 		(kind === "pending_candidate" ? "待确认候选" : "已批准记忆") + "：" + content);
-	detail.textContent = `${memoryKindLabels[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}` +
+	const skillEvidence = draft.kind === "procedural"
+		? `\n验证记录：\n${(evidence.supportingRuns ?? []).map(({ traceId, quote }) => `轨迹 ${traceId}：${quote}`).join("\n")}`
+		: "";
+	detail.textContent = `${memoryKindLabels[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}${skillEvidence}` +
 		(conflicts.length === 0 ? "" : `\n可能存在同范围内容冲突：\n${conflicts.join("\n")}`);
-	approve.textContent = "保存为记忆";
+	approve.textContent = draft.kind === "procedural" ? "保存为技能记忆" : "保存为记忆";
 	reject.textContent = "拒绝";
 	const decide = async (decision) => {
 		approve.disabled = reject.disabled = true;
 		try {
 			const updated = await request(`/v1/memory-candidates/${encodeURIComponent(candidate.id)}`, "PUT", { decision });
 			row.remove();
-			memoryCandidateStatus.textContent = updated.status === "approved" ? "已保存为长期记忆。" : "已拒绝该候选。";
+			memoryCandidateStatus.textContent = updated.status === "approved"
+				? draft.kind === "procedural" ? "已保存为技能记忆。" : "已保存为长期记忆。"
+				: "已拒绝该候选。";
 			if (updated.status === "approved") await refreshMemories();
 		} catch (error) {
 			memoryCandidateStatus.textContent = error.message;

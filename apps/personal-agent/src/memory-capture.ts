@@ -20,9 +20,9 @@ const SYSTEM_CONTEXT = `从已完成的仓库任务中提取值得以后复用�
 rolloutSummary 是不含任务正文的执行统计，只用于理解执行过程，不能作为记忆事实或引用证据。
 至多输出 3 条。仅保存用户明确表达的长期偏好、有源码支持的项目知识，或本轮任务实际完成的重要结果。
 profile 只能引用 user，且用户必须明确表达以后也适用的偏好。semantic 只能引用 source。
-episodic 只能引用 answer，记录已完成的重要事件或交付；不要保存尚在进行的任务进度。procedural 暂不自动提取，只有经多次成功并经独立任务验证的方法才能成为程序性记忆。
+episodic 只能引用 answer，记录已完成的重要事件或交付；不要保存尚在进行的任务进度。procedural 只能引用 answer，提出可能复用的操作方法；引用原文必须明确写出实际执行的方法步骤，不能只引用任务完成结果，且至少 20 个字符。只有经多次成功并经独立任务验证（至少 3 次独立完成任务）的方法，才能成为待用户审批的技能候选。
 跳过一次性请求、猜测、口令、密钥、令牌和个人联系方式。没有合适条目时输出 []。
-只输出 JSON 数组，每项使用 {"kind":"profile|semantic|episodic","title":"便于检索的短标题","content":"一条简短可复用的记忆","sourceIndex":0,"quote":"所引用来源中的连续原文"}。
+只输出 JSON 数组，每项使用 {"kind":"profile|semantic|episodic|procedural","title":"便于检索的短标题","content":"一条简短可复用的记忆","sourceIndex":0,"quote":"所引用来源中的连续原文"}。
 sourceIndex 使用 sources 中从 0 开始的下标。quote 必须是原文中连续的 4 至 240 个字符，不省略或改写。`;
 
 export type MemorySource = MemoryExtractionInput["sources"][number];
@@ -107,7 +107,8 @@ export class MemoryCapture {
 				const output = await this.#run(JSON.stringify({ taskKind, rolloutSummary: claim.rolloutSummary ?? null, sources }), SYSTEM_CONTEXT);
 				const proposals = proposalsOf(output, projectId, taskKind, sources, sourceRevision ?? null);
 				this.#raw.record(traceId, projectId, taskKind, proposals, Date.now());
-				this.#store.propose(traceId, projectId, taskKind, proposals);
+				this.#store.propose(traceId, projectId, taskKind,
+					proposals.filter(({ draft }) => draft.kind !== "procedural"));
 				this.#jobs.complete(claim);
 			} catch {
 				this.#jobs.retry(claim, "extraction_failed", Date.now());
@@ -142,7 +143,7 @@ function proposalsOf(
 		const source = sources[entry.sourceIndex];
 		if (source === undefined || quote.length < 4 || quote.length > 240 || !source.text.includes(quote)) continue;
 		const draft = memoryDraftOf({ ...entry, projectId, taskKind, source: "" });
-		if (draft === undefined || draft.kind === "procedural") continue;
+		if (draft === undefined || (draft.kind === "procedural" && quote.length < 20)) continue;
 		const expectedKind = draft.kind === "profile" ? "user" : draft.kind === "semantic" ? "source" : "answer";
 		if (source.kind === expectedKind) {
 			proposals.push({ draft, evidence: {

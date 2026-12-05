@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
-import type { MemoryProposal } from "./memory-candidate-store.ts";
+import type { MemoryEvidence, MemoryEvidenceReference, MemoryProposal } from "./memory-candidate-store.ts";
 
 export type RawMemoryEntry = MemoryProposal & {
 	id: string;
@@ -107,6 +107,26 @@ export class MemoryRawStore {
 			ORDER BY entries.created_at DESC, entries.rowid DESC LIMIT ?
 		`).all(limit) as RawMemoryRow[];
 		return rows.map(rawEntryOf);
+	}
+
+	/** Returns recent independent answer-backed runs supporting the same procedural method. */
+	supportingRuns(claim: RawMemoryClaim): MemoryEvidenceReference[] {
+		const rows = this.#db.prepare(`
+			SELECT trace_id AS traceId, evidence FROM memory_raw_entries
+			WHERE project_id = ? AND task_kind = ? AND kind = 'procedural' AND title = ? AND content = ?
+			ORDER BY created_at DESC, rowid DESC LIMIT 100
+		`).all(claim.projectId, claim.taskKind, claim.draft.title, claim.draft.content) as
+			{ traceId: string; evidence: string }[];
+		const traces = new Set<string>();
+		const references: MemoryEvidenceReference[] = [];
+		for (const row of rows) {
+			if (traces.has(row.traceId)) continue;
+			traces.add(row.traceId);
+			const evidence = JSON.parse(row.evidence) as MemoryEvidence;
+			references.push({ traceId: row.traceId, label: evidence.label, quote: evidence.quote });
+			if (references.length === 3) break;
+		}
+		return references;
 	}
 
 	claim(now: number, leaseMs: number): RawMemoryClaim | undefined {

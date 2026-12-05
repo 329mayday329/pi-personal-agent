@@ -5,7 +5,14 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
 import type { LongTermMemory, MemoryDraft, MemoryKind } from "./long-term-memory.ts";
 
-export type MemoryEvidence = { kind: "user" | "source" | "answer"; label: string; quote: string; sourceRevision?: string | null };
+export type MemoryEvidenceReference = { traceId: string; label: string; quote: string };
+export type MemoryEvidence = {
+	kind: "user" | "source" | "answer";
+	label: string;
+	quote: string;
+	sourceRevision?: string | null;
+	supportingRuns?: MemoryEvidenceReference[];
+};
 export type MemoryProposal = { draft: Pick<MemoryDraft, "kind" | "title" | "content">; evidence: MemoryEvidence };
 export type MemoryDecision = "approve" | "reject";
 export type MemoryConflict =
@@ -95,6 +102,7 @@ export class MemoryCandidateStore {
 			"ON CONFLICT DO NOTHING",
 		].join("\n"));
 		for (const { draft, evidence } of proposals) {
+			if (draft.kind === "procedural" && new Set(evidence.supportingRuns?.map(({ traceId }) => traceId) ?? []).size < 3) continue;
 			insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content, JSON.stringify(evidence),
 				projectId, taskKind, draft.kind, draft.title, draft.content, Date.now());
 		}
@@ -114,7 +122,8 @@ export class MemoryCandidateStore {
 			const candidate = row === undefined ? undefined : candidateOf(row, this.#conflictsFor(row));
 			if (candidate?.status === "pending") {
 				if (decision === "approve") {
-					candidate.memoryId = this.#memory.add(candidate.draft, now, "用户批准记忆候选").id;
+					const reason = candidate.draft.kind === "procedural" ? "用户批准技能候选" : "用户批准记忆候选";
+					candidate.memoryId = this.#memory.add(candidate.draft, now, reason).id;
 					candidate.status = "approved";
 				} else {
 					candidate.status = "rejected";
@@ -152,6 +161,15 @@ export class MemoryCandidateStore {
 function candidateOf(row: CandidateRow, conflicts: MemoryConflict[]): MemoryCandidate {
 	const evidence = JSON.parse(row.evidence) as MemoryEvidence;
 	const kind = memoryKindOf(row.kind);
+	const supportingRuns = evidence.supportingRuns ?? [];
+	const isSkill = kind === "procedural";
+	const source = isSkill ? `经 ${supportingRuns.length} 次独立完成记录验证的技能候选` : `轨迹 ${row.trace_id} · ${evidence.label}`;
+	const sourceRef = isSkill && supportingRuns.length > 0
+		? supportingRuns.map(({ traceId }) => traceId.slice(0, 64)).join(",")
+		: `${row.trace_id}:${evidence.label}`;
+	const sourceQuote = isSkill && supportingRuns.length > 0
+		? supportingRuns.map(({ traceId, quote }) => `${traceId.slice(0, 64)}: ${quote.slice(0, 240)}`).join("\n")
+		: evidence.quote;
 	return {
 		id: row.id,
 		traceId: row.trace_id,
@@ -165,10 +183,10 @@ function candidateOf(row: CandidateRow, conflicts: MemoryConflict[]): MemoryCand
 			kind,
 			title: row.title,
 			content: row.content,
-			source: `轨迹 ${row.trace_id} · ${evidence.label}`.slice(0, 300),
-			sourceType: evidence.kind,
-			sourceRef: `${row.trace_id}:${evidence.label}`.slice(0, 512),
-			sourceQuote: evidence.quote,
+			source: source.slice(0, 300),
+			sourceType: isSkill ? "trajectory" : evidence.kind,
+			sourceRef: sourceRef.slice(0, 512),
+			sourceQuote: sourceQuote.slice(0, 1000),
 			sourceRevision: evidence.sourceRevision ?? null,
 		},
 	};

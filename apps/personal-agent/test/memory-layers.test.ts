@@ -101,11 +101,11 @@ test("does not promote a single-run method into procedural memory", async () => 
 			assert.match(systemContext, /多次成功并经独立任务验证/);
 			return JSON.stringify([{
 				kind: "procedural", title: "缓存分析流程", content: "先看入口，再看缓存实现。",
-				sourceIndex: 1, quote: "本轮分析完成",
+				sourceIndex: 1, quote: "本轮先检查入口，再沿调用链确认缓存读写和失效策略，分析后完成任务。",
 			}]);
 		});
 		capture.enqueue({ traceId: "run-1", projectId: "project-a", taskKind: "java-research",
-			message: "分析缓存", reply: "本轮分析完成", sources: [] });
+			message: "分析缓存", reply: "本轮先检查入口，再沿调用链确认缓存读写和失效策略，分析后完成任务。", sources: [] });
 		await capture.drain();
 		assert.deepEqual(candidates.pending(), []);
 	} finally {

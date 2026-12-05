@@ -1,7 +1,10 @@
 // Verifies scoped full-text memory recall and index maintenance.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { TaskKind } from "../src/context-engine.ts";
 import { LongTermMemory, type MemoryDraft } from "../src/long-term-memory.ts";
@@ -133,14 +136,41 @@ test("limits fast profile retrieval to profile memories", () => {
 	const database = new DatabaseSync(":memory:");
 	try {
 		const memory = new LongTermMemory(database);
-		memory.add({ ...memoryDraft("alpha", "repo-research", "缓存偏好", "优先解释缓存架构。"), kind: "profile" }, 1, "测试");
-		memory.add(memoryDraft("alpha", "repo-research", "缓存事实", "缓存策略采用固定 TTL。"), 2, "测试");
+		memory.add({ ...memoryDraft("alpha", "repo-research", "缓存偏好", "Redis 缓存优先解释架构。"), kind: "profile" }, 1, "测试");
+		const fact = memory.add(memoryDraft("alpha", "repo-research", "缓存事实", "Redis 缓存策略采用固定 TTL。"), 2, "测试");
 
-		const selected = memory.retrieve("repo-research", "alpha", "缓存策略", {
+		const selected = memory.retrieve("repo-research", "alpha", "Redis 缓存", {
 			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, mmrLambda: 1,
 		});
 		assert.ok(selected.length > 0);
 		assert.equal(selected.every(({ entry }) => entry.kind === "profile"), true);
+		const general = memory.retrieve("repo-research", "alpha", "Redis 缓存", {
+			memoryScope: "task", candidateLimit: 20, mmrLambda: 1,
+		});
+		assert.equal(general.some(({ entry }) => entry.id === fact.id), true);
+	} finally {
+		database.close();
+	}
+});
+
+test("revalidates cached memory versions before returning a retrieval result", async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), "personal-agent-retrieval-cache-"));
+	context.after(() => rm(directory, { recursive: true, force: true }));
+	const databasePath = join(directory, "memory.sqlite");
+	const database = new DatabaseSync(databasePath);
+	try {
+		const memory = new LongTermMemory(database);
+		const entry = memory.add(memoryDraft("alpha", "repo-research", "Redis TTL", "Redis TTL 为 30 秒。"), 1, "测试");
+		assert.equal(memory.retrieve("repo-research", "alpha", "Redis TTL")[0].entry.id, entry.id);
+
+		const externalDatabase = new DatabaseSync(databasePath);
+		externalDatabase.prepare("UPDATE memories SET version = version + 1, title = ?, content = ?, source_quote = ? WHERE id = ?")
+			.run("Kafka Offset", "Kafka 消费偏移由消费者组保存。", "Kafka Offset", entry.id);
+		externalDatabase.close();
+
+		const refreshed = memory.retrieve("repo-research", "alpha", "Redis TTL");
+		assert.equal(refreshed[0].entry.version, 2);
+		assert.equal(refreshed[0].entry.content, "Kafka 消费偏移由消费者组保存。");
 	} finally {
 		database.close();
 	}

@@ -85,12 +85,13 @@ export function createWorkflow(
 		const ranking = profileSnapshot.config.context?.memoryRanking;
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
 		const memoryTokenBudget = profileSnapshot.config.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
+		const profileVersion = profileSnapshot.profileVersions.map(({ profileId, version }) => `${profileId.length}:${profileId}:${version}`).join("|");
 		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId);
 		const selections = previous !== undefined || limit === 0 || retrieval.level === "L0" ? [] :
 			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message,
 				{
 					ranking, limit, maxTokens: memoryTokenBudget, candidateLimit: retrieval.candidateLimit,
-					memoryScope: retrieval.scope, memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda,
+					memoryScope: retrieval.scope, memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda, profileVersion,
 				});
 		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
 		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));

@@ -80,6 +80,37 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 	}
 });
 
+test("loads selected memory details on demand through a scoped runtime tool", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-read-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const memory = new MemoryEngine(":memory:");
+	const fullContent = "缓存分析方法：先检查入口，再沿调用链核对读写和失效策略。".repeat(12);
+	const entry = memory.longTerm.add({
+		kind: "procedural", projectId: null, taskKind: null, title: "缓存分析技能", content: fullContent,
+		source: "已批准技能", sourceType: "trajectory", sourceRef: "trace-1", sourceQuote: fullContent, sourceRevision: null,
+	}, Date.now(), "用户批准技能");
+	const runtime = createPiRuntime(fileURLToPath(new URL("./faux-pi.mjs", import.meta.url)), dir, dir);
+	const sessions = new SessionManager(join(dir, "sessions.sqlite"), runtime);
+	const running = await start(sessions, memory);
+	try {
+		const response = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			message: `@read-memory ${entry.id} ${entry.version} 请继续使用之前记忆中的缓存分析技能。`,
+		});
+		assert.equal(response.status, 200);
+		const { reply, traceId } = await response.json() as { reply: string; traceId: string };
+		assert.match(reply, /沿调用链核对读写和失效策略/);
+		const run = running.trajectories.get(traceId)?.run;
+		assert.ok(run);
+		const tool = run.steps.find((step) => step.kind === "tool");
+		assert.equal(tool?.kind, "tool");
+		if (tool?.kind !== "tool") throw new Error("memory read action was not traced");
+		assert.equal(tool.action.name, "memory-read");
+		assert.equal(JSON.stringify(tool).includes(entry.id), false);
+	} finally {
+		await running.close();
+	}
+});
+
 test("rejects overlapping turns for one session and lets a failed turn release it", async () => {
 	const gate = Promise.withResolvers<string>();
 	const started = Promise.withResolvers<void>();
@@ -680,7 +711,8 @@ test("uses project memories across sessions and records only their IDs and versi
 		);
 		assert.equal((await prompt("store-backend")).status, 200);
 		assert.match(contexts.at(-1) ?? "", /已读入口，下一步看库存/);
-		assert.match(contexts.at(-1) ?? "", /OrderController\.java @ 4ce42/);
+		assert.match(contexts.at(-1) ?? "", new RegExp(`"id":"${id}","version":${version}`));
+		assert.doesNotMatch(contexts.at(-1) ?? "", /OrderController\.java @ 4ce42/);
 		assert.deepEqual(running.trajectories.recent(1)[0].memoryReferences, [{ id, version }]);
 		const linked = `/v1/sessions/${sessions.create()}/messages`;
 		assert.equal((await post(running.base, linked, { projectId: "store-backend", message: "这就是当前项目" })).status, 200);

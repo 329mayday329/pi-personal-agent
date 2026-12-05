@@ -10,6 +10,7 @@ export const CODING_PATCH_PREVIEW = "personal_patch_preview";
 export const CODING_PATCH_APPLY = "personal_patch_apply";
 export const CODING_TEST_REQUEST = "personal_test_request";
 export const CODING_TEST_STATUS = "personal_test_status";
+export const MEMORY_READ = "personal_memory_read";
 
 export type ToolOutput = { text: string; isError?: true };
 export type ToolInvocation = { kind: "invoke"; id: number; name: string; args: unknown };

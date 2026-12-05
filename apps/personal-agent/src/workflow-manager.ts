@@ -9,7 +9,7 @@ import { runCodingWorkflow } from "./coding-workflow.ts";
 import type { CodingTaskStore } from "./coding-task-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
-import { contextFor, contextPolicyFor, memoryContextFor, skillContextFor, type TaskKind } from "./context-engine.ts";
+import { contextFor, contextPolicyFor, memoryIndexContextFor, skillIndexContextFor, type TaskKind } from "./context-engine.ts";
 import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
@@ -24,6 +24,7 @@ import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { JAVA_READ, JAVA_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
 import { memoryRolloutSummaryOf } from "./memory-rollout-summary.ts";
+import { memoryReadTools } from "./memory-read-tool.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
@@ -159,7 +160,7 @@ export function createWorkflow(
 			? { queue: memoryCapture, projectId: scope.projectId, taskKind: turn.taskKind, sources: [] as MemorySource[] }
 			: undefined;
 		let action: CalendarAction | undefined;
-		const allowed: TurnTools | undefined = turn.taskKind === "java-research" ? tools
+		const taskTools: TurnTools | undefined = turn.taskKind === "java-research" ? tools
 			: turn.taskKind === "repo-research" ? tools?.repositoryTools()
 			: coding && workspace !== undefined ? codingTests?.tools(workspace) ?? workspace.tools()
 			: turn.taskKind === "calendar" && calendar !== undefined
@@ -175,6 +176,7 @@ export function createWorkflow(
 				},
 			}
 			: undefined;
+		const allowed = memoryReadTools(taskTools, memories, memory.longTerm);
 		const policy = resolvePolicy(profileSnapshot.config, allowed);
 		if (!repositoryTask && policy.planningMode === "adaptive") policy.planningMode = "direct";
 		if (coding) policy.maxParallel = 1;
@@ -432,8 +434,8 @@ async function executeTurn(
 function memoryContextBlocks(memories: readonly MemoryEntry[]): ContextBlockInput[] {
 	const facts = memories.filter(({ kind }) => kind !== "procedural");
 	const skills = memories.filter(({ kind }) => kind === "procedural");
-	const memoryContext = memoryContextFor(facts);
-	const skillContext = skillContextFor(skills);
+	const memoryContext = memoryIndexContextFor(facts);
+	const skillContext = skillIndexContextFor(skills);
 	return [
 		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
 			sourceRef: facts.map(({ id }) => id).join(","), sourceVersion: facts.map(({ version }) => String(version)).join(",") }]),

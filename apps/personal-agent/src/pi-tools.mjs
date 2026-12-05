@@ -2,7 +2,7 @@
 
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
-	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
+	JAVA_READ, JAVA_SEARCH, MEMORY_READ, REPO_READ, REPO_SEARCH,
 } from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
@@ -67,6 +67,10 @@ export default function registerTools(pi) {
 		startLine: { type: "integer", minimum: 1 },
 		endLine: { type: "integer", minimum: 1 },
 	}, ["path", "startLine", "endLine"]);
+	register(MEMORY_READ, "按记忆索引中的 ID 和版本读取一条记忆的完整内容。只读本轮索引列出的记忆。", {
+		memoryId: { type: "string", minLength: 1, maxLength: 100 },
+		version: { type: "integer", minimum: 1 },
+	}, ["memoryId", "version"]);
 	register(CODING_STATUS, "查看独立工作区相对基线的改动统计。", {}, []);
 	register(CODING_DIFF, "查看独立工作区相对基线的 Git 补丁。", {}, []);
 	register(CODING_PATCH_PREVIEW, "预览单文件 Java 源码修改。before 必须为唯一匹配的原文，新建文件时为 null。", {

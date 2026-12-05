@@ -319,6 +319,13 @@ export class LongTermMemory {
 		return resolved;
 	}
 
+	/** Reads one unexpired memory only when its indexed version is still current. */
+	readVersion(id: string, version: number, now: number): MemoryEntry | undefined {
+		return this.#db.prepare(`
+			SELECT ${SELECT} FROM memories WHERE id = ? AND version = ? AND (expires_at IS NULL OR expires_at > ?)
+		`).get(id, version, now) as MemoryEntry | undefined;
+	}
+
 	add(draft: MemoryDraft, now: number, reason: string): MemoryEntry {
 		const id = randomUUID();
 		const { kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision } = draft;

@@ -6,6 +6,7 @@ import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import install from "../src/pi-tools.mjs";
+import { MEMORY_READ } from "../src/runtime-tools.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -60,6 +61,12 @@ async function runSession(message) {
 		const denied = await call("personal_java_read", { path: "jump/Private.java", startLine: 1, endLine: 1 });
 		process.send({ kind: "model_usage", tokens: 85, costUsd: 0.001, billed: false });
 		console.log(evidence, read.content[0].text, denied.isError, denied.content[0].text);
+		if (process.connected) process.disconnect();
+	} else if (message.startsWith("@read-memory ")) {
+		const [, memoryId, rawVersion] = message.split(" ");
+		if (!(values["append-system-prompt"] ?? "").includes(memoryId)) throw new Error("Memory ID is missing from the topic index.");
+		const read = await registerTools()(MEMORY_READ, { memoryId, version: Number(rawVersion) });
+		console.log(read.content[0].text);
 		if (process.connected) process.disconnect();
 	} else {
 		const history = (await readFile(log, "utf8")).trimEnd().split("\n").map(JSON.parse);

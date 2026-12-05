@@ -16,7 +16,7 @@ import type { AppliedPolicy } from "./runtime-policy.ts";
 import { RunTrace } from "./run-trace.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
-	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type TurnTools, toolError,
+	JAVA_READ, JAVA_SEARCH, MEMORY_READ, REPO_READ, REPO_SEARCH, type TurnTools, toolError,
 } from "./runtime-tools.ts";
 import { codingTaskGraphOf, modelObject, type CodingPlanTask, type CodingRole } from "./task-graph.ts";
 
@@ -79,9 +79,9 @@ const ALL_CONTEXT_BLOCK_KINDS: readonly ContextBlockKind[] = [
 	"system_policy", "user_request", "harness_profile", "task_state", "skills", "memories", "evidence", "conversation",
 ];
 const TOOL_GROUPS: Record<CodingRole, readonly string[]> = {
-	code: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY],
-	test: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF],
-	review: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_TEST_STATUS],
+	code: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, MEMORY_READ, CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY],
+	test: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, MEMORY_READ, CODING_STATUS, CODING_DIFF],
+	review: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, MEMORY_READ, CODING_STATUS, CODING_DIFF, CODING_TEST_STATUS],
 };
 
 export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<CodingWorkflowResult> {

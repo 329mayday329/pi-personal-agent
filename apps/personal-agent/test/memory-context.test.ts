@@ -2,14 +2,18 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { memoryContextFor, skillContextFor, withMemories } from "../src/context-engine.ts";
+import {
+	memoryContextFor, memoryIndexContextFor, skillContextFor, skillIndexContextFor, withMemories,
+} from "../src/context-engine.ts";
 import type { MemoryEntry, MemoryKind, MemorySourceType } from "../src/long-term-memory.ts";
 
 test("keeps approved procedural skills distinct from saved facts and preferences", () => {
+	const factContent = "先给结论，再说明依据。".repeat(20);
+	const skillContent = "先检查入口，再沿调用链核对读写和失效策略。".repeat(20);
 	const entries = [
-		memoryEntry("profile", "回答偏好", "先给结论，再说明依据。"),
+		memoryEntry("profile", "回答偏好", factContent),
 		memoryEntry("semantic", "项目缓存", "缓存 TTL 为 60 秒。"),
-		memoryEntry("procedural", "缓存分析技能", "先检查入口，再沿调用链核对读写和失效策略。"),
+		memoryEntry("procedural", "缓存分析技能", skillContent),
 	];
 	const memories = memoryContextFor(entries);
 	const skills = skillContextFor(entries);
@@ -22,6 +26,12 @@ test("keeps approved procedural skills distinct from saved facts and preferences
 	assert.match(skills ?? "", /不授予工具权限/);
 	assert.equal(memoryContextFor([entries[2]]), undefined);
 	assert.equal(skillContextFor([entries[0]]), undefined);
+	const memoryIndex = memoryIndexContextFor(entries);
+	const skillIndex = skillIndexContextFor(entries);
+	assert.match(memoryIndex ?? "", /"id":"回答偏好","version":1/);
+	assert.equal((memoryIndex ?? "").includes(factContent), false);
+	assert.match(skillIndex ?? "", /personal_memory_read/);
+	assert.equal((skillIndex ?? "").includes(skillContent), false);
 
 	const combined = withMemories("基础指令", entries);
 	assert.match(combined ?? "", /基础指令/);

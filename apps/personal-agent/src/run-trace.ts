@@ -8,7 +8,7 @@ import type { RetrievalRoute } from "./retrieval-router.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
-	JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH,
+	JAVA_READ, JAVA_SEARCH, MEMORY_READ, REPO_READ, REPO_SEARCH,
 	type ModelUsage, type ToolOutput,
 } from "./runtime-tools.ts";
 
@@ -59,6 +59,7 @@ export type RetrievalTrace = Pick<RetrievalRoute, "level" | "reason" | "scope" |
 };
 type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
+	{ name: "memory-read"; memoryIdHash: string; version: number } |
 	{ name: "patch-preview"; pathHash?: string; beforeLength?: number; afterLength?: number } |
 	{ name: "patch-apply"; patchHash?: string } |
 	{ name: "calendar-preview" | "calendar-write" | "daily-intelligence" | "coding-status" | "coding-diff" |
@@ -321,6 +322,10 @@ function toolAction(name: string, args: unknown): ToolAction {
 	if (name === "calendar-write" || name === "daily-intelligence") return { name };
 	// Tool args arrive from the model-facing IPC bridge and can be malformed.
 	if (args !== null && typeof args === "object") {
+		if (name === MEMORY_READ && "memoryId" in args && typeof args.memoryId === "string" &&
+			"version" in args && typeof args.version === "number" && Number.isSafeInteger(args.version)) {
+			return { name: "memory-read", memoryIdHash: createHash("sha256").update(args.memoryId).digest("hex"), version: args.version };
+		}
 		if (name === CODING_PATCH_PREVIEW && "path" in args && typeof args.path === "string" &&
 			"before" in args && (args.before === null || typeof args.before === "string") &&
 			"after" in args && typeof args.after === "string") {

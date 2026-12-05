@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
+import { CODING_PATCH_PREVIEW, MEMORY_READ } from "../src/runtime-tools.ts";
 import { replayRun, RunTrace, type RunTraceCheckpoint } from "../src/run-trace.ts";
 
 test("恢复轨迹时将未完成工具动作标为中断，并只保存工具摘要指纹", () => {
@@ -31,4 +31,18 @@ test("恢复轨迹时将未完成工具动作标为中断，并只保存工具�
 	if (action?.kind !== "tool") throw new Error("recovered tool action is missing");
 	assert.deepEqual(action.observation, { kind: "failed", reason: "interrupted" });
 	assert.deepEqual(replayRun(recovered.finish(null, "completed", 20)).divergences, []);
+});
+
+test("记忆主题读取只在轨迹中保存 ID 指纹和版本", () => {
+	const trace = new RunTrace([], []);
+	const finish = trace.startTool(MEMORY_READ, { memoryId: "sensitive-memory-id", version: 3 });
+	finish({ text: "sensitive memory contents" }, 4);
+	const step = trace.checkpoint().steps.find((candidate) => candidate.kind === "tool");
+	assert.equal(step?.kind, "tool");
+	if (step?.kind !== "tool") throw new Error("memory read action is missing");
+	assert.equal(step.action.name, "memory-read");
+	if (step.action.name !== "memory-read") throw new Error("memory read action was not classified");
+	assert.equal(step.action.memoryIdHash.length, 64);
+	assert.equal(step.action.version, 3);
+	assert.doesNotMatch(JSON.stringify(step), /sensitive-memory-id|sensitive memory contents/);
 });

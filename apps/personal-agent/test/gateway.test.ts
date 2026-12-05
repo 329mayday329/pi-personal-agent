@@ -1002,7 +1002,7 @@ test("evaluates pinned context variants and deploys only a verified project prof
 	const tasks = questions.map(({ id, message, answerText, line, sourceText }) => ({
 		id, message, sources: ["Config.java"], expected: [{ answerText, path: "Config.java", line, sourceText }],
 	}));
-	const experiment = { projectId, revision, provider: "fixture", model: "fixture-v1", tasks };
+	const experiment = { projectId, revision, provider: "fixture", model: "fixture-v1", repetitions: 2, tasks };
 	const send = (message: string, id = projectId) => post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
 		taskKind: "java-research", projectId: id, message,
 	});
@@ -1010,6 +1010,8 @@ test("evaluates pinned context variants and deploys only a verified project prof
 		method: "PUT", headers, body: JSON.stringify({ projectId: id, version, decision }),
 	});
 	try {
+		const invalidRepetitions = await post(running.base, path, { ...experiment, repetitions: 6 });
+		assert.equal(invalidRepetitions.status, 400);
 		assert.equal((await (await post(running.base, path, experiment)).json() as { kind: string }).kind, "insufficient_evidence");
 		for (const message of ["旧任务 A", "旧任务 B", "旧任务 C"]) {
 			const { traceId } = await (await send(message)).json() as { traceId: string };
@@ -1035,11 +1037,13 @@ test("evaluates pinned context variants and deploys only a verified project prof
 		const passed = await result();
 		assert.equal(passed.kind, "proposed");
 		const version = passed.candidate.profile.version;
-		assert.equal(calls, 18);
+		assert.equal(calls, 36);
 		assert.equal(passed.candidate.candidate.trainingIds.length, 3);
 		const report = passed.candidate.candidate.evaluation.contextExperiment;
 		assert.equal(report?.revision, revision);
-		assert.deepEqual(report?.tasks[0].results.map(({ group, success, tokens }) => [group, success, tokens]), [
+		assert.equal(report?.repetitions, 2);
+		assert.equal(report?.tasks[0].repetitions.length, 2);
+		assert.deepEqual(report?.tasks[0].repetitions[0]?.results.map(({ group, success, tokens }) => [group, success, tokens]), [
 			["baseline", false, 50], ["memory", false, 50], ["candidate", true, 50],
 		]);
 		await send("核对资料");

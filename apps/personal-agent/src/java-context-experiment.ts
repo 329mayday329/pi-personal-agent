@@ -12,26 +12,32 @@ import type { JavaSource, ToolRouter } from "./tool-router.ts";
 type ExpectedFact = { answerText: string; path: string; line: number; sourceText: string };
 type BenchmarkTask = { id: string; message: string; sources: string[]; expected: ExpectedFact[] };
 export type ResearchTaskKind = "java-research" | "repo-research";
-export type ExperimentInput = EvaluationModel & { taskKind: ResearchTaskKind; projectId: string; revision: string; tasks: BenchmarkTask[] };
+export type ExperimentInput = EvaluationModel & {
+	taskKind: ResearchTaskKind; projectId: string; revision: string; repetitions: number; tasks: BenchmarkTask[];
+};
 type Group = "baseline" | "memory" | "candidate";
 type TaskResult = {
 	group: Group; expected: number; factHits: number; evidenceHits: number; extraCitations: number;
 	success: boolean; elapsedMs: number; tokens: number | null; costUsd: number | null;
 };
 export type ContextExperiment = {
-	id: string; revision: string; provider: string; model: string; toolBudget: 0;
-	tasks: { id: string; results: TaskResult[] }[];
+	id: string; revision: string; provider: string; model: string; toolBudget: 0; repetitions: number;
+	tasks: { id: string; repetitions: { repetition: number; results: TaskResult[] }[] }[];
 };
 
 const ARM_ORDER: readonly Group[] = ["baseline", "memory", "candidate"];
+const MAX_REPETITIONS = 5;
 export const REPLY_FORMAT = "用简短事实句回答，每行一条，每条以 [仓库相对路径:行号] 标注证据。";
 
 export function contextExperimentOf(value: unknown, taskKind: ResearchTaskKind = "java-research"): ExperimentInput | undefined {
 	const record = objectOf(value);
+	const repetitions = record?.repetitions === undefined ? 1 : record.repetitions;
 	if (record === undefined || !projectIdOf(record.projectId) || typeof record.revision !== "string" ||
 		!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(record.revision) || !modelIdentifier(record.provider) ||
 		!modelIdentifier(record.model) || !Array.isArray(record.tasks) || record.tasks.length < 3 || record.tasks.length > 6 ||
-		(record.taskKind !== undefined && record.taskKind !== taskKind)) return undefined;
+		(record.taskKind !== undefined && record.taskKind !== taskKind) || typeof repetitions !== "number" ||
+		!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > MAX_REPETITIONS ||
+		(taskKind !== "java-research" && record.repetitions !== undefined)) return undefined;
 	const sourceKind = taskKind === "java-research" ? "java" : "repository";
 	const tasks: BenchmarkTask[] = [];
 	const sourcePath = (path: unknown): path is string =>
@@ -61,7 +67,8 @@ export function contextExperimentOf(value: unknown, taskKind: ResearchTaskKind =
 		}
 		tasks.push({ id: task.id, message: task.message, sources, expected });
 	}
-	return { taskKind, projectId: record.projectId, revision: record.revision, provider: record.provider, model: record.model, tasks };
+	return { taskKind, projectId: record.projectId, revision: record.revision, provider: record.provider, model: record.model,
+		repetitions, tasks };
 }
 
 export function projectIdOf(value: unknown): value is string {
@@ -102,31 +109,36 @@ export async function runContextExperiment(
 		});
 	}
 	const experiment: ContextExperiment = {
-		id: randomUUID(), revision: input.revision, provider: input.provider, model: input.model, toolBudget: 0, tasks: [],
+		id: randomUUID(), revision: input.revision, provider: input.provider, model: input.model, toolBudget: 0,
+		repetitions: input.repetitions, tasks: [],
 	};
 	let improved = false;
 	let noRegression = true;
 	for (const [index, { task, message, contexts }] of prepared.entries()) {
-		const results = new Map<Group, TaskResult>();
-		for (const offset of [0, 1, 2]) {
-			const group = ARM_ORDER[(index + offset) % ARM_ORDER.length];
-			const usage: ModelUsage[] = [];
-			const started = performance.now();
-			const reply = await run({ provider: input.provider, model: input.model }, message, contexts[group], (sample) => usage.push(sample));
-			results.set(group, {
-				group, ...grade(reply, task.expected), elapsedMs: Math.round(performance.now() - started),
-				tokens: usage.length === 0 ? null : usage.reduce((sum, sample) => sum + sample.tokens, 0),
-				costUsd: usage.length === 0 || usage.some(({ costUsd }) => costUsd === null)
-					? null : usage.reduce((sum, sample) => sum + (sample.costUsd ?? 0), 0),
-			});
+		const repetitions = [];
+		for (let repetition = 1; repetition <= input.repetitions; repetition++) {
+			const results = new Map<Group, TaskResult>();
+			for (let offset = 0; offset < ARM_ORDER.length; offset++) {
+				const group = ARM_ORDER[(index + repetition - 1 + offset) % ARM_ORDER.length]!;
+				const usage: ModelUsage[] = [];
+				const started = performance.now();
+				const reply = await run({ provider: input.provider, model: input.model }, message, contexts[group], (sample) => usage.push(sample));
+				results.set(group, {
+					group, ...grade(reply, task.expected), elapsedMs: Math.round(performance.now() - started),
+					tokens: usage.length === 0 ? null : usage.reduce((sum, sample) => sum + sample.tokens, 0),
+					costUsd: usage.length === 0 || usage.some(({ costUsd }) => costUsd === null)
+						? null : usage.reduce((sum, sample) => sum + (sample.costUsd ?? 0), 0),
+				});
+			}
+			const before = results.get("memory")!;
+			const after = results.get("candidate")!;
+			noRegression &&= after.factHits >= before.factHits && after.evidenceHits >= before.evidenceHits &&
+				after.extraCitations <= before.extraCitations && (!before.success || after.success);
+			improved ||= after.evidenceHits > before.evidenceHits || after.factHits > before.factHits ||
+				after.extraCitations < before.extraCitations;
+			repetitions.push({ repetition, results: ARM_ORDER.map((group) => results.get(group)!) });
 		}
-		const before = results.get("memory")!;
-		const after = results.get("candidate")!;
-		noRegression &&= after.factHits >= before.factHits && after.evidenceHits >= before.evidenceHits &&
-			after.extraCitations <= before.extraCitations && (!before.success || after.success);
-		improved ||= after.evidenceHits > before.evidenceHits || after.factHits > before.factHits ||
-			after.extraCitations < before.extraCitations;
-		experiment.tasks.push({ id: task.id, results: ARM_ORDER.map((group) => results.get(group)!) });
+		experiment.tasks.push({ id: task.id, repetitions });
 	}
 	return { kind: "evaluated", experiment, passed: noRegression && improved };
 }

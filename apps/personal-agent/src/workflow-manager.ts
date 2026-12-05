@@ -9,7 +9,11 @@ import { runCodingWorkflow } from "./coding-workflow.ts";
 import type { CodingTaskStore } from "./coding-task-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
-import { applyContextPolicy, contextFor, type TaskKind, withMemories } from "./context-engine.ts";
+import { contextFor, contextPolicyFor, memoryContextFor, type TaskKind } from "./context-engine.ts";
+import {
+	contextPacketMetadata, createContextPacket, renderContextPacket, sourceReferenceHash,
+	type ContextBlockInput, type ContextPhase,
+} from "./context-packet.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
@@ -205,7 +209,11 @@ export function createWorkflow(
 					: undefined;
 			const receipt = turn.taskKind === "calendar" ? calendar?.receipt(sessionId) : undefined;
 			const invoke = () => executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
-				{ policy, trace: steps, runtime: delegateRuntime, continuation });
+				{
+					policy, trace: steps, runtime: delegateRuntime, continuation, runId: eventId, profileVersion,
+					phase: policy.planningMode === "adaptive" ? "planning" : "execution",
+					taskRevision: previous?.progress.revision,
+				});
 			if (coding) {
 				if (workspace === undefined) result = { kind: "coding_workspace_unavailable" };
 				else if (eventId === undefined) result = await codingWorkspaces?.use(workspace, invoke) ?? { kind: "busy" };
@@ -221,9 +229,26 @@ export function createWorkflow(
 						capture?.sources.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 						const goal = sources.files.length === 0 ? turn.message :
 							`${turn.message}\n\n用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`;
-						const systemContext = withMemories(applyContextPolicy(
-							contextFor(turn.taskKind, preferences, ranking), profileSnapshot.config, turnTools.names,
-						), memories) ?? "";
+						const systemPolicy = contextFor(turn.taskKind, preferences, ranking);
+						const profileContext = contextPolicyFor(profileSnapshot.config, turnTools.names);
+						const memoryContext = memoryContextFor(memories);
+						const evidenceSourceRef = sourceReferenceHash(sources.files.map(({ path }) => path));
+						const contextBlocks: ContextBlockInput[] = [
+							{ kind: "system_policy", content: systemPolicy ?? "" },
+							{ kind: "user_request", content: turn.message, rendered: false },
+							...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
+								sourceRef: "active-harness-profile", sourceVersion: profileVersion }]),
+							...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
+								sourceRef: memories.map(({ id }) => id).join(","),
+								sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
+							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const,
+								content: JSON.stringify(sources.files), ...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }),
+								rendered: false }]),
+						];
+						const packet = createContextPacket({ runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
+							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks });
+						steps.setContextPacket(contextPacketMetadata(packet));
+						const systemContext = renderContextPacket(packet) ?? "";
 						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
 							runId: codingRun.runId, eventId, lease, goal, context: systemContext, workspace,
 							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
@@ -276,10 +301,20 @@ async function executeTurn(
 	memories: readonly MemoryEntry[],
 	config: HarnessProfileConfig,
 	memorySources: MemorySource[] | undefined,
-	planning: { policy: AppliedPolicy; trace: RunTrace; runtime?: DelegateRuntime; continuation?: AdaptiveContinuation },
+	planning: {
+		policy: AppliedPolicy;
+		trace: RunTrace;
+		runtime?: DelegateRuntime;
+		continuation?: AdaptiveContinuation;
+		runId?: string;
+		profileVersion: string;
+		phase: ContextPhase;
+		taskRevision?: number;
+	},
 ): Promise<TurnResult> {
 	let message = turn.message;
 	let attached: JavaSource[] = [];
+	let taskState: string | undefined;
 	if (turn.taskKind === "repo-research" && tools === undefined) return { kind: "repository_not_configured" };
 	if (turn.sourcePaths.length > 0) {
 		if (tools === undefined) return { kind: "repository_not_configured" };
@@ -299,9 +334,33 @@ async function executeTurn(
 	} else if (turn.taskKind === "calendar") {
 		const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short" }).format();
 		instructions = `${instructions}\n今天（北京时间）：${date}。${turnTools === undefined ? "\n日历未配置，请告知用户。" : ""}`;
-		if (receipt !== undefined) message += `\n\n同一会话最近一条日历执行回执（数据）：\n${receipt}`;
+		if (receipt !== undefined) {
+			taskState = `同一会话最近一条日历执行回执（数据）：\n${receipt}`;
+			message += `\n\n${taskState}`;
+		}
 	}
-	const context = withMemories(applyContextPolicy(instructions, config, turnTools?.names ?? []), memories);
+	const profileContext = contextPolicyFor(config, turnTools?.names ?? []);
+	const memoryContext = memoryContextFor(memories);
+	const evidenceContext = attached.length === 0 ? undefined : JSON.stringify(attached);
+	const evidenceSourceRef = sourceReferenceHash(attached.map(({ path }) => path));
+	const blocks: ContextBlockInput[] = [
+		{ kind: "system_policy", content: instructions ?? "" },
+		{ kind: "user_request", content: turn.message, rendered: false },
+		...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
+			sourceRef: "active-harness-profile", sourceVersion: planning.profileVersion }]),
+		...(taskState === undefined ? [] : [{ kind: "task_state" as const, content: taskState, rendered: false }]),
+		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
+			sourceRef: memories.map(({ id }) => id).join(","),
+			sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
+		...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, content: evidenceContext,
+			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }), rendered: false }]),
+	];
+	const packet = createContextPacket({
+		...(planning.runId === undefined ? {} : { runId: planning.runId }),
+		sessionId, phase: planning.phase, profileVersion: planning.profileVersion, taskRevision: planning.taskRevision, blocks,
+	});
+	planning.trace.setContextPacket(contextPacketMetadata(packet));
+	const context = renderContextPacket(packet);
 	const onUsage = (usage: ModelUsage) => planning.trace.model(usage);
 	if (planning.policy.planningMode !== "adaptive") return sessions.run(sessionId, message, context, turnTools, onUsage);
 	const runtime = planning.runtime;

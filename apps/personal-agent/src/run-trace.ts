@@ -1,6 +1,7 @@
 // Records workflow steps using summaries that exclude prompt, source and tool contents.
 
 import { createHash } from "node:crypto";
+import type { ContextPacketMetadata } from "./context-packet.ts";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import type { CodingRole } from "./task-graph.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
@@ -32,7 +33,7 @@ type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?
 	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" | "interrupted" } |
 	{ kind: "pending" };
 export type RunStep =
-	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[] })
+	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[]; packet?: ContextPacketMetadata })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
 	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "running" | "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string })
@@ -70,6 +71,13 @@ export class RunTrace {
 
 	checkpoint(): RunTraceCheckpoint {
 		return { steps: this.#steps, nextId: this.#nextId, lastModel: this.#lastModel };
+	}
+
+	setContextPacket(packet: ContextPacketMetadata): void {
+		const context = this.#steps[0];
+		if (context?.kind !== "context" || context.packet !== undefined) return;
+		this.#steps[0] = { ...context, packet };
+		this.#changed();
 	}
 
 	model(usage: ModelUsage, parent?: number): number {

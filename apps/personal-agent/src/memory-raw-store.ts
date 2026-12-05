@@ -11,7 +11,11 @@ export type RawMemoryEntry = MemoryProposal & {
 	projectId: string;
 	taskKind: TaskKind;
 	createdAt: number;
+	status: "pending" | "running" | "consolidated" | "failed";
+	attempts: number;
+	error: string | null;
 };
+export type RawMemoryClaim = RawMemoryEntry & { lease: string };
 
 type RawMemoryRow = {
 	id: string;
@@ -23,7 +27,13 @@ type RawMemoryRow = {
 	content: string;
 	evidence: string;
 	created_at: number;
+	status: RawMemoryEntry["status"];
+	attempts: number;
+	error: string | null;
 };
+
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 2_000;
 
 /** Persists validated extraction proposals without merging separate task runs. */
 export class MemoryRawStore {
@@ -46,6 +56,20 @@ export class MemoryRawStore {
 			);
 			CREATE INDEX IF NOT EXISTS memory_raw_entries_recent
 				ON memory_raw_entries(created_at DESC, trace_id);
+			CREATE TABLE IF NOT EXISTS memory_raw_consolidations (
+				raw_entry_id TEXT PRIMARY KEY,
+				status TEXT NOT NULL DEFAULT 'pending',
+				available_at INTEGER NOT NULL,
+				lease TEXT,
+				expires_at INTEGER,
+				attempts INTEGER NOT NULL DEFAULT 0,
+				error TEXT
+			);
+			CREATE INDEX IF NOT EXISTS memory_raw_consolidations_ready
+				ON memory_raw_consolidations(status, available_at);
+			INSERT INTO memory_raw_consolidations (raw_entry_id, status, available_at)
+			SELECT id, 'pending', created_at FROM memory_raw_entries
+			WHERE id NOT IN (SELECT raw_entry_id FROM memory_raw_consolidations);
 		`);
 	}
 
@@ -54,11 +78,17 @@ export class MemoryRawStore {
 		try {
 			const insert = this.#db.prepare(`
 				INSERT INTO memory_raw_entries (id, trace_id, project_id, task_kind, kind, title, content, evidence, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id
 			`);
 			for (const { draft, evidence } of proposals) {
-				insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content,
+				const id = randomUUID();
+				const inserted = insert.get(id, traceId, projectId, taskKind, draft.kind, draft.title, draft.content,
 					JSON.stringify(evidence), now);
+				if (inserted !== undefined) {
+					this.#db.prepare(`
+						INSERT INTO memory_raw_consolidations (raw_entry_id, status, available_at) VALUES (?, 'pending', ?)
+					`).run(id, now);
+				}
 			}
 			this.#db.exec("COMMIT");
 		} catch (error) {
@@ -69,17 +99,83 @@ export class MemoryRawStore {
 
 	recent(limit: number): RawMemoryEntry[] {
 		const rows = this.#db.prepare(`
-			SELECT id, trace_id, project_id, task_kind, kind, title, content, evidence, created_at
-			FROM memory_raw_entries ORDER BY created_at DESC, rowid DESC LIMIT ?
+			SELECT entries.id, entries.trace_id, entries.project_id, entries.task_kind, entries.kind,
+				entries.title, entries.content, entries.evidence, entries.created_at,
+				consolidations.status, consolidations.attempts, consolidations.error
+			FROM memory_raw_entries AS entries
+			JOIN memory_raw_consolidations AS consolidations ON consolidations.raw_entry_id = entries.id
+			ORDER BY entries.created_at DESC, entries.rowid DESC LIMIT ?
 		`).all(limit) as RawMemoryRow[];
-		return rows.map((row) => ({
-			id: row.id,
-			traceId: row.trace_id,
-			projectId: row.project_id,
-			taskKind: row.task_kind,
-			draft: { kind: row.kind, title: row.title, content: row.content },
-			evidence: JSON.parse(row.evidence) as MemoryProposal["evidence"],
-			createdAt: row.created_at,
-		}));
+		return rows.map(rawEntryOf);
 	}
+
+	claim(now: number, leaseMs: number): RawMemoryClaim | undefined {
+		const lease = randomUUID();
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			this.#db.prepare(`
+				UPDATE memory_raw_consolidations
+				SET status = 'failed', error = 'attempts_exhausted', lease = NULL, expires_at = NULL
+				WHERE attempts >= ? AND ((status = 'pending' AND available_at <= ?) OR
+					(status = 'running' AND expires_at <= ?))
+			`).run(MAX_ATTEMPTS, now, now);
+			const row = this.#db.prepare(`
+				UPDATE memory_raw_consolidations
+				SET status = 'running', attempts = attempts + 1, lease = ?, expires_at = ?, error = NULL
+				WHERE raw_entry_id = (
+					SELECT raw_entry_id FROM memory_raw_consolidations
+					WHERE (status = 'pending' AND available_at <= ?) OR (status = 'running' AND expires_at <= ?)
+					ORDER BY available_at, raw_entry_id LIMIT 1
+				) AND attempts < ?
+				RETURNING raw_entry_id, attempts
+			`).get(lease, now + leaseMs, now, now, MAX_ATTEMPTS) as { raw_entry_id: string; attempts: number } | undefined;
+			this.#db.exec("COMMIT");
+			if (row === undefined) return undefined;
+			const entry = this.#db.prepare(`
+				SELECT entries.id, entries.trace_id, entries.project_id, entries.task_kind, entries.kind,
+					entries.title, entries.content, entries.evidence, entries.created_at,
+					consolidations.status, consolidations.attempts, consolidations.error
+				FROM memory_raw_entries AS entries
+				JOIN memory_raw_consolidations AS consolidations ON consolidations.raw_entry_id = entries.id
+				WHERE entries.id = ?
+			`).get(row.raw_entry_id) as RawMemoryRow;
+			return { ...rawEntryOf(entry), attempts: row.attempts, lease };
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	complete(claim: RawMemoryClaim): void {
+		this.#db.prepare(`
+			UPDATE memory_raw_consolidations
+			SET status = 'consolidated', lease = NULL, expires_at = NULL, error = NULL
+			WHERE raw_entry_id = ? AND status = 'running' AND lease = ?
+		`).run(claim.id, claim.lease);
+	}
+
+	retry(claim: RawMemoryClaim, error: string, now: number): void {
+		const exhausted = claim.attempts >= MAX_ATTEMPTS;
+		const availableAt = exhausted ? now : now + RETRY_DELAY_MS * 2 ** (claim.attempts - 1);
+		this.#db.prepare(`
+			UPDATE memory_raw_consolidations
+			SET status = ?, available_at = ?, lease = NULL, expires_at = NULL, error = ?
+			WHERE raw_entry_id = ? AND status = 'running' AND lease = ?
+		`).run(exhausted ? "failed" : "pending", availableAt, error, claim.id, claim.lease);
+	}
+}
+
+function rawEntryOf(row: RawMemoryRow): RawMemoryEntry {
+	return {
+		id: row.id,
+		traceId: row.trace_id,
+		projectId: row.project_id,
+		taskKind: row.task_kind,
+		draft: { kind: row.kind, title: row.title, content: row.content },
+		evidence: JSON.parse(row.evidence) as MemoryProposal["evidence"],
+		createdAt: row.created_at,
+		status: row.status,
+		attempts: row.attempts,
+		error: row.error,
+	};
 }

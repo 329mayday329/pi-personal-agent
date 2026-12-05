@@ -7,6 +7,7 @@ import type {
 	MemoryExtractionClaim, MemoryExtractionInput, MemoryExtractionJobStore,
 } from "./memory-extraction-job-store.ts";
 import type { MemoryRawStore } from "./memory-raw-store.ts";
+import { MemoryConsolidator } from "./memory-consolidator.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const MAX_PROPOSALS = 3;
@@ -32,6 +33,7 @@ export class MemoryCapture {
 	readonly #jobs: MemoryExtractionJobStore;
 	readonly #raw: MemoryRawStore;
 	readonly #store: MemoryCandidateStore;
+	readonly #consolidator: MemoryConsolidator;
 	readonly #run: (message: string, systemContext: string) => Promise<string>;
 	#processing: Promise<void> | undefined;
 
@@ -44,6 +46,7 @@ export class MemoryCapture {
 		this.#jobs = jobs;
 		this.#raw = raw;
 		this.#store = store;
+		this.#consolidator = new MemoryConsolidator(raw, store);
 		this.#run = run;
 	}
 
@@ -92,7 +95,7 @@ export class MemoryCapture {
 	async #processDueJobs(): Promise<void> {
 		for (;;) {
 			const claim: MemoryExtractionClaim | undefined = this.#jobs.claim(Date.now(), LEASE_MS);
-			if (claim === undefined) return;
+			if (claim === undefined) break;
 			const { traceId, projectId, taskKind, sourceRevision } = claim;
 			const sources: EvidenceInput[] = [
 				{ kind: "user", label: "用户消息", text: claim.message.slice(0, SOURCE_CHARS) },
@@ -112,6 +115,7 @@ export class MemoryCapture {
 				clearInterval(heartbeat);
 			}
 		}
+		this.#consolidator.processDue();
 	}
 
 	#clearProcessing(processing: Promise<void>): void {

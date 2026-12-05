@@ -14,6 +14,7 @@ import {
 	type ProfileReference,
 	type ProfileScope,
 } from "./harness-profile.ts";
+import { ExpiringLruCache } from "./memory-cache.ts";
 import type { ContextExperiment, ResearchTaskKind } from "./java-context-experiment.ts";
 import type { PolicyExperiment } from "./policy-evolution.ts";
 import { ProfileStore, type ProfileRecord } from "./profile-store.ts";
@@ -21,6 +22,8 @@ import type { ResearchFeedback, TrajectoryStore } from "./trajectory-store.ts";
 
 const TRAINING_RUNS = 20;
 const HELD_OUT_RUNS = 10;
+const PROFILE_CACHE_CAPACITY = 256;
+const PROFILE_CACHE_TTL_MS = 300_000;
 const JAVA_RESEARCH_SCOPE: ProfileScope = { kind: "task", taskKind: "java-research" };
 const BASELINE: JavaResearchPreferences = {
 	architectureFirst: false,
@@ -51,6 +54,7 @@ export class EvolutionEngine {
 	readonly #db: DatabaseSync;
 	readonly #trajectories: TrajectoryStore;
 	readonly #profiles: ProfileStore;
+	readonly #profileCache = new ExpiringLruCache<HarnessProfileSnapshot>(PROFILE_CACHE_CAPACITY, PROFILE_CACHE_TTL_MS);
 
 	constructor(databasePath: string, trajectories: TrajectoryStore) {
 		this.#trajectories = trajectories;
@@ -77,15 +81,19 @@ export class EvolutionEngine {
 	saveProfile(scope: ProfileScope, config: HarnessProfileConfig, expectedVersion: number | null, now: number): ProfileRecord | undefined {
 		const current = this.active(scope);
 		if ((current?.profile.version ?? null) !== expectedVersion) return undefined;
-		return this.#profiles.createCandidate({
+		const saved = this.#profiles.createCandidate({
 			source: "user", scope, config, baseVersion: expectedVersion,
 			parentVersions: current === null ? [] : [referenceOf(current.profile)],
 			trainingIds: [], heldOutIds: [], evaluation: { passed: true, scores: [] }, createdAt: now,
 		});
+		this.#profileCache.clear();
+		return saved;
 	}
 
 	selectProfile(scope: ProfileScope, version: number | null, now: number): boolean {
-		return this.#profiles.deploy(scope, version, now);
+		const deployed = this.#profiles.deploy(scope, version, now);
+		if (deployed) this.#profileCache.clear();
+		return deployed;
 	}
 
 	proposeJavaContext(
@@ -112,14 +120,18 @@ export class EvolutionEngine {
 		const activeVersion = this.active(scope)?.profile.version ?? null;
 		if (candidate?.candidate.evaluation.contextExperiment === undefined) return false;
 		if (candidate.candidate.status === "approved" && activeVersion === version) return true;
-		return candidate.candidate.status === "proposed" && candidate.candidate.baseVersion === activeVersion &&
+		const approved = candidate.candidate.status === "proposed" && candidate.candidate.baseVersion === activeVersion &&
 			this.#profiles.approve(scope, version, now);
+		if (approved) this.#profileCache.clear();
+		return approved;
 	}
 
 	rollbackJavaContext(projectId: string, version: number | null, now: number): boolean {
 		const scope: ProfileScope = { kind: "project", projectId };
 		if (version !== null && this.#profiles.get(scope, version)?.candidate.evaluation.contextExperiment === undefined) return false;
-		return this.#profiles.deploy(scope, version, now);
+		const deployed = this.#profiles.deploy(scope, version, now);
+		if (deployed) this.#profileCache.clear();
+		return deployed;
 	}
 
 	proposePolicy(
@@ -140,8 +152,10 @@ export class EvolutionEngine {
 	approvePolicy(projectId: string, taskKind: ResearchTaskKind, version: number, now: number): boolean {
 		const scope: ProfileScope = { kind: "project-task", projectId, taskKind };
 		const candidate = this.#profiles.get(scope, version);
-		return candidate?.candidate.status === "proposed" && candidate.candidate.evaluation.policyExperiment !== undefined &&
+		const approved = candidate?.candidate.status === "proposed" && candidate.candidate.evaluation.policyExperiment !== undefined &&
 			this.#matchesPolicyBase(projectId, taskKind, candidate.profile.parentVersions) && this.#profiles.approve(scope, version, now);
+		if (approved) this.#profileCache.clear();
+		return approved;
 	}
 
 	#matchesPolicyBase(projectId: string, taskKind: ResearchTaskKind, expected: ProfileReference[]): boolean {
@@ -156,6 +170,9 @@ export class EvolutionEngine {
 		projectId: string | undefined,
 		now: number,
 	): HarnessProfileSnapshot {
+		const cacheKey = profileCacheKey(taskKind, explicitPreferences, projectId);
+		const cached = this.#profileCache.get(cacheKey, now);
+		if (cached !== undefined) return cached;
 		const global = this.#profiles.active({ kind: "global" });
 		const user = this.#profiles.active({ kind: "user", userId: OWNER_PROFILE_ID });
 		const task = this.#profiles.active({ kind: "task", taskKind });
@@ -170,13 +187,15 @@ export class EvolutionEngine {
 			version: profile.version,
 			scope: profile.scope,
 		}));
-		return {
+		const snapshot: HarnessProfileSnapshot = {
 			taskKind,
 			...(projectId === undefined ? {} : { projectId }),
 			profileVersions,
 			config: mergeProfileConfigs(configs),
 			capturedAt: now,
 		};
+		this.#profileCache.set(cacheKey, snapshot, now);
+		return snapshot;
 	}
 
 	evolve(now: number): EvolutionResult {
@@ -209,13 +228,19 @@ export class EvolutionEngine {
 
 	approve(version: number, now: number): boolean {
 		const approved = this.#profiles.approve(JAVA_RESEARCH_SCOPE, version, now);
-		if (approved) this.#syncLegacySelection(version);
+		if (approved) {
+			this.#syncLegacySelection(version);
+			this.#profileCache.clear();
+		}
 		return approved;
 	}
 
 	activate(version: number | null, now: number): boolean {
 		const deployed = this.#profiles.deploy(JAVA_RESEARCH_SCOPE, version, now);
-		if (deployed) this.#syncLegacySelection(version);
+		if (deployed) {
+			this.#syncLegacySelection(version);
+			this.#profileCache.clear();
+		}
 		return deployed;
 	}
 
@@ -263,6 +288,19 @@ export class EvolutionEngine {
 	#syncLegacySelection(version: number | null): void {
 		this.#db.prepare("UPDATE profile_selection SET version = ? WHERE id = 1").run(version);
 	}
+}
+
+function profileCacheKey(
+	taskKind: string, explicitPreferences: JavaResearchPreferences | null, projectId: string | undefined,
+): string {
+	const preferenceValues = explicitPreferences === null
+		? ["none"]
+		: [
+			String(explicitPreferences.architectureFirst), String(explicitPreferences.traceCalls),
+			String(explicitPreferences.conciseCode), String(explicitPreferences.interviewSummary),
+		];
+	const values = [OWNER_PROFILE_ID, taskKind, projectId === undefined ? "project:none" : `project:some:${projectId}`, ...preferenceValues];
+	return values.map((value) => `${value.length}:${value}`).join("");
 }
 
 function referenceOf(profile: HarnessProfileVersion): ProfileReference {

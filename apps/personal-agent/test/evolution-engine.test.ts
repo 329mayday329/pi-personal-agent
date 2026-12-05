@@ -46,6 +46,30 @@ test("requires enough feedback and refuses a profile contradicted by the held-ou
 	}
 });
 
+test("caches resolved profiles and invalidates the cache when a profile is deployed", () => {
+	const traces = new TrajectoryStore(":memory:");
+	const evolution = new EvolutionEngine(":memory:", traces);
+	try {
+		const projectId = "shortlink-main";
+		const scope = { kind: "project-task", projectId, taskKind: "repo-research" } as const;
+		const initial = evolution.resolve("repo-research", null, projectId, 1);
+		assert.equal(evolution.resolve("repo-research", null, projectId, 2), initial);
+
+		const saved = evolution.saveProfile(scope, { context: { memoryLimit: 3 } }, null, 3);
+		assert.ok(saved);
+		const deployed = evolution.resolve("repo-research", null, projectId, 4);
+		assert.notEqual(deployed, initial);
+		assert.equal(deployed.config.context?.memoryLimit, 3);
+		assert.equal(evolution.resolve("repo-research", null, projectId, 5), deployed);
+
+		assert.equal(evolution.selectProfile(scope, null, 6), true);
+		assert.equal(evolution.resolve("repo-research", null, projectId, 7).config.context?.memoryLimit, undefined);
+	} finally {
+		evolution.close();
+		traces.close();
+	}
+});
+
 test("migrates the previously active Java profile into the versioned store", async (context) => {
 	const directory = await mkdtemp(join(tmpdir(), "personal-agent-profile-migration-"));
 	context.after(() => rm(directory, { recursive: true, force: true }));

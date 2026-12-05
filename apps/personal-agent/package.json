@@ -4,7 +4,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"benchmark:memory": "node --disable-warning=ExperimentalWarning src/memory-benchmark-cli.ts"
+		"benchmark:memory": "node --disable-warning=ExperimentalWarning src/memory-benchmark-cli.ts",
+		"benchmark:context": "node --disable-warning=ExperimentalWarning src/context-benchmark-cli.ts"
 	},
 	"dependencies": {
 		"@azure/identity": "4.14.1",

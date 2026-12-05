@@ -257,6 +257,34 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 			config.context = { ...config.context, retrievalDepth: "L3" };
 		}
 	}
+	const hasOtherRetrievalChange = config.context?.memoryRanking !== undefined ||
+		config.context?.memoryTokenBudget !== undefined || config.context?.retrievalDepth !== undefined;
+	if (!hasOtherRetrievalChange) {
+		const memoryLimit = baseline.context?.memoryLimit ?? 6;
+		if (memoryLimit < 6 && missing >= 2 && missing * 2 >= runs.length) {
+			const fullSelections = missingEvidenceRuns.filter(({ run }) => {
+				const retrieval = retrievalOf(run);
+				return retrieval?.reason === "task_default" && retrieval.selectedCount === memoryLimit &&
+					retrieval.selectedTokenEstimate !== undefined && retrieval.selectedTokenEstimate > 0 &&
+					retrieval.selectedTokenEstimate < memoryTokenBudget * 0.9;
+			}).length;
+			if (fullSelections >= 2 && fullSelections * 2 >= missing) {
+				config.context = { ...config.context, memoryLimit: memoryLimit + 1 };
+			}
+		} else if (memoryLimit > 1) {
+			const acceptedRuns = runs.filter(({ review }) => review?.outcome === "accepted" &&
+				!review.missingEvidence && review.corrections === 0);
+			const fullSelections = acceptedRuns.filter(({ run }) => {
+				const retrieval = retrievalOf(run);
+				return retrieval?.reason === "task_default" && retrieval.selectedCount === memoryLimit &&
+					(retrieval.selectedTokenEstimate ?? 0) > 0;
+			}).length;
+			if (acceptedRuns.length >= 2 && acceptedRuns.length * 2 >= runs.length &&
+				fullSelections >= 2 && fullSelections * 2 >= acceptedRuns.length) {
+				config.context = { ...config.context, memoryLimit: memoryLimit - 1 };
+			}
+		}
+	}
 	const corrections = runs.filter(({ review }) => (review?.corrections ?? 0) > 0).length;
 	if (corrections >= 2 && baseline.planning?.mode !== "adaptive" && baseline.planning?.mode !== "guided") {
 		config.planning = { mode: "guided" };

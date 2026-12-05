@@ -184,6 +184,8 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 仓库研究、Java 分析和 Repo Coding 的 Profile 可将 `context.retrievalDepth` 设为 `L2` 或 `L3`。`L2` 只检索当前任务类型及全局记忆，`L3` 扩展到同一项目的其他任务类型；用户明确要求回溯历史或跨项目时，显式路由优先。策略进化只有在多条已审阅轨迹反复出现证据缺失、且当前检索未接近 Token 上限时才会提出 `L3` 候选；候选必须在固定源码留出任务上通过质量对照，并经用户批准后才影响后续任务。
 
+策略进化也会观察检索是否反复用满 `memoryLimit`：缺少证据且 Token 仍有余量时可提出增加一条；多次获用户接受且用满上限时可提出减少一条。每次只对当前 Profile 生成候选，仍需在固定源码任务上通过质量对照并经用户批准。
+
 可在仓库根目录运行 `npm run benchmark:memory --workspace=@pi/personal-agent -- 1000,10000,50000 50`，生成临时 SQLite 记忆库并输出 JSON 基准报告。报告分别测量 L1、L2、L3 配置的检索缓存未命中与命中，包含 P50/P95、命中率、候选数、最终条数、Token 估算、候选查询/FTS/排序各自耗时、检索参数、单并发和运行环境，并标明 L1 50 ms、L2 200 ms、L3 800 ms 的研发 P95 目标是否达到。基准不调用模型；当前语义检索和 Reranker 均关闭。默认数据规模为 1,000、10,000 和 50,000 条，样本数为 50。结果只代表本次硬件、Node.js 和 SQLite 环境，不是跨环境性能承诺。
 
 可运行 `npm run benchmark:context --workspace=@pi/personal-agent -- 1 50`，对比固定 Context 与按 Planning、Execution、Testing、Review、Final 阶段构建的 Context。报告包括组装 P50/P95、输入与最终 Token 估算、保留和裁剪 Block 数、复用 Block 数、压缩及超预算比例，并记录运行环境。参数依次为合成上下文规模（1～10）和样本数（3～1,000）。此基准不调用模型，`qualityEvaluation` 标为 `labeled_block_relevance`，并报告相关块 Precision/Recall 和无关块数量；该指标只评价上下文块选择，不评价生成答案质量，也不能代表真实任务成功率、事实命中率或证据准确率。真实回答质量对照仍需准备固定模型、固定代码版本和人工验收的任务集。

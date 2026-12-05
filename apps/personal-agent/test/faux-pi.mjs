@@ -6,7 +6,7 @@ import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import install from "../src/pi-tools.mjs";
-import { MEMORY_READ } from "../src/runtime-tools.ts";
+import { MEMORY_READ, MEMORY_SEARCH } from "../src/runtime-tools.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -66,6 +66,15 @@ async function runSession(message) {
 		const [, memoryId, rawVersion] = message.split(" ");
 		if (!(values["append-system-prompt"] ?? "").includes(memoryId)) throw new Error("Memory ID is missing from the topic index.");
 		const read = await registerTools()(MEMORY_READ, { memoryId, version: Number(rawVersion) });
+		console.log(read.content[0].text);
+		if (process.connected) process.disconnect();
+	} else if (message === "记忆 @search-memory") {
+		const call = registerTools();
+		const found = await call(MEMORY_SEARCH, { query: "青铜天鹅" });
+		if (found.isError) throw new Error(found.content[0].text);
+		const index = JSON.parse(found.content[0].text.split("\n").at(-1));
+		const entry = index[0];
+		const read = await call(MEMORY_READ, { memoryId: entry.id, version: entry.version });
 		console.log(read.content[0].text);
 		if (process.connected) process.disconnect();
 	} else {

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { LongTermMemory, type MemoryDraft } from "../src/long-term-memory.ts";
 import { memoryReadTools } from "../src/memory-read-tool.ts";
-import { MEMORY_READ, type TurnTools } from "../src/runtime-tools.ts";
+import { MEMORY_READ, MEMORY_SEARCH, type TurnTools } from "../src/runtime-tools.ts";
 
 test("reads full details only for a current memory version in this turn index", async () => {
 	const database = new DatabaseSync(":memory:");
@@ -47,6 +47,44 @@ test("does not create a memory tool when the task has no indexed memories", () =
 	try {
 		const memory = new LongTermMemory(database);
 		assert.equal(memoryReadTools(undefined, [], memory), undefined);
+	} finally {
+		database.close();
+	}
+});
+
+test("searches for topic indexes within the routed scope and reads only discovered versions", async () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const fullContent = "青铜天鹅的主题步骤。".repeat(30) + " PRIVATE_END";
+		const target = memory.add(memoryDraft("青铜天鹅主题", fullContent), 100, "测试");
+		for (let index = 0; index < 7; index++) {
+			memory.add(memoryDraft(`无关主题 ${index}`, `无关资料 ${index}`), 100, "测试");
+		}
+		const outside = memory.add({ ...memoryDraft("青铜天鹅外部项目", "不能读取此项目资料。"), projectId: "project-b" }, 100, "测试");
+		const discovered: string[] = [];
+		const tools = memoryReadTools(undefined, [], memory, {
+			search: {
+				taskKind: "repo-research", projectId: "project-a",
+				retrieval: { level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.5 },
+				ranking: undefined, limit: 6, maxTokens: 3_000, profileVersion: "profile-v1",
+				memoryIndexVersion: memory.indexVersion(),
+			},
+			onDiscovered: (selections) => discovered.push(...selections.map(({ entry }) => entry.id)),
+		});
+		assert.ok(tools);
+		assert.deepEqual(tools.names, [MEMORY_SEARCH, MEMORY_READ]);
+		const result = await tools.invoke(MEMORY_SEARCH, { query: "青铜天鹅" });
+		assert.equal(result.isError, undefined);
+		assert.doesNotMatch(result.text, /PRIVATE_END|不能读取此项目资料/);
+		assert.deepEqual(discovered, [target.id]);
+		const index = JSON.parse(result.text.split("\n")[1] ?? "[]") as { id: string; version: number }[];
+		assert.deepEqual(index.map(({ id }) => id), [target.id]);
+		const detail = await tools.invoke(MEMORY_READ, { memoryId: index[0]?.id, version: index[0]?.version });
+		assert.match(detail.text, /PRIVATE_END/);
+		assert.equal((await tools.invoke(MEMORY_READ, { memoryId: outside.id, version: outside.version })).isError, true);
+		memory.update(target.id, target.version, memoryDraft(target.title, "更新后的记忆。"), 200, "测试更新");
+		assert.equal((await tools.invoke(MEMORY_SEARCH, { query: "青铜天鹅" })).isError, true);
 	} finally {
 		database.close();
 	}

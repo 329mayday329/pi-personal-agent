@@ -9,7 +9,9 @@ import { runCodingWorkflow } from "./coding-workflow.ts";
 import type { CodingTaskStore } from "./coding-task-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
-import { contextFor, contextPolicyFor, memoryIndexContextFor, skillIndexContextFor, type TaskKind } from "./context-engine.ts";
+import {
+	contextFor, contextPolicyFor, memoryIndexContextFor, memorySearchContextFor, skillIndexContextFor, type TaskKind,
+} from "./context-engine.ts";
 import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
@@ -17,12 +19,14 @@ import {
 import { applyContextProfilePolicy, contextBudgetPolicyForProfile, contextCompressionPolicyForProfile } from "./context-profile-policy.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
-import { RunTrace, taskFingerprint, type RetrievalTrace } from "./run-trace.ts";
-import type { MemoryEntry, MemoryRetrievalMetrics } from "./long-term-memory.ts";
+import { RunTrace, taskFingerprint, type MemoryChoice, type RetrievalTrace } from "./run-trace.ts";
+import type { MemoryEntry, MemoryRetrievalMetrics, MemorySelection } from "./long-term-memory.ts";
 import { MAX_MEMORY_SOURCES, type MemoryCapture, type MemorySource } from "./memory-capture.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { type AppliedPolicy, ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
-import { JAVA_READ, JAVA_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError } from "./runtime-tools.ts";
+import {
+	JAVA_READ, JAVA_SEARCH, MEMORY_SEARCH, REPO_READ, type ModelUsage, type ToolTrace, type TurnTools, toolError,
+} from "./runtime-tools.ts";
 import { memoryRolloutSummaryOf } from "./memory-rollout-summary.ts";
 import { memoryReadTools } from "./memory-read-tool.ts";
 import type { SessionManager, SessionTurn } from "./session-manager.ts";
@@ -123,19 +127,26 @@ export function createWorkflow(
 					onMetrics: (metrics) => { retrievalMetrics = metrics; },
 				});
 		const memories = adaptiveMemories ?? selections.map(({ entry }) => entry);
+		const tracedMemories = new Map<string, MemoryChoice>(selections.map(({ entry, reasons }) =>
+			[entry.id, { id: entry.id, version: entry.version, kind: entry.kind, reasons }]));
+		for (const entry of memories) {
+			if (!tracedMemories.has(entry.id)) tracedMemories.set(entry.id, {
+				id: entry.id, version: entry.version, kind: entry.kind, reasons: ["checkpoint_reuse"],
+			});
+		}
 		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined
 			? (checkpoint: ReturnType<RunTrace["checkpoint"]>) =>
 				codingTasks.saveTraceCheckpoint(eventId, lease, codingRun.runId, checkpoint, Date.now())
 			: undefined;
 		const steps = new RunTrace(
-			selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })),
+			[...tracedMemories.values()],
 			Object.entries(preferences ?? {}).filter(([, enabled]) => enabled).map(([flag]) => flag),
 			traceCheckpoint,
 			persistCodingTrace,
 		);
 		if ((coding && checkpointMemories !== undefined && cachedSelections === undefined) ||
 			(previous !== undefined && !reuseAdaptiveMemories)) {
-			steps.setMemories(selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })));
+			steps.setMemories([...tracedMemories.values()]);
 		}
 		const retrievalTrace: RetrievalTrace = {
 			level: retrieval.level, reason: retrieval.reason, scope: retrieval.scope,
@@ -176,7 +187,30 @@ export function createWorkflow(
 				},
 			}
 			: undefined;
-		const allowed = memoryReadTools(taskTools, memories, memory.longTerm);
+		const memorySearchAvailable = retrieval.level !== "L0" && limit > 0 && memoryTokenBudget > 0 &&
+			memory.longTerm.hasMemories(turn.taskKind, scope.projectId, retrieval.scope, retrieval.memoryKind);
+		const memoryTools = !memorySearchAvailable ? undefined : {
+			search: {
+				taskKind: turn.taskKind,
+				projectId: scope.projectId,
+				retrieval,
+				ranking,
+				limit,
+				maxTokens: memoryTokenBudget,
+				profileVersion,
+				memoryIndexVersion,
+			},
+			onDiscovered: (found: readonly MemorySelection[]) => {
+				let changed = false;
+				for (const { entry, reasons } of found) {
+					if (tracedMemories.get(entry.id)?.version === entry.version) continue;
+					tracedMemories.set(entry.id, { id: entry.id, version: entry.version, kind: entry.kind, reasons });
+					changed = true;
+				}
+				if (changed) steps.setMemories([...tracedMemories.values()]);
+			},
+		};
+		const allowed = memoryReadTools(taskTools, memories, memory.longTerm, memoryTools);
 		const policy = resolvePolicy(profileSnapshot.config, allowed);
 		if (!repositoryTask && policy.planningMode === "adaptive") policy.planningMode = "direct";
 		if (coding) policy.maxParallel = 1;
@@ -221,7 +255,7 @@ export function createWorkflow(
 				profileSnapshot,
 				toolCalls,
 				appliedPolicy: { ...policy, peakToolConcurrency: peak() },
-				memoryReferences: memories.map(({ id, version }) => ({ id, version })),
+				memoryReferences: [...tracedMemories.values()].map(({ id, version }) => ({ id, version })),
 				sourceCount: turn.sourcePaths.length,
 				startedAt,
 				elapsedMs,
@@ -289,7 +323,7 @@ export function createWorkflow(
 							{ kind: "user_request", content: turn.message },
 							...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 								sourceRef: "active-harness-profile", sourceVersion: profileVersion }]),
-							...memoryContextBlocks(memories),
+							...memoryContextBlocks(memories, turnTools.names),
 							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const, format: "code" as const,
 								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
 								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }), sourceVersion: workspaceRevision }]),
@@ -403,7 +437,7 @@ async function executeTurn(
 		...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 			sourceRef: "active-harness-profile", sourceVersion: planning.profileVersion }]),
 		...(taskState === undefined ? [] : [{ kind: "task_state" as const, content: taskState }]),
-		...memoryContextBlocks(memories),
+		...memoryContextBlocks(memories, turnTools?.names ?? []),
 	...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, format: "code" as const, content: evidenceContext,
 			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 	];
@@ -431,13 +465,16 @@ async function executeTurn(
 	});
 }
 
-function memoryContextBlocks(memories: readonly MemoryEntry[]): ContextBlockInput[] {
+function memoryContextBlocks(memories: readonly MemoryEntry[], tools: readonly string[]): ContextBlockInput[] {
 	const facts = memories.filter(({ kind }) => kind !== "procedural");
 	const skills = memories.filter(({ kind }) => kind === "procedural");
-	const memoryContext = memoryIndexContextFor(facts);
+	const memoryContext = [
+		memoryIndexContextFor(facts),
+		...(tools.includes(MEMORY_SEARCH) ? [memorySearchContextFor()] : []),
+	].filter((part) => part !== undefined).join("\n");
 	const skillContext = skillIndexContextFor(skills);
 	return [
-		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
+		...(memoryContext.length === 0 ? [] : [{ kind: "memories" as const, content: memoryContext,
 			sourceRef: facts.map(({ id }) => id).join(","), sourceVersion: facts.map(({ version }) => String(version)).join(",") }]),
 		...(skillContext === undefined ? [] : [{ kind: "skills" as const, content: skillContext,
 			sourceRef: skills.map(({ id }) => id).join(","), sourceVersion: skills.map(({ version }) => String(version)).join(",") }]),

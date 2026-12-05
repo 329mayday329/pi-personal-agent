@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	memoryContextFor, memoryIndexContextFor, skillContextFor, skillIndexContextFor, withMemories,
+	memoryContextFor, memoryIndexContextFor, memorySearchContextFor, skillContextFor, skillIndexContextFor, withMemories,
 } from "../src/context-engine.ts";
 import type { MemoryEntry, MemoryKind, MemorySourceType } from "../src/long-term-memory.ts";
 
@@ -29,8 +29,10 @@ test("keeps approved procedural skills distinct from saved facts and preferences
 	const memoryIndex = memoryIndexContextFor(entries);
 	const skillIndex = skillIndexContextFor(entries);
 	assert.match(memoryIndex ?? "", /"id":"回答偏好","version":1/);
+	assert.match(memoryIndex ?? "", /personal_memory_search/);
 	assert.equal((memoryIndex ?? "").includes(factContent), false);
 	assert.match(skillIndex ?? "", /personal_memory_read/);
+	assert.match(memorySearchContextFor(), /本轮授权范围内查找摘要/);
 	assert.equal((skillIndex ?? "").includes(skillContent), false);
 
 	const combined = withMemories("基础指令", entries);

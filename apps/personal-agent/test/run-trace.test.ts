@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODING_PATCH_PREVIEW, MEMORY_READ } from "../src/runtime-tools.ts";
+import { CODING_PATCH_PREVIEW, MEMORY_READ, MEMORY_SEARCH } from "../src/runtime-tools.ts";
 import { replayRun, RunTrace, type RunTraceCheckpoint } from "../src/run-trace.ts";
 
 test("恢复轨迹时将未完成工具动作标为中断，并只保存工具摘要指纹", () => {
@@ -45,4 +45,18 @@ test("记忆主题读取只在轨迹中保存 ID 指纹和版本", () => {
 	assert.equal(step.action.memoryIdHash.length, 64);
 	assert.equal(step.action.version, 3);
 	assert.doesNotMatch(JSON.stringify(step), /sensitive-memory-id|sensitive memory contents/);
+});
+
+test("记忆主题搜索只在轨迹中保存查询指纹", () => {
+	const trace = new RunTrace([], []);
+	const finish = trace.startTool(MEMORY_SEARCH, { query: "青铜天鹅私密主题" });
+	finish({ text: "匹配到一条索引。" }, 4);
+	const step = trace.checkpoint().steps.find((candidate) => candidate.kind === "tool");
+	assert.equal(step?.kind, "tool");
+	if (step?.kind !== "tool") throw new Error("memory search action is missing");
+	assert.equal(step.action.name, "memory-search");
+	if (step.action.name !== "memory-search") throw new Error("memory search action was not classified");
+	assert.equal(step.action.queryLength, "青铜天鹅私密主题".length);
+	assert.equal(step.action.queryHash?.length, 64);
+	assert.doesNotMatch(JSON.stringify(step), /青铜天鹅私密主题|匹配到一条索引/);
 });

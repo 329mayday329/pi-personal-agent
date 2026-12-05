@@ -111,6 +111,54 @@ test("loads selected memory details on demand through a scoped runtime tool", as
 	}
 });
 
+test("searches an unindexed memory topic on demand and records its version", async (context) => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-search-"));
+	context.after(() => rm(dir, { recursive: true, force: true }));
+	const memory = new MemoryEngine(":memory:");
+	const fullContent = "青铜天鹅主题的详细流程。".repeat(30) + " PRIVATE_END";
+	const target = memory.longTerm.add({
+		kind: "semantic", projectId: "project-a", taskKind: "repo-research", title: "青铜天鹅主题", content: fullContent,
+		source: "测试来源", sourceType: "source", sourceRef: null, sourceQuote: fullContent, sourceRevision: null,
+	}, Date.now(), "测试");
+	for (let index = 0; index < 7; index++) {
+		memory.longTerm.add({
+			kind: "semantic", projectId: "project-a", taskKind: "repo-research", title: `无关主题 ${index}`,
+			content: `无关资料 ${index}`, source: "测试来源", sourceType: "source", sourceRef: null,
+			sourceQuote: `无关资料 ${index}`, sourceRevision: null,
+		}, Date.now(), "测试");
+	}
+	memory.longTerm.add({
+		kind: "semantic", projectId: "project-b", taskKind: "repo-research", title: "青铜天鹅外部项目",
+		content: "不得读取外部项目资料。", source: "测试来源", sourceType: "source", sourceRef: null,
+		sourceQuote: "不得读取外部项目资料。", sourceRevision: null,
+	}, Date.now(), "测试");
+	const runtime = createPiRuntime(fileURLToPath(new URL("./faux-pi.mjs", import.meta.url)), dir, dir);
+	const sessions = new SessionManager(join(dir, "sessions.sqlite"), runtime);
+	const running = await start(sessions, memory);
+	try {
+		const response = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			message: "记忆 @search-memory", taskKind: "conversation", projectId: "project-a",
+		});
+		assert.equal(response.status, 200);
+		const { reply, traceId } = await response.json() as { reply: string; traceId: string };
+		assert.match(reply, /PRIVATE_END/);
+		assert.doesNotMatch(reply, /不得读取外部项目资料/);
+		const trace = running.trajectories.get(traceId);
+		assert.ok(trace);
+		assert.ok(trace.run);
+		assert.deepEqual(trace.memoryReferences, [{ id: target.id, version: target.version }]);
+		const contextStep = trace.run.steps.find((step) => step.kind === "context");
+		assert.equal(contextStep?.kind, "context");
+		if (contextStep?.kind !== "context") throw new Error("memory context step was not recorded");
+		assert.deepEqual(contextStep.checkpoint?.memoryReferences, [{ id: target.id, version: target.version }]);
+		const tools = trace.run.steps.filter((step) => step.kind === "tool");
+		assert.deepEqual(tools?.map((step) => step.kind === "tool" ? step.action.name : "unknown"), ["memory-search", "memory-read"]);
+		assert.doesNotMatch(JSON.stringify(tools), /青铜天鹅|PRIVATE_END/);
+	} finally {
+		await running.close();
+	}
+});
+
 test("rejects overlapping turns for one session and lets a failed turn release it", async () => {
 	const gate = Promise.withResolvers<string>();
 	const started = Promise.withResolvers<void>();

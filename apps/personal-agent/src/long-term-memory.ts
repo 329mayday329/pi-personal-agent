@@ -303,6 +303,27 @@ export class LongTermMemory {
 		return row.version;
 	}
 
+	/** Checks whether an unexpired memory exists in the requested retrieval scope. */
+	hasMemories(
+		taskKind: TaskKind, projectId: string | undefined, memoryScope: "task" | "project" | "all", memoryKind?: MemoryKind,
+	): boolean {
+		const filters = ["(expires_at IS NULL OR expires_at > ?)"];
+		const parameters: (string | number | null)[] = [Date.now()];
+		if (memoryScope !== "all") {
+			filters.push("(project_id IS NULL OR project_id = ?)");
+			parameters.push(projectId ?? null);
+		}
+		if (memoryScope === "task") {
+			filters.push("(task_kind IS NULL OR task_kind = ?)");
+			parameters.push(taskKind);
+		}
+		if (memoryKind !== undefined) {
+			filters.push("kind = ?");
+			parameters.push(memoryKind);
+		}
+		return this.#db.prepare(`SELECT 1 FROM memories WHERE ${filters.join(" AND ")} LIMIT 1`).get(...parameters) !== undefined;
+	}
+
 	/** Resolves exact current memory versions in checkpoint order, or returns undefined when any reference is stale. */
 	resolveCurrent(references: readonly MemoryReference[]): MemoryEntry[] | undefined {
 		if (references.length === 0) return [];

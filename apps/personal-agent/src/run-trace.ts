@@ -10,7 +10,7 @@ import type { RetrievalRoute } from "./retrieval-router.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
-	JAVA_READ, JAVA_SEARCH, MEMORY_READ, REPO_READ, REPO_SEARCH,
+	JAVA_READ, JAVA_SEARCH, MEMORY_READ, MEMORY_SEARCH, REPO_READ, REPO_SEARCH,
 	type ModelUsage, type ToolOutput,
 } from "./runtime-tools.ts";
 
@@ -65,6 +65,7 @@ export type RetrievalTrace = Pick<RetrievalRoute, "level" | "reason" | "scope" |
 };
 type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
+	{ name: "memory-search"; queryLength: number; queryHash?: string } |
 	{ name: "memory-read"; memoryIdHash: string; version: number } |
 	{ name: "patch-preview"; pathHash?: string; beforeLength?: number; afterLength?: number } |
 	{ name: "patch-apply"; patchHash?: string } |
@@ -152,7 +153,11 @@ export class RunTrace {
 		const context = this.#steps[0];
 		if (context?.kind !== "context") return;
 		const { checkpoint: _staleCheckpoint, ...withoutCheckpoint } = context;
-		this.#steps[0] = { ...withoutCheckpoint, memories };
+		if (this.#contextCheckpoint !== undefined) {
+			this.#contextCheckpoint = { ...this.#contextCheckpoint, memoryReferences: memories.map(({ id, version }) => ({ id, version })) };
+		}
+		this.#steps[0] = { ...withoutCheckpoint, memories,
+			...(this.#contextCheckpoint === undefined ? {} : { checkpoint: this.#contextCheckpoint }) };
 		this.#changed();
 	}
 
@@ -336,6 +341,9 @@ function toolAction(name: string, args: unknown): ToolAction {
 		if (name === MEMORY_READ && "memoryId" in args && typeof args.memoryId === "string" &&
 			"version" in args && typeof args.version === "number" && Number.isSafeInteger(args.version)) {
 			return { name: "memory-read", memoryIdHash: createHash("sha256").update(args.memoryId).digest("hex"), version: args.version };
+		}
+		if (name === MEMORY_SEARCH && "query" in args && typeof args.query === "string") {
+			return { name: "memory-search", queryLength: args.query.length, queryHash: createHash("sha256").update(args.query).digest("hex") };
 		}
 		if (name === CODING_PATCH_PREVIEW && "path" in args && typeof args.path === "string" &&
 			"before" in args && (args.before === null || typeof args.before === "string") &&

@@ -186,6 +186,27 @@ test("limits fast profile retrieval to profile memories", () => {
 	}
 });
 
+test("scoped candidate retrieval prioritizes project and task buckets in order", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const projectTask = memory.add({ ...memoryDraft("alpha", "repo-research", "项目任务偏好", "架构优先。"), kind: "profile" }, 4, "测试");
+		const projectGlobalTask = memory.add({ ...memoryDraft("alpha", "repo-research", "项目通用偏好", "先看调用链。"),
+			kind: "profile", taskKind: null }, 3, "测试");
+		const globalProjectTask = memory.add({ ...memoryDraft("alpha", "repo-research", "通用任务偏好", "回答保持简洁。"),
+			kind: "profile", projectId: null }, 2, "测试");
+		const global = memory.add({ ...memoryDraft("alpha", "repo-research", "全局偏好", "先给结论。"),
+			kind: "profile", projectId: null, taskKind: null }, 1, "测试");
+
+		const selected = memory.retrieve("repo-research", "alpha", "无关问题", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 4, limit: 4, mmrLambda: 1,
+		});
+		assert.deepEqual(selected.map(({ entry }) => entry.id), [projectTask.id, projectGlobalTask.id, globalProjectTask.id, global.id]);
+	} finally {
+		database.close();
+	}
+});
+
 test("revalidates cached memory versions before returning a retrieval result", async (context) => {
 	const directory = await mkdtemp(join(tmpdir(), "personal-agent-retrieval-cache-"));
 	context.after(() => rm(directory, { recursive: true, force: true }));

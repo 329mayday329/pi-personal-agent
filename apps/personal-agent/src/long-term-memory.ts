@@ -27,6 +27,9 @@ export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
 export type MemoryRetrievalMetrics = {
 	cacheHit: boolean;
 	elapsedMs: number;
+	candidateQueryMs: number;
+	fullTextQueryMs: number;
+	rankingMs: number;
 	candidateCount: number;
 	fullTextCandidateCount: number;
 	selectedCount: number;
@@ -64,6 +67,7 @@ type ResolvedMemoryRetrieval = {
 	candidateCount: number;
 	fullTextCandidateCount: number;
 };
+type MemoryScopeBucket = { where: string; parameters: (string | null)[] };
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
 const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.updated_at AS updatedAt";
@@ -344,6 +348,7 @@ export class LongTermMemory {
 		if (cached !== undefined) {
 			if (measuredAt !== undefined) options.onMetrics?.({
 				cacheHit: true, elapsedMs: performance.now() - measuredAt,
+				candidateQueryMs: 0, fullTextQueryMs: 0, rankingMs: 0,
 				candidateCount: cached.candidateCount, fullTextCandidateCount: cached.fullTextCandidateCount,
 				selectedCount: cached.selections.length,
 				selectedTokenEstimate: cached.selections.reduce((total, { entry }) => total + memoryTokenEstimate(entry), 0),
@@ -371,20 +376,28 @@ export class LongTermMemory {
 		};
 		const scope = createScope();
 		const candidateLimit = Math.min(options.candidateLimit ?? MAX_RETRIEVAL_CANDIDATES, MAX_RETRIEVAL_CANDIDATES);
-		const candidates = this.#db.prepare(`
-			SELECT ${SELECT} FROM memories
-			WHERE ${scope.where}
-			ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT ?
-		`).all(...scope.parameters, candidateLimit) as MemoryEntry[];
+		const candidateStartedAt = measuredAt === undefined ? undefined : performance.now();
+		const candidates = memoryScope === "all"
+			? this.#db.prepare(`
+				SELECT ${SELECT} FROM memories
+				WHERE ${scope.where}
+				ORDER BY (project_id IS NOT NULL) DESC, (task_kind IS NOT NULL) DESC, updated_at DESC, rowid DESC LIMIT ?
+			`).all(...scope.parameters, candidateLimit) as MemoryEntry[]
+			: this.#scopedCandidates(memoryScope, projectId, taskKind, options.memoryKind, candidateLimit);
+		const candidateQueryMs = candidateStartedAt === undefined ? 0 : performance.now() - candidateStartedAt;
+		const fullTextStartedAt = measuredAt === undefined ? undefined : performance.now();
 		const fullTextQuery = fullTextQueryOf(message);
 		const fullTextScope = createScope("m");
+		// Keep FTS as the outer loop; SQLite otherwise scans scoped memory rows first for this join.
 		const fullTextCandidates = fullTextQuery === undefined ? [] : this.#db.prepare(`
 			SELECT ${SEARCH_SELECT} FROM memory_search
-			JOIN memories AS m ON m.rowid = memory_search.rowid
+			CROSS JOIN memories AS m ON m.rowid = memory_search.rowid
 			WHERE memory_search MATCH ? AND ${fullTextScope.where}
 			ORDER BY bm25(memory_search, 4.0, 1.0, 0.5), m.updated_at DESC, m.rowid DESC
 			LIMIT ?
 		`).all(fullTextQuery, ...fullTextScope.parameters, candidateLimit) as MemoryEntry[];
+		const fullTextQueryMs = fullTextStartedAt === undefined ? 0 : performance.now() - fullTextStartedAt;
+		const rankingStartedAt = measuredAt === undefined ? undefined : performance.now();
 		const fullTextRanks = new Map(fullTextCandidates.map(({ id }, rank) => [id, rank]));
 		const candidatesById = new Map(candidates.map((entry) => [entry.id, entry]));
 		for (const entry of fullTextCandidates) candidatesById.set(entry.id, entry);
@@ -431,6 +444,7 @@ export class LongTermMemory {
 		const selected = relevant.length > 0 || candidatesById.size > MAX_SELECTED_MEMORIES ? relevant : scopedMemories;
 		const result = diverseSelection(selected, options.limit ?? MAX_SELECTED_MEMORIES,
 			options.maxTokens ?? DEFAULT_MEMORY_TOKEN_BUDGET, options.mmrLambda ?? MMR_RELEVANCE_WEIGHT);
+		const rankingMs = rankingStartedAt === undefined ? 0 : performance.now() - rankingStartedAt;
 		const candidateCount = candidatesById.size;
 		this.#retrievalCache.set(cacheKey, {
 			selections: result.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, reasons: [...reasons] })),
@@ -438,7 +452,7 @@ export class LongTermMemory {
 			fullTextCandidateCount: fullTextCandidates.length,
 		}, now);
 		if (measuredAt !== undefined) options.onMetrics?.({
-			cacheHit: false, elapsedMs: performance.now() - measuredAt,
+			cacheHit: false, elapsedMs: performance.now() - measuredAt, candidateQueryMs, fullTextQueryMs, rankingMs,
 			candidateCount, fullTextCandidateCount: fullTextCandidates.length, selectedCount: result.length,
 			selectedTokenEstimate: result.reduce((total, { entry }) => total + memoryTokenEstimate(entry), 0),
 		});
@@ -465,6 +479,27 @@ export class LongTermMemory {
 		return { ...cached, selections };
 	}
 
+	#scopedCandidates(
+		memoryScope: "task" | "project",
+		projectId: string | undefined,
+		taskKind: TaskKind,
+		memoryKind: MemoryKind | undefined,
+		candidateLimit: number,
+	): MemoryEntry[] {
+		const candidates: MemoryEntry[] = [];
+		for (const bucket of memoryScopeBuckets(memoryScope, projectId, taskKind, memoryKind)) {
+			const remaining = candidateLimit - candidates.length;
+			if (remaining === 0) return candidates;
+			const matches = this.#db.prepare(`
+				SELECT ${SELECT} FROM memories
+				WHERE ${bucket.where}
+				ORDER BY updated_at DESC, rowid DESC LIMIT ?
+			`).all(...bucket.parameters, remaining) as MemoryEntry[];
+			candidates.push(...matches);
+		}
+		return candidates;
+	}
+
 	#invalidateRetrievalCache(): void {
 		this.#retrievalCache.clear();
 	}
@@ -478,6 +513,33 @@ export class LongTermMemory {
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote, sourceRevision, reason, changedAt);
 	}
+}
+
+function memoryScopeBuckets(
+	memoryScope: "task" | "project",
+	projectId: string | undefined,
+	taskKind: TaskKind,
+	memoryKind: MemoryKind | undefined,
+): MemoryScopeBucket[] {
+	const projectBuckets = projectId === undefined
+		? [{ where: "project_id IS NULL", parameters: [] as (string | null)[] }]
+		: [
+			{ where: "project_id = ?", parameters: [projectId] },
+			{ where: "project_id IS NULL", parameters: [] as (string | null)[] },
+		];
+	const taskBuckets = memoryScope === "task"
+		? [
+			{ where: "task_kind = ?", parameters: [taskKind] },
+			{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },
+		]
+		: [
+			{ where: "task_kind IS NOT NULL", parameters: [] as (string | null)[] },
+			{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },
+		];
+	return projectBuckets.flatMap((projectBucket) => taskBuckets.map((taskBucket) => ({
+		where: `${projectBucket.where} AND ${taskBucket.where}${memoryKind === undefined ? "" : " AND kind = ?"}`,
+		parameters: [...projectBucket.parameters, ...taskBucket.parameters, ...(memoryKind === undefined ? [] : [memoryKind])],
+	})));
 }
 
 function retrievalCacheKey(

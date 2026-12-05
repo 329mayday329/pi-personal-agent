@@ -17,6 +17,9 @@ export type RetrievalBenchmarkInput = {
 export type RetrievalBenchmarkSample = {
 	elapsedMs: number;
 	cacheHit: boolean;
+	candidateQueryMs: number;
+	fullTextQueryMs: number;
+	rankingMs: number;
 	candidateCount: number;
 	fullTextCandidateCount: number;
 	selectedCount: number;
@@ -36,6 +39,9 @@ export type RetrievalBenchmarkScenario = {
 	p95Ms: number;
 	meetsP95Target: boolean;
 	cacheHitRate: number;
+	meanCandidateQueryMs: number;
+	meanFullTextQueryMs: number;
+	meanRankingMs: number;
 	meanCandidateCount: number;
 	meanFullTextCandidateCount: number;
 	meanSelectedCount: number;
@@ -164,6 +170,9 @@ function summarize(
 		p95Ms,
 		meetsP95Target: p95Ms <= targetP95Ms,
 		cacheHitRate: mean(({ cacheHit }) => Number(cacheHit)),
+		meanCandidateQueryMs: rounded(mean(({ candidateQueryMs }) => candidateQueryMs)),
+		meanFullTextQueryMs: rounded(mean(({ fullTextQueryMs }) => fullTextQueryMs)),
+		meanRankingMs: rounded(mean(({ rankingMs }) => rankingMs)),
 		meanCandidateCount: mean(({ candidateCount }) => candidateCount),
 		meanFullTextCandidateCount: mean(({ fullTextCandidateCount }) => fullTextCandidateCount),
 		meanSelectedCount: mean(({ selectedCount }) => selectedCount),

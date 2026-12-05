@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { LongTermMemory } from "../src/long-term-memory.ts";
 import { runRetrievalBenchmark } from "../src/retrieval-benchmark.ts";
 
-test("reports cold and warm retrieval performance for L1 through L3", () => {
+test("reports cache misses and hits for L1 through L3 retrieval", () => {
 	const database = new DatabaseSync(":memory:");
 	try {
 		const memory = new LongTermMemory(database);
@@ -42,6 +42,9 @@ test("reports cold and warm retrieval performance for L1 through L3", () => {
 			assert.ok(scenario.p50Ms >= 0);
 			assert.ok(scenario.p95Ms >= scenario.p50Ms);
 			assert.equal(scenario.meetsP95Target, scenario.p95Ms <= scenario.targetP95Ms);
+			assert.ok(scenario.meanCandidateQueryMs >= 0);
+			assert.ok(scenario.meanFullTextQueryMs >= 0);
+			assert.ok(scenario.meanRankingMs >= 0);
 			assert.ok(scenario.meanCandidateCount > 0);
 		}
 		for (const scenario of report.scenarios.filter(({ cache }) => cache === "miss")) {

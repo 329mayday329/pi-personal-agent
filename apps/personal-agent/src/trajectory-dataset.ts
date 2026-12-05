@@ -1,6 +1,7 @@
 // Assesses collected runs and emits a source-free dataset of replayable tool observations.
 
 import { createHash } from "node:crypto";
+import type { ContextBlockMetadata, ContextPacketMetadata } from "./context-packet.ts";
 import { replayRun, type RunStep } from "./run-trace.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
@@ -57,7 +58,7 @@ export function trajectoryJsonl(runs: ExportedRun[]): string {
 			}
 		}
 		rows.push(JSON.stringify({
-			schemaVersion: 3,
+			schemaVersion: 4,
 			runId: run.runId,
 			taskKind: run.taskKind,
 			projectHash: run.projectId === null ? null : createHash("sha256").update(run.projectId).digest("hex"),
@@ -79,7 +80,9 @@ function datasetStep(step: RunStep, taskNumbers: ReadonlyMap<string, number>) {
 	switch (step.kind) {
 		case "context":
 			return { ...base, memoryCount: step.memories.length, preferenceCount: step.preferences.length,
-				retrieval: step.retrieval ?? null };
+				retrieval: step.retrieval ?? null,
+				context: contextPacketSummary(step.packet),
+				phaseContexts: (step.phasePackets ?? []).map(contextPacketSummary) };
 		case "model":
 			return { ...base, usage: step.usage };
 		case "tool":
@@ -99,4 +102,45 @@ function datasetStep(step: RunStep, taskNumbers: ReadonlyMap<string, number>) {
 		case "finish":
 			return { ...base, outcome: step.outcome };
 	}
+}
+
+function contextPacketSummary(packet: ContextPacketMetadata | undefined) {
+	if (packet === undefined) return null;
+	return {
+		phase: packet.phase,
+		contextHash: packet.contextHash,
+		totalTokenEstimate: packet.totalTokenEstimate,
+		blocks: packet.blocks.map(safeBlockMetadata),
+		budget: packet.budget === undefined ? null : {
+			maxInputTokens: packet.budget.maxInputTokens,
+			maxOutputTokens: packet.budget.maxOutputTokens,
+			safetyMarginTokens: packet.budget.safetyMarginTokens,
+			availableTokens: packet.budget.availableTokens,
+			usedTokens: packet.budget.usedTokens,
+			overBudget: packet.budget.overBudget,
+			omittedBlocks: packet.budget.omittedBlocks.map(safeBlockMetadata),
+		},
+		compression: packet.compression === undefined ? null : {
+			level: packet.compression.level,
+			availableTokens: packet.compression.availableTokens,
+			usageRatio: packet.compression.usageRatio,
+			inputTokens: packet.compression.inputTokens,
+			outputTokens: packet.compression.outputTokens,
+			removedBlocks: packet.compression.removedBlocks.map(safeBlockMetadata),
+			changedBlocks: packet.compression.changedBlocks.map(({ originalHash, compressedHash, removedLines }) => ({
+				originalHash, compressedHash, removedLines,
+			})),
+		},
+	};
+}
+
+function safeBlockMetadata(block: ContextBlockMetadata) {
+	return {
+		kind: block.kind,
+		priority: block.priority,
+		required: block.required,
+		placement: block.placement,
+		tokenEstimate: block.tokenEstimate,
+		contentHash: block.contentHash,
+	};
 }

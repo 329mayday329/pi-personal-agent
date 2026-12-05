@@ -1,9 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ContextCompressor } from "../src/context-compressor.ts";
+import { TokenBudgetManager } from "../src/context-budget.ts";
+import { contextPacketMetadata, createContextPacket, deriveContextPacket } from "../src/context-packet.ts";
 import { replayRun, RunTrace } from "../src/run-trace.ts";
 import { REPO_READ, REPO_SEARCH } from "../src/runtime-tools.ts";
 import { assessTrajectoryDataset, trajectoryJsonl } from "../src/trajectory-dataset.ts";
 import { TrajectoryStore } from "../src/trajectory-store.ts";
+
+type DatasetStep = {
+	kind: string;
+	retrieval?: unknown;
+	context?: { phase: string; blocks: { kind: string }[];
+		budget: { overBudget: boolean; omittedBlocks: { kind: string }[] }; compression: { level: string } } | null;
+	phaseContexts?: { phase: string }[];
+	nodes?: { task: number | undefined; dependsOn: (number | undefined)[] }[];
+	action?: string;
+	observation?: { digest?: string };
+};
+type DatasetRow = {
+	schemaVersion: number;
+	profileVersions: number[];
+	repositoryRevision: string;
+	reward: number;
+	steps: DatasetStep[];
+};
 
 test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核的摘要", (t) => {
 	const store = new TrajectoryStore(":memory:");
@@ -15,6 +36,25 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	runTrace.setRetrieval({ level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.7,
 		disposition: "cache_miss", elapsedMs: 12.5, candidateCount: 18, fullTextCandidateCount: 7,
 		selectedCount: 1, selectedTokenEstimate: 42 });
+	const packet = createContextPacket({
+		sessionId: "private-context-session", phase: "planning", profileVersion: "PRIVATE_PROFILE_VERSION",
+		workspaceRevision: "PRIVATE_WORKSPACE_REVISION", taskRevision: 2,
+		blocks: [
+			{ kind: "system_policy", content: "PRIVATE_SYSTEM_CONTEXT" },
+			{ kind: "user_request", content: "PRIVATE_REQUEST_CONTEXT" },
+			{ kind: "task_state", content: "PRIVATE_TASK_STATE" },
+			{ kind: "memories", content: "PRIVATE_MEMORY_CONTENT", sourceRef: "PRIVATE_MEMORY_ID", sourceVersion: "PRIVATE_MEMORY_VERSION" },
+			{ kind: "evidence", format: "log", content: Array.from({ length: 25 }, (_, index) => `PRIVATE_LOG_LINE_${index}`).join("\n"),
+				sourceRef: "PRIVATE_CONTEXT_PATH.ts", sourceVersion: "PRIVATE_SOURCE_REVISION" },
+		],
+	});
+	const compressed = new ContextCompressor().compress(packet, { availableTokens: 0, softThreshold: 0.7, hardThreshold: 0.85 });
+	const budgeted = new TokenBudgetManager().allocate(compressed, { maxInputTokens: 10, maxOutputTokens: 5, safetyMarginTokens: 5 });
+	runTrace.setContextPacket(contextPacketMetadata(budgeted));
+	runTrace.setContextPacket(contextPacketMetadata(deriveContextPacket(budgeted, {
+		phase: "review", baseBlockKinds: ["system_policy", "user_request", "task_state"],
+		blocks: [{ kind: "evidence", content: "PRIVATE_REVIEW_EVIDENCE", sourceRef: "PRIVATE_REVIEW_PATH.ts" }],
+	})));
 	const plan = runTrace.planning({
 		kind: "plan", revision: 1, cause: "initial",
 		tasks: [{ id: "private-lookup", dependsOn: [] }, { id: "private-check", dependsOn: ["private-lookup"] }],
@@ -47,22 +87,36 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	const jsonl = trajectoryJsonl(runs);
 	assert.equal(jsonl, trajectoryJsonl(runs));
 	assert.doesNotMatch(jsonl, /PRIVATE_LOOKUP|PrivateClass|private code|private-case|private-session|private-lookup|saved-memory|shortlink-main|AfterSaleFlow-Agent/);
-	const rows = jsonl.trim().split("\n").map((line) => JSON.parse(line));
+	const rows = jsonl.trim().split("\n").map((line) => JSON.parse(line) as DatasetRow);
 	assert.equal(rows.length, 2);
-	assert.equal(rows[0].schemaVersion, 3);
-	assert.deepEqual(rows[0].profileVersions, [5]);
-	assert.equal(rows[0].repositoryRevision, revision);
-	assert.equal(rows[0].reward, 0.92);
-	assert.deepEqual(rows[0].steps.find(({ kind }: { kind: string }) => kind === "plan").nodes,
+	const row = rows[0];
+	assert.ok(row);
+	assert.equal(row.schemaVersion, 4);
+	assert.deepEqual(row.profileVersions, [5]);
+	assert.equal(row.repositoryRevision, revision);
+	assert.equal(row.reward, 0.92);
+	const planStep = row.steps.find(({ kind }) => kind === "plan");
+	assert.ok(planStep);
+	assert.deepEqual(planStep.nodes,
 		[{ task: 1, dependsOn: [] }, { task: 2, dependsOn: [1] }]);
-	assert.deepEqual(rows[0].steps.find(({ kind }: { kind: string }) => kind === "context").retrieval, {
+	const contextStep = row.steps.find(({ kind }) => kind === "context");
+	assert.ok(contextStep);
+	assert.deepEqual(contextStep.retrieval, {
 		level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.7,
 		disposition: "cache_miss", elapsedMs: 12.5, candidateCount: 18, fullTextCandidateCount: 7,
 		selectedCount: 1, selectedTokenEstimate: 42,
 	});
-	assert.ok(rows[0].steps.filter(({ kind }: { kind: string }) => kind === "tool").every(
-		({ observation }: { observation: { digest?: string } }) => observation.digest?.length === 64,
-	));
+	assert.ok(contextStep.context);
+	assert.equal(contextStep.context.phase, "planning");
+	assert.equal(contextStep.context.compression.level, "hard");
+	assert.ok(contextStep.context.budget.omittedBlocks.some(({ kind }) => kind === "memories"));
+	assert.equal(contextStep.context.budget.overBudget, true);
+	assert.ok(contextStep.phaseContexts);
+	assert.equal(contextStep.phaseContexts.length, 1);
+	assert.equal(contextStep.phaseContexts[0]?.phase, "review");
+	assert.doesNotMatch(JSON.stringify(contextStep), /PRIVATE_CONTEXT|PRIVATE_MEMORY|PRIVATE_SOURCE|PRIVATE_PROFILE|PRIVATE_WORKSPACE|PRIVATE_REVIEW|PRIVATE_LOG/);
+	assert.doesNotMatch(JSON.stringify(contextStep), /sourceRef|sourceVersion|blockId/);
+	assert.ok(row.steps.filter(({ kind }) => kind === "tool").every(({ observation }) => observation?.digest?.length === 64));
 });
 
 test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) => {
@@ -108,7 +162,7 @@ test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) 
 	const jsonl = trajectoryJsonl(runs);
 	assert.doesNotMatch(jsonl, /PRIVATE_QUERY|PRIVATE_SEARCH_RESULT|PrivateSource|PRIVATE_SOURCE_LINE|private-project|private-session/);
 	const row = JSON.parse(jsonl.trim()) as { schemaVersion: number; steps: { kind: string; action?: string }[] };
-	assert.equal(row.schemaVersion, 3);
+	assert.equal(row.schemaVersion, 4);
 	assert.deepEqual(row.steps.filter(({ kind }) => kind === "coding_action").map(({ action }) => action),
 		["implement", "select_test", "execute_test", "review"]);
 });

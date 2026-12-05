@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TaskKind } from "./context-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, OWNER_PROFILE_ID, type MemoryRanking } from "./harness-profile.ts";
 import { ExpiringLruCache } from "./memory-cache.ts";
+import { createMemorySummary, type MemorySummary, type MemorySummaryScope } from "./memory-summary.ts";
 
 export type MemoryKind = "profile" | "semantic" | "episodic" | "procedural";
 export type MemorySourceType = "user" | "source" | "answer" | "trajectory";
@@ -108,6 +109,7 @@ export class LongTermMemory {
 			CREATE TABLE IF NOT EXISTS memory_layer_migrations (id INTEGER PRIMARY KEY);
 			CREATE TABLE IF NOT EXISTS memory_provenance_migrations (id INTEGER PRIMARY KEY);
 		`);
+		db.exec("CREATE TABLE IF NOT EXISTS memory_summaries (scope_key TEXT PRIMARY KEY, memory_index_version INTEGER NOT NULL, summary_json TEXT NOT NULL, generated_at INTEGER NOT NULL)");
 		this.#migrateProvenanceColumns();
 		this.#migrateExpiryColumns();
 		this.#migrateRevisionBaseline();
@@ -266,6 +268,33 @@ export class LongTermMemory {
 		this.pruneExpired(Date.now());
 		return this.#db.prepare(`SELECT ${SELECT} FROM memories ORDER BY updated_at DESC, rowid DESC LIMIT 100`)
 			.all() as MemoryEntry[];
+	}
+
+	summary(scope: MemorySummaryScope, now: number): MemorySummary {
+		this.pruneExpired(now);
+		const scopeKey = memorySummaryScopeKey(scope);
+		const memoryIndexVersion = this.indexVersion();
+		const cached = this.#db.prepare(
+			"SELECT summary_json AS summary FROM memory_summaries WHERE scope_key = ? AND memory_index_version = ?",
+		).get(scopeKey, memoryIndexVersion) as { summary: string } | undefined;
+		if (cached !== undefined) return JSON.parse(cached.summary) as MemorySummary;
+		const where = "(project_id IS NULL OR project_id = ?) AND (task_kind IS NULL OR task_kind = ?)" +
+			" AND (expires_at IS NULL OR expires_at > ?)";
+		const totalRow = this.#db.prepare("SELECT COUNT(*) AS count FROM memories WHERE " + where)
+			.get(scope.projectId, scope.taskKind, now) as { count: number | bigint };
+		const memories = this.#db.prepare(
+			"SELECT " + SELECT + " FROM memories WHERE " + where +
+			" ORDER BY CASE kind WHEN 'profile' THEN 0 WHEN 'procedural' THEN 1 WHEN 'semantic' THEN 2 ELSE 3 END," +
+			" updated_at DESC, rowid DESC LIMIT 500",
+		).all(scope.projectId, scope.taskKind, now) as MemoryEntry[];
+		const summary = createMemorySummary(scope, memoryIndexVersion, now, Number(totalRow.count), memories);
+		this.#db.prepare([
+			"INSERT INTO memory_summaries (scope_key, memory_index_version, summary_json, generated_at)",
+			"VALUES (?, ?, ?, ?)",
+			"ON CONFLICT(scope_key) DO UPDATE SET memory_index_version = excluded.memory_index_version,",
+			"summary_json = excluded.summary_json, generated_at = excluded.generated_at",
+		].join("\n")).run(scopeKey, memoryIndexVersion, JSON.stringify(summary), now);
+		return summary;
 	}
 
 	/** Returns the persisted memory index version used to validate run context checkpoints. */
@@ -543,6 +572,12 @@ export class LongTermMemory {
 		`).run(memoryId, version, kind, projectId, taskKind, title, content, source, sourceType, sourceRef, sourceQuote,
 			sourceRevision, draft.expiresAt ?? null, reason, changedAt);
 	}
+}
+
+function memorySummaryScopeKey(scope: MemorySummaryScope): string {
+	const project = scope.projectId ?? "";
+	const task = scope.taskKind ?? "";
+	return project.length + ":" + project + task.length + ":" + task;
 }
 
 function memoryScopeBuckets(

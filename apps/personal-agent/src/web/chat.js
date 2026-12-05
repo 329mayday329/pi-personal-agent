@@ -16,6 +16,8 @@ const memoryEditor = document.getElementById("memory-editor");
 const memoryList = document.getElementById("memories");
 const memoryCandidates = document.getElementById("memory-candidates");
 const memoryCandidateStatus = document.getElementById("memory-candidate-status");
+const memorySummaryStatus = document.getElementById("memory-summary-status");
+const memorySummary = document.getElementById("memory-summary");
 const dailyReports = document.getElementById("daily-reports");
 const dailyStatus = document.getElementById("daily-status");
 const videoThreshold = document.getElementById("video-threshold");
@@ -127,6 +129,17 @@ document.getElementById("refresh-memories").addEventListener("click", async () =
 		await refreshMemories();
 	} catch (error) {
 		status.textContent = error.message;
+	}
+});
+document.getElementById("generate-memory-summary").addEventListener("click", async () => {
+	const query = new URLSearchParams({ taskKind: taskKind.value });
+	if (projectId.value.trim() !== "") query.set("projectId", projectId.value.trim());
+	try {
+		const result = await request("/v1/memory-summary?" + query, "GET");
+		memorySummary.textContent = result.summary.text;
+		memorySummaryStatus.textContent = "摘要已生成，并缓存到当前记忆索引版本。";
+	} catch (error) {
+		memorySummaryStatus.textContent = error.message;
 	}
 });
 document.getElementById("refresh-memory-candidates").addEventListener("click", async () => {

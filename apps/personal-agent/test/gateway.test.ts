@@ -732,6 +732,34 @@ test("uses project memories across sessions and records only their IDs and versi
 	}
 });
 
+test("serves a cached memory summary for a project and task scope", async () => {
+	const sessions = new SessionManager(":memory:", async () => "done");
+	const memory = new MemoryEngine(":memory:");
+	const running = await start(sessions, memory);
+	const headers = { authorization: "Bearer " + TOKEN, "content-type": "application/json" };
+	try {
+		for (const draft of [
+			{ kind: "profile", title: "回答偏好", content: "先给结论。" },
+			{ kind: "semantic", projectId: "shortlink", title: "缓存事实", content: "Redis TTL 为 60 秒。" },
+			{ kind: "semantic", projectId: "shortlink", taskKind: "java-research", title: "Java 事实", content: "使用 Spring。" },
+		]) {
+			assert.equal((await post(running.base, "/v1/memories", draft)).status, 201);
+		}
+		const response = await fetch(
+			running.base + "/v1/memory-summary?projectId=shortlink&taskKind=repo-research", { headers },
+		);
+		assert.equal(response.status, 200);
+		const { summary } = await response.json() as { summary: { totalCount: number; text: string } };
+		assert.equal(summary.totalCount, 2);
+		assert.match(summary.text, /回答偏好/);
+		assert.match(summary.text, /缓存事实/);
+		assert.doesNotMatch(summary.text, /Java 事实/);
+		assert.equal((await fetch(running.base + "/v1/memory-summary?taskKind=unknown", { headers })).status, 400);
+	} finally {
+		await running.close();
+	}
+});
+
 test("reviews sourced memory after restart and reuses only accepted suggestions in the same project", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-capture-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));

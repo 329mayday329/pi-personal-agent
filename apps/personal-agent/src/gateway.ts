@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type CodingTests, selectionOf } from "./coding-tests.ts";
 import type { CodingWorkspaces } from "./coding-workspace.ts";
+import type { TaskKind } from "./context-engine.ts";
 import { RESEARCH_KEYS } from "./evaluator.ts";
 import type { EventInbox } from "./event-inbox.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -124,6 +125,19 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			}
 			if (request.url === "/v1/preferences/java-research") {
 				return await javaPreferences(request, response, memory);
+			}
+			if (request.method === "GET" && /^\/v1\/memory-summary(?:\?|$)/.test(request.url ?? "")) {
+				const query = new URL(request.url ?? "", "http://127.0.0.1").searchParams;
+				const projectId = query.get("projectId");
+				if (projectId !== null && !projectIdOf(projectId)) return json(response, 400, { error: "invalid_memory_summary_scope" });
+				const rawTaskKind = query.get("taskKind");
+				const taskKind = rawTaskKind === null ? null : memoryTaskKindOf(rawTaskKind);
+				if (rawTaskKind !== null && taskKind === undefined) {
+					return json(response, 400, { error: "invalid_memory_summary_scope" });
+				}
+				return json(response, 200, {
+					summary: memory.longTerm.summary({ projectId, taskKind: taskKind ?? null }, Date.now()),
+				});
 			}
 			if (request.url === "/v1/harness-profiles" || request.url?.startsWith("/v1/harness-profiles?")) {
 				return await harnessProfiles(request, response, evolution);
@@ -441,6 +455,20 @@ async function memories(request: IncomingMessage, response: ServerResponse, memo
 	}
 	const updated = memory.update(id, value.version, draft, Date.now(), reason.trim());
 	return updated === undefined ? json(response, 409, { error: "memory_version_conflict" }) : json(response, 200, updated);
+}
+
+function memoryTaskKindOf(value: string): TaskKind | undefined {
+	switch (value) {
+		case "conversation":
+		case "java-research":
+		case "repo-research":
+		case "repo-coding":
+		case "calendar":
+		case "daily-intelligence":
+			return value;
+		default:
+			return undefined;
+	}
 }
 
 async function changeProfile(request: IncomingMessage, response: ServerResponse, evolution: EvolutionEngine): Promise<void> {

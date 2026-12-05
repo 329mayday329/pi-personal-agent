@@ -8,9 +8,13 @@ import type { LongTermMemory, MemoryDraft, MemoryKind } from "./long-term-memory
 export type MemoryEvidence = { kind: "user" | "source" | "answer"; label: string; quote: string; sourceRevision?: string | null };
 export type MemoryProposal = { draft: Pick<MemoryDraft, "kind" | "title" | "content">; evidence: MemoryEvidence };
 export type MemoryDecision = "approve" | "reject";
+export type MemoryConflict =
+	| { kind: "pending_candidate"; id: string; content: string }
+	| { kind: "approved_memory"; id: string; content: string };
 
 export type MemoryCandidate = Omit<MemoryProposal, "draft"> & {
 	draft: MemoryDraft;
+	conflicts: MemoryConflict[];
 	id: string;
 	traceId: string;
 	status: "pending" | "approved" | "rejected";
@@ -82,12 +86,16 @@ export class MemoryCandidateStore {
 	}
 
 	propose(traceId: string, projectId: string, taskKind: TaskKind, proposals: readonly MemoryProposal[]): void {
-		const insert = this.#db.prepare(`
-			INSERT INTO memory_candidates (id, trace_id, project_id, task_kind, kind, title, content, evidence)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
-		`);
+		const insert = this.#db.prepare([
+			"INSERT INTO memory_candidates (id, trace_id, project_id, task_kind, kind, title, content, evidence)",
+			"SELECT ?, ?, ?, ?, ?, ?, ?, ?",
+			"WHERE NOT EXISTS (SELECT 1 FROM memories",
+			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content = ?)",
+			"ON CONFLICT DO NOTHING",
+		].join("\n"));
 		for (const { draft, evidence } of proposals) {
-			insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content, JSON.stringify(evidence));
+			insert.run(randomUUID(), traceId, projectId, taskKind, draft.kind, draft.title, draft.content, JSON.stringify(evidence),
+				projectId, taskKind, draft.kind, draft.title, draft.content);
 		}
 	}
 
@@ -95,14 +103,14 @@ export class MemoryCandidateStore {
 		const rows = this.#db.prepare(`
 			SELECT * FROM memory_candidates WHERE status = 'pending' ORDER BY rowid DESC LIMIT 100
 		`).all() as CandidateRow[];
-		return rows.map(candidateOf);
+		return rows.map((row) => candidateOf(row, this.#conflictsFor(row)));
 	}
 
 	decide(id: string, decision: MemoryDecision, now: number): MemoryCandidate | undefined {
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
 			const row = this.#db.prepare("SELECT * FROM memory_candidates WHERE id = ?").get(id) as CandidateRow | undefined;
-			const candidate = row === undefined ? undefined : candidateOf(row);
+			const candidate = row === undefined ? undefined : candidateOf(row, this.#conflictsFor(row));
 			if (candidate?.status === "pending") {
 				if (decision === "approve") {
 					candidate.memoryId = this.#memory.add(candidate.draft, now, "用户批准记忆候选").id;
@@ -120,14 +128,32 @@ export class MemoryCandidateStore {
 			throw error;
 		}
 	}
+
+	#conflictsFor(row: CandidateRow): MemoryConflict[] {
+		const pending = this.#db.prepare([
+			"SELECT id, content FROM memory_candidates",
+			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content <> ?",
+			"AND status = 'pending' AND id <> ? ORDER BY rowid DESC LIMIT 20",
+		].join("\n")).all(row.project_id, row.task_kind, row.kind, row.title, row.content, row.id) as { id: string; content: string }[];
+		const approved = this.#db.prepare([
+			"SELECT id, content FROM memories",
+			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content <> ?",
+			"ORDER BY rowid DESC LIMIT 20",
+		].join("\n")).all(row.project_id, row.task_kind, row.kind, row.title, row.content) as { id: string; content: string }[];
+		return [
+			...pending.map(({ id, content }) => ({ kind: "pending_candidate" as const, id, content })),
+			...approved.map(({ id, content }) => ({ kind: "approved_memory" as const, id, content })),
+		];
+	}
 }
 
-function candidateOf(row: CandidateRow): MemoryCandidate {
+function candidateOf(row: CandidateRow, conflicts: MemoryConflict[]): MemoryCandidate {
 	const evidence = JSON.parse(row.evidence) as MemoryEvidence;
 	const kind = memoryKindOf(row.kind);
 	return {
 		id: row.id,
 		traceId: row.trace_id,
+		conflicts,
 		status: row.status,
 		memoryId: row.memory_id,
 		evidence,

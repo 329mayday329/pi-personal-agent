@@ -141,7 +141,10 @@ function memoryCandidateRow(candidate) {
 	const reject = document.createElement("button");
 	const { draft, evidence } = candidate;
 	title.textContent = draft.title;
-	detail.textContent = `${memoryKindLabels[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}`;
+	const conflicts = candidate.conflicts.map(({ kind, content }) =>
+		(kind === "pending_candidate" ? "待确认候选" : "已批准记忆") + "：" + content);
+	detail.textContent = `${memoryKindLabels[draft.kind]} · 项目 ${draft.projectId}\n${draft.content}\n来源：${evidence.label}\n原文：${evidence.quote}\n轨迹：${candidate.traceId}` +
+		(conflicts.length === 0 ? "" : `\n可能存在同范围内容冲突：\n${conflicts.join("\n")}`);
 	approve.textContent = "保存为记忆";
 	reject.textContent = "拒绝";
 	const decide = async (decision) => {

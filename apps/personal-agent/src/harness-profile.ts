@@ -31,6 +31,7 @@ export type HarnessProfileConfig = {
 		memoryRanking?: MemoryRanking;
 		memoryLimit?: number;
 		memoryTokenBudget?: number;
+		retrievalDepth?: "L2" | "L3";
 		maxInputTokens?: number;
 		maxOutputTokens?: number;
 		safetyMargin?: number;

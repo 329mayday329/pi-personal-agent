@@ -72,4 +72,7 @@ test("validates memory token budgets at the profile input boundary", () => {
 		{ context: { compressionSoftThreshold: 0.7, compressionHardThreshold: 0.85 } });
 	assert.equal(profileConfigOf({ context: { compressionSoftThreshold: 0.9, compressionHardThreshold: 0.85 } }), undefined);
 	assert.equal(profileConfigOf({ context: { compressionSoftThreshold: 0, compressionHardThreshold: 1.1 } }), undefined);
+	assert.deepEqual(profileConfigOf({ context: { retrievalDepth: "L2" } }), { context: { retrievalDepth: "L2" } });
+	assert.deepEqual(profileConfigOf({ context: { retrievalDepth: "L3" } }), { context: { retrievalDepth: "L3" } });
+	assert.equal(profileConfigOf({ context: { retrievalDepth: "L1" } }), undefined);
 });

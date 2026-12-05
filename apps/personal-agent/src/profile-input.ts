@@ -25,7 +25,7 @@ const CONFIG: Schema = {
 	context: {
 		evidenceOrder: uniqueList(oneOf("architecture", "call-chain", "source-files")),
 		codeDetail: detail, memoryRanking: oneOf("source-first"), memoryLimit: integer(0, 6),
-		memoryTokenBudget: integer(0, 32_000),
+		memoryTokenBudget: integer(0, 32_000), retrievalDepth: oneOf("L2", "L3"),
 		maxInputTokens: integer(1, 1_000_000), maxOutputTokens: integer(1, 128_000), safetyMargin: integer(0, 32_000),
 		phaseAware: bool,
 		compressionSoftThreshold: fraction, compressionHardThreshold: fraction,

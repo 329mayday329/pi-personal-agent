@@ -31,3 +31,11 @@ test("uses L2 by default for research and coding and L3 for historical or cross-
 	});
 	assert.equal(routeMemoryRetrieval("conversation", "我之前保存了什么偏好").level, "L3");
 });
+
+test("lets Profile widen ordinary research retrieval while preserving explicit request routing", () => {
+	assert.deepEqual(routeMemoryRetrieval("repo-research", "分析缓存入口", "shortlink-main", "L3"), {
+		level: "L3", reason: "task_default", scope: "project", candidateLimit: 60, mmrLambda: 0.5,
+	});
+	assert.equal(routeMemoryRetrieval("repo-research", "继续昨天的缓存分析", "shortlink-main", "L2").level, "L3");
+	assert.equal(routeMemoryRetrieval("conversation", "你好", undefined, "L3").level, "L0");
+});

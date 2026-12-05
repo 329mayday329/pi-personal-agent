@@ -14,6 +14,7 @@ import { type ExperimentInput, grade, REPLY_FORMAT, type ResearchTaskKind } from
 import type { MemoryEngine } from "./memory-engine.ts";
 import type { EvaluationRuntime } from "./pi-runtime.ts";
 import { RunTrace, taskFingerprint, type RetrievalTrace, type RunStep } from "./run-trace.ts";
+import { routeMemoryRetrieval } from "./retrieval-router.ts";
 import { ConcurrentWork, resolvePolicy } from "./runtime-policy.ts";
 import { type ModelUsage, REPO_READ, REPO_SEARCH, type TurnTools, toolError } from "./runtime-tools.ts";
 import { ToolRouter } from "./tool-router.ts";
@@ -107,9 +108,14 @@ export class PolicyEvolution {
 			}
 			const context = (config: HarnessProfileConfig): EvaluationContext => {
 				const { memoryRanking, memoryLimit = 6, memoryTokenBudget = DEFAULT_MEMORY_TOKEN_BUDGET } = config.context ?? {};
+				const retrieval = routeMemoryRetrieval(taskKind, task.message, projectId, config.context?.retrievalDepth);
 				const memories = memoryLimit === 0 ? [] :
 					this.#memory.longTerm.retrieve(taskKind, projectId, task.message,
-						{ ranking: memoryRanking, limit: memoryLimit, maxTokens: memoryTokenBudget });
+						{
+							ranking: memoryRanking, limit: memoryLimit, maxTokens: memoryTokenBudget,
+						candidateLimit: retrieval.candidateLimit, memoryScope: retrieval.scope,
+						memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda,
+						});
 				const preferences = taskKind === "java-research"
 					? this.#memory.getJavaResearch() ?? javaResearchFromConfig(config) : null;
 				const instructions = applyContextPolicy(contextFor(taskKind, preferences, memoryRanking), config,
@@ -237,6 +243,18 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 		}).length;
 		if (saturated >= 2 && saturated * 2 >= missing) {
 			config.context = { ...config.context, memoryTokenBudget: Math.min(memoryTokenBudget + 512, 32_000) };
+		}
+	}
+	const retrievalDepth = baseline.context?.retrievalDepth ?? "L2";
+	if (retrievalDepth === "L2" && missing >= 2 && missing * 2 >= runs.length) {
+		const underfilled = missingEvidenceRuns.filter(({ run }) => {
+			const retrieval = retrievalOf(run);
+			return retrieval?.reason === "task_default" && retrieval.level === "L2" &&
+				retrieval.selectedTokenEstimate !== undefined && retrieval.selectedTokenEstimate > 0 &&
+				retrieval.selectedTokenEstimate < memoryTokenBudget * 0.9;
+		}).length;
+		if (underfilled >= 2 && underfilled * 2 >= missing) {
+			config.context = { ...config.context, retrievalDepth: "L3" };
 		}
 	}
 	const corrections = runs.filter(({ review }) => (review?.corrections ?? 0) > 0).length;

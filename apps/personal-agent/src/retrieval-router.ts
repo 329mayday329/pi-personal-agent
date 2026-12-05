@@ -19,8 +19,10 @@ const CROSS_PROJECT_REFERENCE = /跨.{0,3}(项目|仓库)|多(?:个)?(?:项目|�
 const FAST_CANDIDATE_LIMIT = 20;
 const DEEP_CANDIDATE_LIMIT = 60;
 
-/** Routes a task to the shallowest retrieval depth justified by its kind and request. */
-export function routeMemoryRetrieval(taskKind: TaskKind, message: string, projectId?: string): RetrievalRoute {
+/** Routes a task to the shallowest retrieval depth justified by its kind, request and Profile. */
+export function routeMemoryRetrieval(
+	taskKind: TaskKind, message: string, projectId?: string, defaultDepth?: "L2" | "L3",
+): RetrievalRoute {
 	if (CROSS_PROJECT_REFERENCE.test(message)) return route("L3", "cross_project_reference", "all");
 	if (HISTORY_REFERENCE.test(message)) {
 		return route("L3", "historical_reference", projectId === undefined ? "all" : "project");
@@ -36,7 +38,9 @@ export function routeMemoryRetrieval(taskKind: TaskKind, message: string, projec
 		case "java-research":
 		case "repo-research":
 		case "repo-coding":
-			return route("L2", "task_default", "task");
+			return defaultDepth === "L3"
+				? route("L3", "task_default", "project")
+				: route("L2", "task_default", "task");
 	}
 }
 

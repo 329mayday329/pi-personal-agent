@@ -169,3 +169,68 @@ test("策略学习按任务类型隔离，Java 与仓库研究各自比较并部
 	assert.equal(evolution.resolve("java-research", null, projectId, 21).config.planning?.mode, "guided");
 	assert.equal(evolution.resolve("repo-research", null, projectId, 21).config.planning?.mode, undefined);
 });
+
+test("反复缺少证据且记忆预算未用满时，通过留出任务验证后扩大默认检索范围", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-policy-retrieval-depth-"));
+	const traces = new TrajectoryStore(":memory:");
+	const evolution = new EvolutionEngine(":memory:", traces);
+	const memory = new MemoryEngine(":memory:");
+	t.after(async () => {
+		memory.close();
+		evolution.close();
+		traces.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const path = "limits.ts";
+	await writeFile(join(root, path), "const ttl = 60;\nconst slots = 5;\nconst minimum = 2;\n");
+	await workspaceGit(root, ["init", "--template="]);
+	await workspaceGit(root, ["add", "--", path]);
+	await workspaceGit(root, ["commit", "--no-gpg-sign", "-m", "固定检索深度评估源码"]);
+	const revision = (await workspaceGit(root, ["rev-parse", "HEAD"])).trim();
+	const projectId = "retrieval-depth-project";
+	assert.ok(evolution.saveProfile({ kind: "global" }, { context: { memoryRanking: "source-first", memoryTokenBudget: 3_000 } }, null, 1));
+	const baseline = evolution.resolve("repo-research", null, projectId, 2);
+	memory.longTerm.add({
+		kind: "semantic", projectId, taskKind: "java-research", title: "跨任务缓存策略",
+		content: "retrieval-depth-marker 用于核对缓存参数的项目级历史资料。", source: path,
+		sourceType: "source", sourceRef: path, sourceQuote: "", sourceRevision: revision,
+	}, 3, "测试项目记忆");
+	for (let index = 0; index < 3; index++) {
+		const trace = new RunTrace([], []);
+		trace.setRetrieval({ level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.5,
+			disposition: "cache_miss", selectedCount: 1, selectedTokenEstimate: 500 });
+		const id = traces.record({
+			sessionId: "training", caseId: `retrieval-train-${index}`, taskKind: "repo-research",
+			taskFingerprint: taskFingerprint(`历史任务 ${index}`), profileSnapshot: baseline, preferences: null,
+			outcome: "completed", sourceCount: 0, startedAt: index, elapsedMs: 2,
+			run: trace.finish({ revision, clean: true }, "completed", 2),
+		});
+		assert.ok(traces.review(id, { outcome: "needs_correction", missingEvidence: true, corrections: 0 }));
+	}
+	const frozen = new ToolRouter(await realpath(root));
+	const service = new PolicyEvolution(evolution, traces, memory, () => frozen, async (_model, message, context, usage, tools) => {
+		assert.ok(tools);
+		const line = Number(message.slice(-1));
+		const read = await tools.invoke(REPO_READ, { path, startLine: line, endLine: line });
+		assert.equal(read.isError, undefined);
+		usage({ tokens: 20, costUsd: 0, costSource: "provider" });
+		if (!context.includes("retrieval-depth-marker")) return "未完成";
+		return `参数 ${line} [${path}:${line}]`;
+	});
+	const tasks = [1, 2, 3].map((line) => ({
+		id: `retrieval-held-${line}`, message: `分析 retrieval-depth-marker ${line}`, sources: [path],
+		expected: [{ path, line, answerText: `参数 ${line}`, sourceText: ["ttl = 60", "slots = 5", "minimum = 2"][line - 1]! }],
+	}));
+	const input = contextExperimentOf({
+		projectId, revision, provider: "mock", model: "pinned", tasks,
+	}, "repo-research");
+	assert.ok(input);
+	const result = await service.propose(input);
+	assert.equal(result.kind, "proposed");
+	if (result.kind !== "proposed") throw new Error("Deeper retrieval policy was not proposed");
+	assert.equal(result.candidate.profile.config.context?.retrievalDepth, "L3");
+	assert.equal(result.candidate.candidate.evaluation.policyExperiment?.tasks[0]?.baseline.success, false);
+	assert.equal(result.candidate.candidate.evaluation.policyExperiment?.tasks[0]?.candidate.success, true);
+	assert.equal(evolution.approvePolicy(projectId, "repo-research", result.candidate.profile.version, 4), true);
+	assert.equal(evolution.resolve("repo-research", null, projectId, 5).config.context?.retrievalDepth, "L3");
+});

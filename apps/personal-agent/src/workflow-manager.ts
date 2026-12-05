@@ -95,7 +95,7 @@ export function createWorkflow(
 		const profileVersion = profileSnapshot.profileVersions.map(({ profileId, version }) => `${profileId.length}:${profileId}:${version}`).join("|");
 		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
 		const memoryIndexVersion = memory.longTerm.indexVersion();
-		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId);
+		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId, profileSnapshot.config.context?.retrievalDepth);
 		const contextStep = traceCheckpoint?.steps[0];
 		const checkpointMemories = coding && contextStep?.kind === "context" ? contextStep.memories : undefined;
 		const checkpointMemoryVersion = traceCheckpoint?.context?.memoryIndexVersion;

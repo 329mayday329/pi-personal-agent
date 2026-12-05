@@ -259,6 +259,7 @@ async function start(
 	)
 		.listen(0, "127.0.0.1");
 	await once(server, "listening");
+	const memoryWorker = memoryCapture?.start();
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
 	return {
@@ -272,6 +273,7 @@ async function start(
 			const closed = once(server, "close");
 			server.close();
 			await closed;
+			await memoryWorker?.close();
 			await memoryCapture?.drain();
 			evolution.close();
 		dailyIntelligenceStore.close();
@@ -291,7 +293,7 @@ test("coding tools prepare an approved test and publish a workspace commit throu
 	await writeFile(join(dir, "source", file), "class Counter { int count() { return 1; } }\n");
 	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", join(dir, "source")]]));
 	const memory = new MemoryEngine(":memory:");
-	const capture = new MemoryCapture(memory.candidates, async (message) => {
+	const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message) => {
 		const input = JSON.parse(message) as { taskKind: string; sources: { label: string; text: string }[] };
 		assert.equal(input.taskKind, "repo-coding");
 		const sourceIndex = input.sources.findIndex(({ label }) => label === "本轮回答");
@@ -750,7 +752,7 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 	let extractionCount = 0;
 	const open = async () => {
 		const memory = new MemoryEngine(database);
-		const capture = new MemoryCapture(memory.candidates, async (message, systemContext) => {
+		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message, systemContext) => {
 			assert.match(systemContext, /episodic/);
 			assert.doesNotMatch(systemContext, /task_progress/);
 			const { sources } = JSON.parse(message) as { sources: { label: string; text: string }[] };
@@ -842,7 +844,7 @@ test("captures generic repository research evidence with its task kind", async (
 	await writeFile(join(directory, "Cache.ts"), "const ttlSeconds = 60;\n");
 	const memory = new MemoryEngine(":memory:");
 	const tools = new ToolRouter(await realpath(directory));
-	const capture = new MemoryCapture(memory.candidates, async (message) => {
+	const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message) => {
 		const input = JSON.parse(message) as { taskKind: string; sources: { label: string; text: string }[] };
 		assert.equal(input.taskKind, "repo-research");
 		const sourceIndex = input.sources.findIndex(({ label }) => label === "Cache.ts");

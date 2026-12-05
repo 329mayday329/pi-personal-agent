@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { MemoryCandidateStore } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
+import { MemoryExtractionJobStore } from "../src/memory-extraction-job-store.ts";
 import { LongTermMemory } from "../src/long-term-memory.ts";
 
 test("migrates memory and revision kinds into four layers and normalizes pending candidates", () => {
@@ -93,7 +94,8 @@ test("does not promote a single-run method into procedural memory", async () => 
 	try {
 		const memory = new LongTermMemory(database);
 		const candidates = new MemoryCandidateStore(database, memory);
-		const capture = new MemoryCapture(candidates, async (_message, systemContext) => {
+		const jobs = new MemoryExtractionJobStore(database);
+		const capture = new MemoryCapture(jobs, candidates, async (_message, systemContext) => {
 			assert.match(systemContext, /多次成功并经独立任务验证/);
 			return JSON.stringify([{
 				kind: "procedural", title: "缓存分析流程", content: "先看入口，再看缓存实现。",

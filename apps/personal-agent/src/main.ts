@@ -104,7 +104,7 @@ const sessions = new SessionManager(
 	createPiRuntime(piEntry, sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
-const memoryCapture = new MemoryCapture(memory.candidates, createPiPrompt(piEntry, process.cwd()));
+const memoryCapture = new MemoryCapture(memory.extractionJobs, memory.candidates, createPiPrompt(piEntry, process.cwd()));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));
@@ -149,6 +149,7 @@ server.listen(port, "127.0.0.1");
 await listening;
 const closed = once(server, "close");
 const worker = startWorker(inbox, execute, calendar, (date) => dailyIntelligence.run(date, Date.now()), trajectories);
+const memoryWorker = memoryCapture.start();
 let mailWatcher: ReturnType<typeof startQqMailWatcher> | undefined;
 if (qqAddress !== undefined && qqAppPassword !== undefined && calendar !== undefined) {
 	const classifyEmail = createRecruitingEmailClassifier(piEntry, process.cwd());
@@ -190,12 +191,12 @@ const timer = setInterval(() => scheduler.tick(Date.now()), 1000);
 console.log("Personal Agent gateway listening", server.address());
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => server.close());
 try {
-	await Promise.race([closed, worker.done]);
+	await Promise.race([closed, worker.done, memoryWorker.done]);
 } finally {
 	clearInterval(timer);
 	if (server.listening) server.close();
 	try {
-		await Promise.all([closed, worker.close(), mailWatcher?.close(), bilibiliBrowser.close()]);
+		await Promise.all([closed, worker.close(), memoryWorker.close(), mailWatcher?.close(), bilibiliBrowser.close()]);
 	} finally {
 		await memoryCapture.drain();
 		evolution.close();

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { MemoryCandidateStore } from "../src/memory-candidate-store.ts";
 import { MemoryCapture } from "../src/memory-capture.ts";
+import { MemoryExtractionJobStore } from "../src/memory-extraction-job-store.ts";
 import { LongTermMemory } from "../src/long-term-memory.ts";
 
 test("retains cited source evidence and clean repository revision after candidate approval", async () => {
@@ -10,8 +11,9 @@ test("retains cited source evidence and clean repository revision after candidat
 	try {
 		const memory = new LongTermMemory(database);
 		const candidates = new MemoryCandidateStore(database, memory);
+		const jobs = new MemoryExtractionJobStore(database);
 		const revision = "a".repeat(40);
-		const capture = new MemoryCapture(candidates, async () => JSON.stringify([{
+		const capture = new MemoryCapture(jobs, candidates, async () => JSON.stringify([{
 			kind: "semantic", title: "缓存 TTL", content: "缓存 TTL 为 60 秒。",
 			sourceIndex: 2, quote: "ttlSeconds = 60;",
 		}]));

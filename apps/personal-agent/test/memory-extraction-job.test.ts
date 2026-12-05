@@ -47,7 +47,7 @@ test("resumes a persisted extraction job after reopening the memory database", a
 
 	const memory = new MemoryEngine(databasePath);
 	try {
-		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async (message) => {
+		const capture = new MemoryCapture(memory.extractionJobs, memory.rawMemories, memory.candidates, async (message) => {
 			const request = JSON.parse(message) as { rolloutSummary: MemoryRolloutSummary | null };
 			assert.deepEqual(request.rolloutSummary, summary);
 			return JSON.stringify([{
@@ -62,6 +62,9 @@ test("resumes a persisted extraction job after reopening the memory database", a
 		assert.deepEqual(memory.candidates.pending().map(({ traceId, draft }) => [traceId, draft.title]), [
 			[input.traceId, "缓存 TTL"],
 		]);
+		assert.deepEqual(memory.rawMemories.recent(1).map(({ traceId, draft, evidence }) => [traceId, draft.title, evidence.quote]), [
+			[input.traceId, "缓存 TTL", "const ttlSeconds = 60;"],
+		]);
 		assert.deepEqual(memory.extractionJobs.recentRolloutSummaries(1), [
 			{ traceId: input.traceId, summary, createdAt: 100 },
 		]);
@@ -74,7 +77,7 @@ test("enqueues one extraction per trace id", async () => {
 	const memory = new MemoryEngine(":memory:");
 	let calls = 0;
 	try {
-		const capture = new MemoryCapture(memory.extractionJobs, memory.candidates, async () => {
+		const capture = new MemoryCapture(memory.extractionJobs, memory.rawMemories, memory.candidates, async () => {
 			calls++;
 			return JSON.stringify([{
 				kind: "episodic", title: "完成缓存分析", content: "完成缓存分析任务。", sourceIndex: 1, quote: "已确认缓存 TTL。",

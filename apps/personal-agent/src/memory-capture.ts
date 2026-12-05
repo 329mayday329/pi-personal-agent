@@ -6,6 +6,7 @@ import type { MemoryCandidateStore, MemoryEvidence, MemoryProposal } from "./mem
 import type {
 	MemoryExtractionClaim, MemoryExtractionInput, MemoryExtractionJobStore,
 } from "./memory-extraction-job-store.ts";
+import type { MemoryRawStore } from "./memory-raw-store.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const MAX_PROPOSALS = 3;
@@ -29,16 +30,19 @@ export type MemoryCaptureInput = MemoryExtractionInput;
 
 export class MemoryCapture {
 	readonly #jobs: MemoryExtractionJobStore;
+	readonly #raw: MemoryRawStore;
 	readonly #store: MemoryCandidateStore;
 	readonly #run: (message: string, systemContext: string) => Promise<string>;
 	#processing: Promise<void> | undefined;
 
 	constructor(
 		jobs: MemoryExtractionJobStore,
+		raw: MemoryRawStore,
 		store: MemoryCandidateStore,
 		run: (message: string, systemContext: string) => Promise<string>,
 	) {
 		this.#jobs = jobs;
+		this.#raw = raw;
 		this.#store = store;
 		this.#run = run;
 	}
@@ -98,7 +102,9 @@ export class MemoryCapture {
 			const heartbeat = setInterval(() => this.#jobs.renew(claim, Date.now(), LEASE_MS), LEASE_MS / 3).unref();
 			try {
 				const output = await this.#run(JSON.stringify({ taskKind, rolloutSummary: claim.rolloutSummary ?? null, sources }), SYSTEM_CONTEXT);
-				this.#store.propose(traceId, projectId, taskKind, proposalsOf(output, projectId, taskKind, sources, sourceRevision ?? null));
+				const proposals = proposalsOf(output, projectId, taskKind, sources, sourceRevision ?? null);
+				this.#raw.record(traceId, projectId, taskKind, proposals, Date.now());
+				this.#store.propose(traceId, projectId, taskKind, proposals);
 				this.#jobs.complete(claim);
 			} catch {
 				this.#jobs.retry(claim, "extraction_failed", Date.now());

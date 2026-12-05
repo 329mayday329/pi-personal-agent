@@ -104,7 +104,7 @@ const sessions = new SessionManager(
 	createPiRuntime(piEntry, sessionDir, process.cwd()),
 );
 const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
-const memoryCapture = new MemoryCapture(memory.extractionJobs, memory.candidates, createPiPrompt(piEntry, process.cwd()));
+const memoryCapture = new MemoryCapture(memory.extractionJobs, memory.rawMemories, memory.candidates, createPiPrompt(piEntry, process.cwd()));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));

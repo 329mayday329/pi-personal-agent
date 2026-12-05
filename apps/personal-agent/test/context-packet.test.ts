@@ -57,6 +57,8 @@ test("derives a phase packet from shared blocks and phase-specific evidence", ()
 		sessionId: "session-phase",
 		phase: "planning",
 		profileVersion: "profile-3",
+		memoryIndexVersion: 4,
+		workspaceRevision: "workspace-1",
 		taskRevision: 1,
 		blocks: [
 			{ kind: "system_policy", content: "policy" },
@@ -85,4 +87,87 @@ test("derives a phase packet from shared blocks and phase-specific evidence", ()
 	assert.equal(renderContextRequest(packet), "fix the bug\n\ncurrent patch");
 	assert.match(renderContextPacket(packet) ?? "", /test objective/);
 	assert.equal(contextPacketMetadata(packet).blocks.some((block) => "content" in block), false);
+});
+
+test("stores context versions in the run checkpoint and reports block refreshes", () => {
+	const trace = new RunTrace([{ id: "memory-1", version: 2, kind: "semantic", reasons: ["same_project"] }], []);
+	const base = createContextPacket({
+		runId: "run-cache",
+		sessionId: "session-cache",
+		phase: "planning",
+		profileVersion: "profile-5",
+		memoryIndexVersion: 7,
+		workspaceRevision: "workspace-1",
+		taskRevision: 1,
+		blocks: [
+			{ kind: "system_policy", content: "policy" },
+			{ kind: "user_request", content: "fix counter" },
+			{ kind: "memories", content: "project convention", sourceRef: "memory-1", sourceVersion: "2" },
+			{ kind: "evidence", content: "initial source", sourceRef: "source-1", sourceVersion: "workspace-1" },
+		],
+	});
+	trace.setContextPacket(contextPacketMetadata(base));
+	const firstCheckpoint = trace.checkpoint().context;
+	assert.ok(firstCheckpoint);
+	assert.equal(firstCheckpoint.contextHash, base.contextHash);
+	assert.equal(firstCheckpoint.memoryIndexVersion, 7);
+	assert.equal(firstCheckpoint.workspaceRevision, "workspace-1");
+	assert.deepEqual(firstCheckpoint.memoryReferences, [{ id: "memory-1", version: 2 }]);
+	assert.equal(firstCheckpoint.refresh.disposition, "cold");
+
+	const testing = deriveContextPacket(base, {
+		phase: "testing",
+		taskRevision: 2,
+		workspaceRevision: "workspace-2",
+		baseBlockKinds: ["system_policy", "user_request", "memories"],
+		blocks: [
+			{ kind: "task_state", content: "test objective" },
+			{ kind: "evidence", content: "current diff", sourceRef: "workspace-diff", sourceVersion: "workspace-2" },
+		],
+	});
+	trace.setContextPacket(contextPacketMetadata(testing));
+	const phaseCheckpoint = trace.checkpoint().context;
+	assert.ok(phaseCheckpoint);
+	assert.notEqual(phaseCheckpoint.contextHash, firstCheckpoint.contextHash);
+	assert.equal(phaseCheckpoint.phase, "testing");
+	assert.equal(phaseCheckpoint.workspaceRevision, "workspace-2");
+	assert.equal(phaseCheckpoint.refresh.disposition, "partial");
+	assert.deepEqual(phaseCheckpoint.refresh.reasons, ["workspace_changed", "phase_changed", "task_revision_changed"]);
+	assert.ok(phaseCheckpoint.refresh.unchangedBlocks.includes("memories"));
+	assert.ok(phaseCheckpoint.refresh.refreshedBlocks.includes("task_state"));
+
+	const refreshedMemories = createContextPacket({
+		runId: "run-cache",
+		sessionId: "session-cache",
+		phase: "testing",
+		profileVersion: "profile-5",
+		memoryIndexVersion: 8,
+		workspaceRevision: "workspace-2",
+		taskRevision: 2,
+		blocks: [
+			{ kind: "system_policy", content: "policy" },
+			{ kind: "user_request", content: "fix counter" },
+			{ kind: "memories", content: "updated project convention", sourceRef: "memory-1", sourceVersion: "3" },
+			{ kind: "task_state", content: "test objective" },
+			{ kind: "evidence", content: "current diff", sourceRef: "workspace-diff", sourceVersion: "workspace-2" },
+		],
+	});
+	trace.setContextPacket(contextPacketMetadata(refreshedMemories));
+	const refreshed = trace.checkpoint().context;
+	assert.ok(refreshed);
+	assert.notEqual(refreshed.contextHash, phaseCheckpoint.contextHash);
+	assert.equal(refreshed.refresh.disposition, "partial");
+	assert.deepEqual(refreshed.refresh.reasons, ["memory_index_changed"]);
+	assert.deepEqual(refreshed.refresh.refreshedBlocks, ["memories"]);
+	assert.ok(refreshed.refresh.unchangedBlocks.includes("system_policy"));
+	assert.ok(refreshed.refresh.unchangedBlocks.includes("evidence"));
+	assert.doesNotMatch(JSON.stringify(refreshed), /project convention|initial source|current diff|updated project convention/);
+
+	const recovered = new RunTrace([], [], trace.checkpoint());
+	assert.deepEqual(recovered.checkpoint().context, refreshed);
+	const run = recovered.finish(null, "completed", 1);
+	const contextStep = run.steps.find(({ kind }) => kind === "context");
+	assert.equal(contextStep?.kind, "context");
+	if (contextStep?.kind !== "context") assert.fail();
+	assert.deepEqual(contextStep.checkpoint, refreshed);
 });

@@ -24,6 +24,7 @@ test("keeps required blocks and spends the remaining input budget by priority", 
 	});
 
 	assert.equal(budgeted.totalTokenEstimate, 5);
+	assert.notEqual(budgeted.contextHash, packet.contextHash);
 	assert.equal(budgeted.budget?.overBudget, false);
 	assert.deepEqual(budgeted.budget?.omittedBlocks.map(({ kind }) => kind), ["evidence", "conversation"]);
 	assert.equal(renderContextPacket(budgeted), "s\np\nm");

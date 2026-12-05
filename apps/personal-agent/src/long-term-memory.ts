@@ -62,7 +62,6 @@ export class LongTermMemory {
 	readonly #retrievalCache = new ExpiringLruCache<readonly CachedMemorySelection[]>(
 		RETRIEVAL_CACHE_CAPACITY, RETRIEVAL_CACHE_TTL_MS,
 	);
-	#indexVersion = 0;
 
 	constructor(db: DatabaseSync) {
 		this.#db = db;
@@ -194,6 +193,10 @@ export class LongTermMemory {
 
 	#createMemorySearchIndex(): void {
 		this.#db.exec(`
+			CREATE TABLE IF NOT EXISTS memory_index_state (
+				id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL
+			);
+			INSERT OR IGNORE INTO memory_index_state (id, version) VALUES (1, 0);
 			CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(
 				title, content, source_quote, content='memories', content_rowid='rowid', tokenize=trigram
 			);
@@ -212,12 +215,43 @@ export class LongTermMemory {
 				INSERT INTO memory_search (rowid, title, content, source_quote)
 				VALUES (new.rowid, new.title, new.content, new.source_quote);
 			END;
+			CREATE TRIGGER IF NOT EXISTS memory_index_insert AFTER INSERT ON memories BEGIN
+				UPDATE memory_index_state SET version = version + 1 WHERE id = 1;
+			END;
+			CREATE TRIGGER IF NOT EXISTS memory_index_delete AFTER DELETE ON memories BEGIN
+				UPDATE memory_index_state SET version = version + 1 WHERE id = 1;
+			END;
+			CREATE TRIGGER IF NOT EXISTS memory_index_update AFTER UPDATE ON memories BEGIN
+				UPDATE memory_index_state SET version = version + 1 WHERE id = 1;
+			END;
 		`);
 	}
 
 	recent(): MemoryEntry[] {
 		return this.#db.prepare(`SELECT ${SELECT} FROM memories ORDER BY updated_at DESC, rowid DESC LIMIT 100`)
 			.all() as MemoryEntry[];
+	}
+
+	/** Returns the persisted memory index version used to validate run context checkpoints. */
+	indexVersion(): number {
+		const row = this.#db.prepare("SELECT version FROM memory_index_state WHERE id = 1").get() as { version: number };
+		return row.version;
+	}
+
+	/** Resolves exact current memory versions in checkpoint order, or returns undefined when any reference is stale. */
+	resolveCurrent(references: readonly MemoryReference[]): MemoryEntry[] | undefined {
+		if (references.length === 0) return [];
+		const placeholders = references.map(() => "?").join(", ");
+		const rows = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders})`)
+			.all(...references.map(({ id }) => id)) as MemoryEntry[];
+		const entries = new Map(rows.map((entry) => [entry.id, entry]));
+		const resolved: MemoryEntry[] = [];
+		for (const reference of references) {
+			const entry = entries.get(reference.id);
+			if (entry === undefined || entry.version !== reference.version) return undefined;
+			resolved.push(entry);
+		}
+		return resolved;
 	}
 
 	add(draft: MemoryDraft, now: number, reason: string): MemoryEntry {
@@ -285,7 +319,7 @@ export class LongTermMemory {
 
 	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, options: MemoryRetrievalOptions = {}): MemorySelection[] {
 		const now = Date.now();
-		const cacheKey = retrievalCacheKey(taskKind, projectId, message, options, this.#indexVersion);
+		const cacheKey = retrievalCacheKey(taskKind, projectId, message, options, this.indexVersion());
 		const cached = this.#cachedSelection(cacheKey, now);
 		if (cached !== undefined) return cached;
 		const memoryScope = options.memoryScope ?? "task";
@@ -395,7 +429,6 @@ export class LongTermMemory {
 	}
 
 	#invalidateRetrievalCache(): void {
-		this.#indexVersion++;
 		this.#retrievalCache.clear();
 	}
 

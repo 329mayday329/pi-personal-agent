@@ -12,6 +12,7 @@ export type AdaptiveCheckpoint = {
 	revision: string;
 	profile: HarnessProfileSnapshot;
 	memories: MemoryEntry[];
+	memoryIndexVersion?: number;
 	progress: AdaptiveProgress;
 	trace: RunTraceCheckpoint;
 	toolCalls: ToolTrace[];

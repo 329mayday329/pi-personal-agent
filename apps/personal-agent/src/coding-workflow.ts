@@ -53,6 +53,7 @@ type CodingWorkflowInput = {
 type CodingPhaseContext = {
 	phase: "planning" | "execution" | "testing" | "review";
 	taskRevision: number;
+	workspaceRevision?: string;
 	baseBlockKinds: readonly ContextBlockKind[];
 	state: ContextSummary;
 	evidence?: string;
@@ -109,11 +110,14 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 		let packet = deriveContextPacket(input.contextPacket, {
 			phase: phaseAware ? phase.phase : input.contextPacket.phase,
 			taskRevision: phase.taskRevision,
+			workspaceRevision: phase.workspaceRevision,
 			baseBlockKinds: phaseAware ? phase.baseBlockKinds : ALL_CONTEXT_BLOCK_KINDS,
 			blocks: [
 				{ kind: "task_state", placement: "system", content: phaseAware ? `${instructions}\n${JSON.stringify(phase.state)}` : instructions },
 				...(phaseAware && phase.evidence !== undefined ? [{ kind: "evidence" as const, format: "code" as const,
-					content: phase.evidence }] : []),
+					content: phase.evidence, sourceRef: "workspace-diff", ...(phase.workspaceRevision === undefined ? {} : {
+						sourceVersion: phase.workspaceRevision,
+					}) }] : []),
 			],
 		});
 		if (input.contextCompression !== undefined) packet = CONTEXT_COMPRESSOR.compress(packet, input.contextCompression);
@@ -244,6 +248,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const output = await request(role, {}, prompt, parent, {
 				phase,
 				taskRevision: plan.revision,
+				workspaceRevision: treeRevision,
 				baseBlockKinds,
 				state: roleState,
 				...(evidence === undefined ? {} : { evidence }),

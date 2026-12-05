@@ -45,6 +45,7 @@ test("soft compression deduplicates results and removes low-value log lines", ()
 	const log = result.blocks.find(({ kind, format }) => kind === "evidence" && format === "log")?.content ?? "";
 
 	assert.equal(result.compression?.level, "soft");
+	assert.notEqual(result.contextHash, packet.contextHash);
 	assert.match(log, /ERROR database unavailable/);
 	assert.match(log, /WARN retry scheduled/);
 	assert.doesNotMatch(log, /INFO heartbeat/);

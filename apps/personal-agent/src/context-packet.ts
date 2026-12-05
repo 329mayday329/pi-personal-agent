@@ -57,8 +57,11 @@ export type ContextPacket = {
 	sessionId: string;
 	phase: ContextPhase;
 	profileVersion?: string;
+	memoryIndexVersion?: number;
+	workspaceRevision?: string;
 	taskRevision?: number;
 	model?: string;
+	contextHash: string;
 	totalTokenEstimate: number;
 	blocks: ContextBlock[];
 	budget?: ContextBudgetReport;
@@ -104,6 +107,8 @@ export function createContextPacket(input: {
 	sessionId: string;
 	phase: ContextPhase;
 	profileVersion?: string;
+	memoryIndexVersion?: number;
+	workspaceRevision?: string;
 	taskRevision?: number;
 	model?: string;
 	blocks: ContextBlockInput[];
@@ -118,23 +123,28 @@ export function createContextPacket(input: {
 		tokenEstimate: estimateContextTokens(block.content),
 		contentHash: createHash("sha256").update(block.content).digest("hex"),
 	}));
-	return {
+	const packet = {
 		packetId,
 		...(input.runId === undefined ? {} : { runId: input.runId }),
 		sessionId: input.sessionId,
 		phase: input.phase,
 		...(input.profileVersion === undefined ? {} : { profileVersion: input.profileVersion }),
+		...(input.memoryIndexVersion === undefined ? {} : { memoryIndexVersion: input.memoryIndexVersion }),
+		...(input.workspaceRevision === undefined ? {} : { workspaceRevision: input.workspaceRevision }),
 		...(input.taskRevision === undefined ? {} : { taskRevision: input.taskRevision }),
 		...(input.model === undefined ? {} : { model: input.model }),
 		totalTokenEstimate: blocks.reduce((total, block) => total + block.tokenEstimate, 0),
 		blocks,
 	};
+	return { ...packet, contextHash: contextHashOf(packet) };
 }
 
 /** Derives a phase packet by reusing selected base blocks and adding phase-specific blocks. */
 export function deriveContextPacket(base: ContextPacket, input: {
 	phase: ContextPhase;
 	baseBlockKinds: readonly ContextBlockKind[];
+	memoryIndexVersion?: number;
+	workspaceRevision?: string;
 	taskRevision?: number;
 	blocks: ContextBlockInput[];
 }): ContextPacket {
@@ -152,18 +162,42 @@ export function deriveContextPacket(base: ContextPacket, input: {
 		})),
 	];
 	const taskRevision = input.taskRevision ?? base.taskRevision;
-	return {
+	const packet = {
 		packetId,
 		parentPacketId: base.packetId,
 		...(base.runId === undefined ? {} : { runId: base.runId }),
 		sessionId: base.sessionId,
 		phase: input.phase,
 		...(base.profileVersion === undefined ? {} : { profileVersion: base.profileVersion }),
+		...((input.memoryIndexVersion ?? base.memoryIndexVersion) === undefined ? {} : {
+			memoryIndexVersion: input.memoryIndexVersion ?? base.memoryIndexVersion,
+		}),
+		...((input.workspaceRevision ?? base.workspaceRevision) === undefined ? {} : {
+			workspaceRevision: input.workspaceRevision ?? base.workspaceRevision,
+		}),
 		...(taskRevision === undefined ? {} : { taskRevision }),
 		...(base.model === undefined ? {} : { model: base.model }),
 		totalTokenEstimate: blocks.reduce((total, block) => total + block.tokenEstimate, 0),
 		blocks,
 	};
+	return { ...packet, contextHash: contextHashOf(packet) };
+}
+
+/** Hashes context content and its versioned sources without retaining block contents. */
+export function contextHashOf(packet: Pick<ContextPacket,
+	"phase" | "profileVersion" | "memoryIndexVersion" | "workspaceRevision" | "taskRevision" | "blocks">): string {
+	const hash = createHash("sha256");
+	for (const value of [packet.phase, packet.profileVersion ?? "", packet.memoryIndexVersion?.toString() ?? "",
+		packet.workspaceRevision ?? "", packet.taskRevision?.toString() ?? ""]) {
+		hash.update(`${value.length}:${value}`);
+	}
+	for (const block of packet.blocks) {
+		for (const value of [block.kind, block.sourceRef ?? "", block.sourceVersion ?? "", block.contentHash,
+			block.priority.toString(), block.required ? "1" : "0", block.placement]) {
+			hash.update(`${value.length}:${value}`);
+		}
+	}
+	return hash.digest("hex");
 }
 
 /** Renders the blocks selected for the model system context in priority order. */

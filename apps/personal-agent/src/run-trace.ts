@@ -1,7 +1,7 @@
 // Records workflow steps using summaries that exclude prompt, source and tool contents.
 
 import { createHash } from "node:crypto";
-import type { ContextPacketMetadata } from "./context-packet.ts";
+import type { ContextBlockKind, ContextPacketMetadata, ContextPhase } from "./context-packet.ts";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import type { CodingRole } from "./task-graph.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
@@ -23,6 +23,31 @@ type PlanEvent =
 		resultDigest: string; resultLength: number }
 	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
+export type ContextBlockVersion = {
+	kind: ContextBlockKind;
+	sourceRef?: string;
+	sourceVersion?: string;
+	contentHash: string;
+};
+export type ContextRefreshReport = {
+	disposition: "cold" | "hit" | "partial" | "miss";
+	reasons: ("profile_changed" | "memory_index_changed" | "workspace_changed" | "phase_changed" | "task_revision_changed")[];
+	unchangedBlocks: ContextBlockKind[];
+	refreshedBlocks: ContextBlockKind[];
+	removedBlocks: ContextBlockKind[];
+};
+export type ContextCheckpoint = {
+	packetId: string;
+	contextHash: string;
+	phase: ContextPhase;
+	profileVersion?: string;
+	memoryIndexVersion?: number;
+	workspaceRevision?: string;
+	taskRevision?: number;
+	memoryReferences: MemoryReference[];
+	blocks: ContextBlockVersion[];
+	refresh: ContextRefreshReport;
+};
 type ToolAction = { name: "search"; queryLength: number; queryHash?: string } |
 	{ name: "read"; pathHash: string; startLine: number; endLine: number } |
 	{ name: "patch-preview"; pathHash?: string; beforeLength?: number; afterLength?: number } |
@@ -34,7 +59,7 @@ type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?
 	{ kind: "pending" };
 export type RunStep =
 	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[]; packet?: ContextPacketMetadata;
-		phasePackets?: ContextPacketMetadata[] })
+		phasePackets?: ContextPacketMetadata[]; checkpoint?: ContextCheckpoint })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
 	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "running" | "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string })
@@ -42,11 +67,12 @@ export type RunStep =
 export type RepoSnapshot = { revision: string; clean: boolean };
 export type TaskRun = { repository: RepoSnapshot | null; steps: RunStep[] };
 export type RunReview = { outcome: "accepted" | "needs_correction"; missingEvidence: boolean; corrections: number; reward?: number };
-export type RunTraceCheckpoint = { steps: RunStep[]; nextId: number; lastModel: number };
+export type RunTraceCheckpoint = { steps: RunStep[]; nextId: number; lastModel: number; context?: ContextCheckpoint };
 
 export class RunTrace {
 	readonly #steps: RunStep[];
 	readonly #onChange?: (checkpoint: RunTraceCheckpoint) => void;
+	#contextCheckpoint?: ContextCheckpoint;
 	#nextId = 2;
 	#lastModel = 1;
 
@@ -58,6 +84,7 @@ export class RunTrace {
 		this.#nextId = checkpoint?.nextId ?? 2;
 		this.#lastModel = checkpoint?.lastModel ?? 1;
 		this.#onChange = onChange;
+		this.#contextCheckpoint = checkpoint?.context ?? this.#contextCheckpointOfLastPacket();
 		if (checkpoint !== undefined) {
 			for (let index = this.#steps.length - 1; index >= 0; index--) {
 				const step = this.#steps[index]!;
@@ -71,19 +98,45 @@ export class RunTrace {
 	}
 
 	checkpoint(): RunTraceCheckpoint {
-		return { steps: this.#steps, nextId: this.#nextId, lastModel: this.#lastModel };
+		return {
+			steps: this.#steps,
+			nextId: this.#nextId,
+			lastModel: this.#lastModel,
+			...(this.#contextCheckpoint === undefined ? {} : { context: this.#contextCheckpoint }),
+		};
 	}
 
 	setContextPacket(packet: ContextPacketMetadata): void {
 		const context = this.#steps[0];
 		if (context?.kind !== "context") return;
+		this.#contextCheckpoint = contextCheckpointOf(packet, context.memories, this.#contextCheckpoint);
 		if (context.packet === undefined) {
-			this.#steps[0] = { ...context, packet };
+			this.#steps[0] = { ...context, packet, checkpoint: this.#contextCheckpoint };
 			this.#changed();
 			return;
 		}
-		if (context.packet.packetId === packet.packetId || context.phasePackets?.some(({ packetId }) => packetId === packet.packetId)) return;
-		this.#steps[0] = { ...context, phasePackets: [...(context.phasePackets ?? []), packet] };
+		if (context.packet.packetId === packet.packetId) {
+			this.#steps[0] = { ...context, packet, checkpoint: this.#contextCheckpoint };
+			this.#changed();
+			return;
+		}
+		const phasePackets = context.phasePackets ?? [];
+		const priorIndex = phasePackets.findIndex(({ packetId }) => packetId === packet.packetId);
+		if (priorIndex !== -1) {
+			this.#steps[0] = { ...context, phasePackets: phasePackets.map((prior, index) => index === priorIndex ? packet : prior),
+				checkpoint: this.#contextCheckpoint };
+			this.#changed();
+			return;
+		}
+		this.#steps[0] = { ...context, phasePackets: [...(context.phasePackets ?? []), packet], checkpoint: this.#contextCheckpoint };
+		this.#changed();
+	}
+
+	setMemories(memories: MemoryChoice[]): void {
+		const context = this.#steps[0];
+		if (context?.kind !== "context") return;
+		const { checkpoint: _staleCheckpoint, ...withoutCheckpoint } = context;
+		this.#steps[0] = { ...withoutCheckpoint, memories };
 		this.#changed();
 	}
 
@@ -143,6 +196,68 @@ export class RunTrace {
 	#changed(): void {
 		this.#onChange?.(this.checkpoint());
 	}
+
+	#contextCheckpointOfLastPacket(): ContextCheckpoint | undefined {
+		const context = this.#steps[0];
+		if (context?.kind !== "context") return undefined;
+		const packet = context.phasePackets?.at(-1) ?? context.packet;
+		return context.checkpoint ?? (packet === undefined ? undefined : contextCheckpointOf(packet, context.memories));
+	}
+}
+
+function contextCheckpointOf(
+	packet: ContextPacketMetadata,
+	memories: readonly MemoryChoice[],
+	previous?: ContextCheckpoint,
+): ContextCheckpoint {
+	const blocks = packet.blocks.map(({ kind, sourceRef, sourceVersion, contentHash }): ContextBlockVersion => ({
+		kind,
+		...(sourceRef === undefined ? {} : { sourceRef }),
+		...(sourceVersion === undefined ? {} : { sourceVersion }),
+		contentHash,
+	}));
+	const unmatched = [...(previous?.blocks ?? [])];
+	const unchangedBlocks: ContextBlockKind[] = [];
+	const refreshedBlocks: ContextBlockKind[] = [];
+	for (const block of blocks) {
+		const index = unmatched.findIndex((prior) => prior.kind === block.kind && prior.sourceRef === block.sourceRef &&
+			prior.sourceVersion === block.sourceVersion && prior.contentHash === block.contentHash);
+		if (index === -1) refreshedBlocks.push(block.kind);
+		else {
+			unchangedBlocks.push(block.kind);
+			unmatched.splice(index, 1);
+		}
+	}
+	const removedBlocks = unmatched.map(({ kind }) => kind);
+	const reasons: ContextRefreshReport["reasons"] = [];
+	if (previous !== undefined) {
+		if (previous.profileVersion !== packet.profileVersion) reasons.push("profile_changed");
+		if (previous.memoryIndexVersion !== packet.memoryIndexVersion) reasons.push("memory_index_changed");
+		if (previous.workspaceRevision !== packet.workspaceRevision) reasons.push("workspace_changed");
+		if (previous.phase !== packet.phase) reasons.push("phase_changed");
+		if (previous.taskRevision !== packet.taskRevision) reasons.push("task_revision_changed");
+	}
+	const changed = refreshedBlocks.length > 0 || removedBlocks.length > 0;
+	const refresh: ContextRefreshReport = {
+		disposition: previous === undefined ? "cold" : changed || reasons.length > 0
+			? unchangedBlocks.length > 0 ? "partial" : "miss" : "hit",
+		reasons,
+		unchangedBlocks: [...new Set(unchangedBlocks)],
+		refreshedBlocks: [...new Set(refreshedBlocks)],
+		removedBlocks: [...new Set(removedBlocks)],
+	};
+	return {
+		packetId: packet.packetId,
+		contextHash: packet.contextHash,
+		phase: packet.phase,
+		...(packet.profileVersion === undefined ? {} : { profileVersion: packet.profileVersion }),
+		...(packet.memoryIndexVersion === undefined ? {} : { memoryIndexVersion: packet.memoryIndexVersion }),
+		...(packet.workspaceRevision === undefined ? {} : { workspaceRevision: packet.workspaceRevision }),
+		...(packet.taskRevision === undefined ? {} : { taskRevision: packet.taskRevision }),
+		memoryReferences: memories.map(({ id, version }) => ({ id, version })),
+		blocks,
+		refresh,
+	};
 }
 
 type CodingActionName = Extract<PlanEvent, { kind: "coding_action" }>["action"];

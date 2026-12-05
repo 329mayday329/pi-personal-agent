@@ -1286,6 +1286,101 @@ test("exports a filterable run dataset for Java, Python and non-repository tasks
 	}
 });
 
+test("refreshes only versioned memories when adaptive research resumes from a checkpoint", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "personal-agent-context-memory-resume-"));
+	const repository = join(dir, "repository");
+	await mkdir(repository);
+	await writeFile(join(repository, "Cache.java"), "class Cache { int ttl = 30; }\n");
+	await workspaceGit(repository, ["init", "--initial-branch=main", "--template="]);
+	await workspaceGit(repository, ["add", "--", "Cache.java"]);
+	await workspaceGit(repository, ["commit", "--no-gpg-sign", "-m", "建立测试仓库"]);
+	const memory = new MemoryEngine(join(dir, "memory.sqlite"));
+	const memoryEntry = memory.longTerm.add({
+		kind: "semantic", projectId: "alpha", taskKind: "repo-research", title: "缓存策略",
+		content: "旧上下文记忆：缓存 TTL 为 30 秒。", source: "Cache.java", sourceType: "user",
+		sourceRef: "Cache.java", sourceQuote: "ttl = 30", sourceRevision: null,
+	}, Date.now(), "测试初始记忆");
+	const sessions = new SessionManager(join(dir, "sessions.sqlite"), async () => "unused");
+	const inbox = new EventInbox(join(dir, "inbox.sqlite"));
+	const secondStarted = Promise.withResolvers<void>();
+	const releaseSecond = Promise.withResolvers<void>();
+	let holdSecond = true;
+	const secondContexts: string[] = [];
+	const delegate: DelegateRuntime = async ({ role, message, context: modelContext }) => {
+		if (role === "planner") return JSON.stringify({ tasks: [
+			{ id: "verify-entry", objective: "核对缓存类声明", dependsOn: [] },
+			{ id: "verify-ttl", objective: "核对缓存时长", dependsOn: ["verify-entry"] },
+		] });
+		if (role === "reviewer") return '{"kind":"accepted"}';
+		const input = JSON.parse(message) as { currentTask: { taskId: string } };
+		if (input.currentTask.taskId === "verify-ttl") {
+			secondContexts.push(modelContext);
+			if (holdSecond) {
+				secondStarted.resolve();
+				await releaseSecond.promise;
+			}
+		}
+		return JSON.stringify({ kind: "verified", summary: input.currentTask.taskId,
+			evidence: [{ path: "Cache.java", line: 1, quote: "class Cache" }] });
+	};
+	const running = await start(sessions, memory, new ToolRouter(await realpath(repository)), inbox, undefined, undefined, undefined,
+		undefined, new Map(), delegate);
+	let firstExecution: ReturnType<typeof running.execute> | undefined;
+	try {
+		const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+		const profile = await fetch(`${running.base}/v1/harness-profiles`, {
+			method: "PUT", headers, body: JSON.stringify({ scope: { kind: "task", taskKind: "repo-research" }, version: null,
+				config: { context: { memoryLimit: 6 }, planning: { mode: "adaptive", maxTasks: 2, maxReplans: 1 },
+					toolRouting: { allowedTools: [REPO_READ], maxCalls: 4 }, workflow: { execution: "serial", maxParallel: 1 },
+					interaction: { format: "sections" } },
+			}),
+		});
+		assert.equal(profile.status, 200);
+		const sessionId = sessions.create();
+		const accepted = await post(running.base, "/v1/events", {
+			sessionId, sourceId: "context-memory-resume", taskKind: "repo-research", projectId: "alpha",
+			message: "分析缓存 TTL 并核对源码", sourcePaths: ["Cache.java"],
+		});
+		assert.equal(accepted.status, 202);
+		const event = await accepted.json() as PersonalEvent;
+		const firstClaim = inbox.claim(Date.now(), 30_000);
+		assert.ok(firstClaim);
+		firstExecution = running.execute(firstClaim.sessionId, firstClaim.turn, firstClaim.id, firstClaim.lease);
+		await secondStarted.promise;
+		const saved = inbox.checkpoints.get(event.id);
+		assert.equal(saved?.kind, "planning");
+		if (saved?.kind !== "planning") assert.fail();
+		assert.equal(saved.checkpoint.progress.completed.length, 1);
+		assert.equal(saved.checkpoint.memoryIndexVersion, memory.longTerm.indexVersion());
+		assert.match(secondContexts[0] ?? "", /旧上下文记忆/);
+
+		inbox.retry(firstClaim, "模拟 Worker 重启", Date.now());
+		const updatedMemory = memory.longTerm.update(memoryEntry.id, memoryEntry.version, {
+			...memoryEntry, content: "新上下文记忆：缓存 TTL 为 60 秒。",
+		}, Date.now(), "测试记忆更新");
+		assert.ok(updatedMemory);
+		releaseSecond.resolve();
+		await assert.rejects(firstExecution, /adaptive_lease_lost/);
+		firstExecution = undefined;
+
+		const resumedClaim = inbox.claim(Date.now() + 1, 30_000);
+		assert.ok(resumedClaim);
+		holdSecond = false;
+		const resumed = await running.execute(resumedClaim.sessionId, resumedClaim.turn, resumedClaim.id, resumedClaim.lease);
+		assert.equal(resumed.kind, "completed");
+		assert.equal(secondContexts.length, 2);
+		assert.match(secondContexts[1] ?? "", /新上下文记忆/);
+		assert.doesNotMatch(secondContexts[1] ?? "", /旧上下文记忆/);
+		if (resumed.kind === "completed") inbox.complete(resumedClaim, resumed.reply);
+		assert.equal(inbox.get(event.id)?.status, "completed");
+	} finally {
+		releaseSecond.resolve();
+		await firstExecution?.catch(() => {});
+		await running.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test("replans a repository DAG after a subagent cannot support its finding", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-dag-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));

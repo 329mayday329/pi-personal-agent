@@ -1,7 +1,7 @@
 // Applies deterministic, metadata-tracked compression to explicitly classified context blocks.
 
 import { createHash } from "node:crypto";
-import { estimateContextTokens, type ContextBlock, type ContextBlockMetadata, type ContextCompressionReport, type ContextPacket } from "./context-packet.ts";
+import { contextHashOf, estimateContextTokens, type ContextBlock, type ContextBlockMetadata, type ContextCompressionReport, type ContextPacket } from "./context-packet.ts";
 
 export type ContextCompressionPolicy = {
 	availableTokens: number;
@@ -61,6 +61,7 @@ export class ContextCompressor {
 		return {
 			...packet,
 			blocks,
+			contextHash: contextHashOf({ ...packet, blocks }),
 			totalTokenEstimate: outputTokens,
 			compression: compressionReport(level, availableTokens, usageRatio, packet.totalTokenEstimate,
 				outputTokens, removedBlocks, changedBlocks),

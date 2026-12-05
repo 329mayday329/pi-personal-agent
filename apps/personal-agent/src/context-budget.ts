@@ -1,6 +1,6 @@
 // Selects whole Context Packet blocks within a model input-token budget.
 
-import type { ContextBlockMetadata, ContextPacket } from "./context-packet.ts";
+import { contextHashOf, type ContextBlockMetadata, type ContextPacket } from "./context-packet.ts";
 
 export type ContextBudgetPolicy = {
 	maxInputTokens: number;
@@ -28,6 +28,7 @@ export class TokenBudgetManager {
 		return {
 			...packet,
 			blocks,
+			contextHash: contextHashOf({ ...packet, blocks }),
 			totalTokenEstimate: usedTokens,
 			budget: {
 				...policy,

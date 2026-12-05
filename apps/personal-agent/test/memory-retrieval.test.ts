@@ -82,6 +82,39 @@ test("updates and deletes the full-text index with memory revisions", () => {
 	}
 });
 
+test("persists the memory index version and resolves checkpoint references only while current", async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), "personal-agent-memory-index-version-"));
+	context.after(() => rm(directory, { recursive: true, force: true }));
+	let database = new DatabaseSync(join(directory, "memory.sqlite"));
+	try {
+		const memory = new LongTermMemory(database);
+		const initialVersion = memory.indexVersion();
+		const entry = memory.add(memoryDraft("alpha", "repo-research", "缓存策略", "Redis TTL 为 30 秒。"), 1, "测试");
+		assert.equal(memory.indexVersion(), initialVersion + 1);
+		assert.deepEqual(memory.resolveCurrent([{ id: entry.id, version: entry.version }])?.map(({ id, version, content }) =>
+			[id, version, content]), [[entry.id, entry.version, entry.content]]);
+
+		const updated = memory.update(entry.id, entry.version,
+			memoryDraft("alpha", "repo-research", "缓存策略", "Redis TTL 为 60 秒。"), 2, "测试更新");
+		assert.ok(updated);
+		assert.equal(memory.indexVersion(), initialVersion + 2);
+		assert.equal(memory.resolveCurrent([{ id: entry.id, version: entry.version }]), undefined);
+		assert.deepEqual(memory.resolveCurrent([{ id: updated.id, version: updated.version }])?.map(({ id, version, content }) =>
+			[id, version, content]), [[updated.id, updated.version, updated.content]]);
+
+		database.close();
+		database = new DatabaseSync(join(directory, "memory.sqlite"));
+		const reopened = new LongTermMemory(database);
+		assert.equal(reopened.indexVersion(), initialVersion + 2);
+		assert.equal(reopened.resolveCurrent([{ id: updated.id, version: updated.version }])?.[0]?.content, "Redis TTL 为 60 秒。");
+		assert.equal(reopened.delete(entry.id), true);
+		assert.equal(reopened.indexVersion(), initialVersion + 3);
+		assert.equal(reopened.resolveCurrent([{ id: updated.id, version: updated.version }]), undefined);
+	} finally {
+		database.close();
+	}
+});
+
 test("uses MMR to place a distinct relevant memory ahead of near duplicates", () => {
 	const database = new DatabaseSync(":memory:");
 	try {

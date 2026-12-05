@@ -32,10 +32,10 @@ test("恢复同一事件时沿已存的依赖图继续，完成步骤不重跑",
 			calls.push(role);
 			return '{"kind":"accepted"}';
 		}
-		const input = JSON.parse(message) as { task: { id: string }; dependencies: { taskId: string }[] };
-		calls.push(input.task.id);
-		if (input.task.id === "verify") assert.deepEqual(input.dependencies.map(({ taskId }) => taskId), ["locate"]);
-		return JSON.stringify({ kind: "verified", summary: input.task.id, evidence: [{ path: "Counter.java", line: 1, quote: "count = 1" }] });
+		const input = JSON.parse(message) as { currentTask: { taskId: string }; dependencies: { taskId: string }[] };
+		calls.push(input.currentTask.taskId);
+		if (input.currentTask.taskId === "verify") assert.deepEqual(input.dependencies.map(({ taskId }) => taskId), ["locate"]);
+		return JSON.stringify({ kind: "verified", summary: input.currentTask.taskId, evidence: [{ path: "Counter.java", line: 1, quote: "count = 1" }] });
 	};
 	const first = new EventInbox(database);
 	const event = first.enqueue("first", "session", { taskKind: "repo-research", message: "检查计数", sourcePaths: [] }, 0);
@@ -43,7 +43,8 @@ test("恢复同一事件时沿已存的依赖图继续，完成步骤不重跑",
 	assert.ok(oldClaim);
 	const initialTrace = new RunTrace([], []);
 	const starting = {
-		startedAt: 0, revision: "fixed", memories: [], profile: { taskKind: "repo-research", profileVersions: [], config: {}, capturedAt: 0 },
+		startedAt: 0, revision: "fixed", memories: [], memoryIndexVersion: 12,
+		profile: { taskKind: "repo-research", profileVersions: [], config: {}, capturedAt: 0 },
 		toolCalls: [], chargedCalls: 0, peakToolConcurrency: 0,
 	};
 	try {
@@ -67,6 +68,7 @@ test("恢复同一事件时沿已存的依赖图继续，完成步骤不重跑",
 	const saved = reopened.checkpoints.get(event.id);
 	assert.equal(saved?.kind, "planning");
 	const checkpoint: AdaptiveCheckpoint = saved.checkpoint;
+	assert.equal(checkpoint.memoryIndexVersion, 12);
 	assert.deepEqual(checkpoint.progress.pending.map(({ id }) => id), ["verify"]);
 	assert.throws(() => reopened.checkpoints.save(event.id, oldClaim.lease, saved), /adaptive_lease_lost/);
 	const restoredTrace = new RunTrace([], [], checkpoint.trace);
@@ -96,9 +98,9 @@ test("并行批次中的子任务完成时单独保存检查点", async () => {
 			{ id: "fast", objective: "核对声明", dependsOn: [] },
 			{ id: "slow", objective: "核对调用", dependsOn: [] },
 		] });
-		const { task } = JSON.parse(message) as { task: { id: string } };
-		started.push(task.id);
-		return task.id === "fast" ? result : new Promise<string>(() => {});
+		const { currentTask } = JSON.parse(message) as { currentTask: { taskId: string } };
+		started.push(currentTask.taskId);
+		return currentTask.taskId === "fast" ? result : new Promise<string>(() => {});
 	};
 	let previous: AdaptiveProgress | undefined;
 	await assert.rejects(runAdaptiveWorkflow(runtime, "核对代码", "", undefined, sources, policy, trace, {
@@ -115,8 +117,8 @@ test("并行批次中的子任务完成时单独保存检查点", async () => {
 	const recovered = await runAdaptiveWorkflow(async ({ role, message }) => {
 		assert.notEqual(role, "planner");
 		if (role === "reviewer") return '{"kind":"accepted"}';
-		const { task } = JSON.parse(message) as { task: { id: string } };
-		assert.equal(task.id, "slow");
+		const { currentTask } = JSON.parse(message) as { currentTask: { taskId: string } };
+		assert.equal(currentTask.taskId, "slow");
 		return result;
 	}, "核对代码", "", undefined, sources, policy, trace, { previous, save: () => {} });
 	assert.equal(recovered.quality, "accepted");

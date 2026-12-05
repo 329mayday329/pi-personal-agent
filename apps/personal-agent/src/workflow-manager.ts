@@ -95,15 +95,34 @@ export function createWorkflow(
 		const limit = profileSnapshot.config.context?.memoryLimit ?? 6;
 		const memoryTokenBudget = profileSnapshot.config.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
 		const profileVersion = profileSnapshot.profileVersions.map(({ profileId, version }) => `${profileId.length}:${profileId}:${version}`).join("|");
+		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
+		const memoryIndexVersion = memory.longTerm.indexVersion();
 		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId);
-		const selections = previous !== undefined || limit === 0 || retrieval.level === "L0" ? [] :
+		const contextStep = traceCheckpoint?.steps[0];
+		const checkpointMemories = coding && contextStep?.kind === "context" ? contextStep.memories : undefined;
+		const checkpointMemoryVersion = traceCheckpoint?.context?.memoryIndexVersion;
+		const checkpointProfileVersion = traceCheckpoint?.context?.profileVersion;
+		const cachedMemories = coding && checkpointMemories !== undefined && checkpointProfileVersion === profileVersion &&
+			checkpointMemoryVersion === memoryIndexVersion
+			? memory.longTerm.resolveCurrent(checkpointMemories) : undefined;
+		const cachedSelections = cachedMemories === undefined || checkpointMemories === undefined ? undefined :
+			cachedMemories.map((entry, index) => {
+				const choice = checkpointMemories[index];
+				if (choice === undefined) throw new Error("coding_context_memory_reference_mismatch");
+				return { entry, reasons: [...choice.reasons] };
+			});
+		const adaptiveMemories = !coding && previous !== undefined && previous.memoryIndexVersion === memoryIndexVersion
+			? memory.longTerm.resolveCurrent(previous.memories) : undefined;
+		const reuseCodingMemories = coding && cachedSelections !== undefined;
+		const reuseAdaptiveMemories = adaptiveMemories !== undefined;
+		const selections = limit === 0 || retrieval.level === "L0" || reuseCodingMemories || reuseAdaptiveMemories ?
+			cachedSelections ?? [] :
 			memory.longTerm.retrieve(turn.taskKind, scope.projectId, turn.message,
 				{
 					ranking, limit, maxTokens: memoryTokenBudget, candidateLimit: retrieval.candidateLimit,
 					memoryScope: retrieval.scope, memoryKind: retrieval.memoryKind, mmrLambda: retrieval.mmrLambda, profileVersion,
 				});
-		const memories = previous?.memories ?? selections.map(({ entry }) => entry);
-		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
+		const memories = adaptiveMemories ?? selections.map(({ entry }) => entry);
 		const persistCodingTrace = coding && eventId !== undefined && lease !== undefined && codingRun !== undefined && codingTasks !== undefined
 			? (checkpoint: ReturnType<RunTrace["checkpoint"]>) =>
 				codingTasks.saveTraceCheckpoint(eventId, lease, codingRun.runId, checkpoint, Date.now())
@@ -114,6 +133,10 @@ export function createWorkflow(
 			traceCheckpoint,
 			persistCodingTrace,
 		);
+		if ((coding && checkpointMemories !== undefined && cachedSelections === undefined) ||
+			(previous !== undefined && !reuseAdaptiveMemories)) {
+			steps.setMemories(selections.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, kind: entry.kind, reasons })));
+		}
 		const repository = repositoryTask ? tools?.snapshot() : undefined;
 		const taskProfile = profileSnapshot.profileVersions.find(
 			(reference) => reference.scope.kind === "task" && reference.scope.taskKind === turn.taskKind,
@@ -206,7 +229,8 @@ export function createWorkflow(
 						save: (progress) => checkpoints.save(eventId, lease, {
 							kind: "planning",
 							checkpoint: {
-								startedAt, revision: snapshot.revision, profile: profileSnapshot, memories, progress, trace: steps.checkpoint(),
+								startedAt, revision: snapshot.revision, profile: profileSnapshot, memories, memoryIndexVersion,
+								progress, trace: steps.checkpoint(),
 								toolCalls, chargedCalls: calls, peakToolConcurrency: peak(),
 							},
 						}),
@@ -216,6 +240,8 @@ export function createWorkflow(
 			const invoke = () => executeTurn(sessions, tools, preferences, sessionId, turn, turnTools, receipt, memories, profileSnapshot.config, capture?.sources,
 				{
 					policy, trace: steps, runtime: delegateRuntime, continuation, runId: eventId, profileVersion,
+					memoryIndexVersion,
+					...(snapshot?.revision === undefined ? {} : { workspaceRevision: snapshot.revision }),
 					phase: policy.planningMode === "adaptive" ? "planning" : "execution",
 					taskRevision: previous?.progress.revision,
 				});
@@ -236,6 +262,7 @@ export function createWorkflow(
 						const profileContext = contextPolicyFor(profileSnapshot.config, turnTools.names);
 						const memoryContext = memoryContextFor(memories);
 						const evidenceSourceRef = sourceReferenceHash(sources.files.map(({ path }) => path));
+						const workspaceRevision = await workspace.digest();
 						const contextBlocks: ContextBlockInput[] = [
 							{ kind: "system_policy", content: systemPolicy ?? "" },
 							{ kind: "user_request", content: turn.message },
@@ -246,10 +273,11 @@ export function createWorkflow(
 								sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
 							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const, format: "code" as const,
 								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
-								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
+								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }), sourceVersion: workspaceRevision }]),
 						];
 						const packet = createContextPacket({
 							runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
+							memoryIndexVersion, workspaceRevision,
 							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks,
 						});
 						steps.setContextPacket(contextPacketMetadata(packet));
@@ -344,6 +372,8 @@ async function executeTurn(
 		continuation?: AdaptiveContinuation;
 		runId?: string;
 		profileVersion: string;
+		memoryIndexVersion: number;
+		workspaceRevision?: string;
 		phase: ContextPhase;
 		taskRevision?: number;
 	},
@@ -391,7 +421,10 @@ async function executeTurn(
 	];
 	const packet = contextPacketForProfile(createContextPacket({
 		...(planning.runId === undefined ? {} : { runId: planning.runId }),
-		sessionId, phase: planning.phase, profileVersion: planning.profileVersion, taskRevision: planning.taskRevision, blocks,
+		sessionId, phase: planning.phase, profileVersion: planning.profileVersion,
+		memoryIndexVersion: planning.memoryIndexVersion,
+		...(planning.workspaceRevision === undefined ? {} : { workspaceRevision: planning.workspaceRevision }),
+		taskRevision: planning.taskRevision, blocks,
 	}), config);
 	planning.trace.setContextPacket(contextPacketMetadata(packet));
 	const context = renderContextPacket(packet);

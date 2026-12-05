@@ -1127,6 +1127,36 @@ test("applies a new Profile to context, instructions, tool routing and actual co
 	}
 });
 
+test("applies the Profile input budget to the request and records omitted context blocks", async () => {
+	const contexts: (string | undefined)[] = [];
+	const sessions = new SessionManager(":memory:", async (_id, message, context) => {
+		assert.equal(message, "你好");
+		contexts.push(context);
+		return "done";
+	});
+	const running = await start(sessions);
+	const headers = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+	const route = `${running.base}/v1/harness-profiles`;
+	try {
+		const saved = await fetch(route, { method: "PUT", headers, body: JSON.stringify({
+			scope: { kind: "user" }, version: null,
+			config: { context: { maxInputTokens: 2_002, maxOutputTokens: 1, safetyMargin: 1_999 }, interaction: { format: "sections" } },
+		}) });
+		assert.equal(saved.status, 200);
+		const response = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, { taskKind: "conversation", message: "你好" });
+		assert.equal(response.status, 200);
+		assert.deepEqual(contexts, [undefined]);
+		const contextStep = running.trajectories.recent(1)[0].run?.steps.find((step) => step.kind === "context");
+		assert.equal(contextStep?.kind, "context");
+		if (contextStep?.kind !== "context") assert.fail();
+		assert.equal(contextStep.packet?.budget?.availableTokens, 2);
+		assert.equal(contextStep.packet?.budget?.usedTokens, 2);
+		assert.deepEqual(contextStep.packet?.budget?.omittedBlocks.map(({ kind }) => kind), ["harness_profile"]);
+	} finally {
+		await running.close();
+	}
+});
+
 test("serves independently versioned project Profiles for each task kind", async () => {
 	const sessions = new SessionManager(":memory:", async () => "done");
 	const running = await start(sessions);

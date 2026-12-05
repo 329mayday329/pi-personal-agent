@@ -15,8 +15,8 @@ test("renders only selected blocks in priority order and records redacted metada
 		blocks: [
 			{ kind: "memories", content: "saved preference" },
 			{ kind: "system_policy", content: "system policy" },
-			{ kind: "user_request", content: "private request", rendered: false },
-			{ kind: "evidence", content: "private source", rendered: false },
+			{ kind: "user_request", content: "private request", placement: "request" },
+			{ kind: "evidence", content: "private source", placement: "request" },
 			{ kind: "harness_profile", content: "profile policy" },
 		],
 	});
@@ -43,7 +43,7 @@ test("keeps the user request out of the rendered system context", () => {
 	const packet = createContextPacket({
 		sessionId: "session-2",
 		phase: "execution",
-		blocks: [{ kind: "user_request", content: "hello", rendered: false }],
+		blocks: [{ kind: "user_request", content: "hello", placement: "request" }],
 	});
 	assert.equal(renderContextPacket(packet), undefined);
 });

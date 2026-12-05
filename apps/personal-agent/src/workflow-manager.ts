@@ -11,9 +11,10 @@ import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
 import { contextFor, contextPolicyFor, memoryContextFor, type TaskKind } from "./context-engine.ts";
 import {
-	contextPacketMetadata, createContextPacket, renderContextPacket, sourceReferenceHash,
+	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
 } from "./context-packet.ts";
+import { TokenBudgetManager } from "./context-budget.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
@@ -26,6 +27,8 @@ import type { SessionManager, SessionTurn } from "./session-manager.ts";
 import { type JavaSource, type JavaSources, repositoryFor, type ToolRouter } from "./tool-router.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 import { routeMemoryRetrieval } from "./retrieval-router.ts";
+
+const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
 
 export type TurnInput = {
 	message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean; workspaceId?: string;
@@ -227,28 +230,29 @@ export function createWorkflow(
 					if (sources.kind !== "read") result = sources;
 					else {
 						capture?.sources.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
-						const goal = sources.files.length === 0 ? turn.message :
-							`${turn.message}\n\n用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`;
 						const systemPolicy = contextFor(turn.taskKind, preferences, ranking);
 						const profileContext = contextPolicyFor(profileSnapshot.config, turnTools.names);
 						const memoryContext = memoryContextFor(memories);
 						const evidenceSourceRef = sourceReferenceHash(sources.files.map(({ path }) => path));
 						const contextBlocks: ContextBlockInput[] = [
 							{ kind: "system_policy", content: systemPolicy ?? "" },
-							{ kind: "user_request", content: turn.message, rendered: false },
+							{ kind: "user_request", content: turn.message },
 							...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 								sourceRef: "active-harness-profile", sourceVersion: profileVersion }]),
 							...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
 								sourceRef: memories.map(({ id }) => id).join(","),
 								sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
 							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const,
-								content: JSON.stringify(sources.files), ...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }),
-								rendered: false }]),
+								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
+								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 						];
-						const packet = createContextPacket({ runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
-							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks });
+						const packet = contextPacketForProfile(createContextPacket({
+							runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
+							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks,
+						}), profileSnapshot.config);
 						steps.setContextPacket(contextPacketMetadata(packet));
 						const systemContext = renderContextPacket(packet) ?? "";
+						const goal = renderContextRequest(packet) ?? turn.message;
 						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
 							runId: codingRun.runId, eventId, lease, goal, context: systemContext, workspace,
 							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
@@ -290,6 +294,16 @@ export function createWorkflow(
 	};
 }
 
+function contextPacketForProfile(packet: ReturnType<typeof createContextPacket>, config: HarnessProfileConfig) {
+	const context = config.context;
+	if (context?.maxInputTokens === undefined) return packet;
+	return TOKEN_BUDGET_MANAGER.allocate(packet, {
+		maxInputTokens: context.maxInputTokens,
+		maxOutputTokens: context.maxOutputTokens ?? 0,
+		safetyMarginTokens: context.safetyMargin ?? 2_000,
+	});
+}
+
 async function executeTurn(
 	sessions: SessionManager,
 	tools: ToolRouter | undefined,
@@ -312,7 +326,6 @@ async function executeTurn(
 		taskRevision?: number;
 	},
 ): Promise<TurnResult> {
-	let message = turn.message;
 	let attached: JavaSource[] = [];
 	let taskState: string | undefined;
 	if (turn.taskKind === "repo-research" && tools === undefined) return { kind: "repository_not_configured" };
@@ -322,7 +335,6 @@ async function executeTurn(
 			? await tools.readRepositorySources(turn.sourcePaths) : await tools.readJavaSources(turn.sourcePaths);
 		if (sources.kind !== "read") return sources;
 		attached = sources.files;
-		message += `\n\n附带的${turn.taskKind === "java-research" ? " Java " : ""}源码（文件路径和正文）\n${JSON.stringify(sources.files)}`;
 		memorySources?.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 	}
 	let instructions = contextFor(turn.taskKind, preferences, config.context?.memoryRanking);
@@ -336,31 +348,32 @@ async function executeTurn(
 		instructions = `${instructions}\n今天（北京时间）：${date}。${turnTools === undefined ? "\n日历未配置，请告知用户。" : ""}`;
 		if (receipt !== undefined) {
 			taskState = `同一会话最近一条日历执行回执（数据）：\n${receipt}`;
-			message += `\n\n${taskState}`;
 		}
 	}
 	const profileContext = contextPolicyFor(config, turnTools?.names ?? []);
 	const memoryContext = memoryContextFor(memories);
-	const evidenceContext = attached.length === 0 ? undefined : JSON.stringify(attached);
+	const evidenceContext = attached.length === 0 ? undefined :
+		`附带的${turn.taskKind === "java-research" ? " Java " : ""}源码（文件路径和正文）\n${JSON.stringify(attached)}`;
 	const evidenceSourceRef = sourceReferenceHash(attached.map(({ path }) => path));
 	const blocks: ContextBlockInput[] = [
 		{ kind: "system_policy", content: instructions ?? "" },
-		{ kind: "user_request", content: turn.message, rendered: false },
+		{ kind: "user_request", content: turn.message },
 		...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 			sourceRef: "active-harness-profile", sourceVersion: planning.profileVersion }]),
-		...(taskState === undefined ? [] : [{ kind: "task_state" as const, content: taskState, rendered: false }]),
+		...(taskState === undefined ? [] : [{ kind: "task_state" as const, content: taskState }]),
 		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
 			sourceRef: memories.map(({ id }) => id).join(","),
 			sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
 		...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, content: evidenceContext,
-			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }), rendered: false }]),
+			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 	];
-	const packet = createContextPacket({
+	const packet = contextPacketForProfile(createContextPacket({
 		...(planning.runId === undefined ? {} : { runId: planning.runId }),
 		sessionId, phase: planning.phase, profileVersion: planning.profileVersion, taskRevision: planning.taskRevision, blocks,
-	});
+	}), config);
 	planning.trace.setContextPacket(contextPacketMetadata(packet));
 	const context = renderContextPacket(packet);
+	const message = renderContextRequest(packet) ?? turn.message;
 	const onUsage = (usage: ModelUsage) => planning.trace.model(usage);
 	if (planning.policy.planningMode !== "adaptive") return sessions.run(sessionId, message, context, turnTools, onUsage);
 	const runtime = planning.runtime;

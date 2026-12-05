@@ -63,4 +63,7 @@ test("validates memory token budgets at the profile input boundary", () => {
 	assert.deepEqual(profileConfigOf({ context: { memoryTokenBudget: 32_000 } }), { context: { memoryTokenBudget: 32_000 } });
 	assert.equal(profileConfigOf({ context: { memoryTokenBudget: 32_001 } }), undefined);
 	assert.equal(profileConfigOf({ context: { memoryTokenBudget: -1 } }), undefined);
+	assert.deepEqual(profileConfigOf({ context: { maxInputTokens: 128_000, maxOutputTokens: 16_000, safetyMargin: 2_000 } }),
+		{ context: { maxInputTokens: 128_000, maxOutputTokens: 16_000, safetyMargin: 2_000 } });
+	assert.equal(profileConfigOf({ context: { maxInputTokens: 10_000, maxOutputTokens: 8_000, safetyMargin: 2_000 } }), undefined);
 });

@@ -11,6 +11,7 @@ export type ContextBlockKind =
 	| "memories"
 	| "evidence"
 	| "conversation";
+export type ContextBlockPlacement = "system" | "request" | "metadata";
 export type ContextBlockInput = {
 	kind: ContextBlockKind;
 	content: string;
@@ -18,15 +19,25 @@ export type ContextBlockInput = {
 	sourceVersion?: string;
 	priority?: number;
 	required?: boolean;
-	rendered?: boolean;
+	placement?: ContextBlockPlacement;
 };
 export type ContextBlock = ContextBlockInput & {
 	blockId: string;
 	priority: number;
 	required: boolean;
-	rendered: boolean;
+	placement: ContextBlockPlacement;
 	tokenEstimate: number;
 	contentHash: string;
+};
+export type ContextBlockMetadata = Omit<ContextBlock, "content">;
+export type ContextBudgetReport = {
+	maxInputTokens: number;
+	maxOutputTokens: number;
+	safetyMarginTokens: number;
+	availableTokens: number;
+	usedTokens: number;
+	overBudget: boolean;
+	omittedBlocks: ContextBlockMetadata[];
 };
 export type ContextPacket = {
 	packetId: string;
@@ -38,10 +49,9 @@ export type ContextPacket = {
 	model?: string;
 	totalTokenEstimate: number;
 	blocks: ContextBlock[];
+	budget?: ContextBudgetReport;
 };
-export type ContextPacketMetadata = Omit<ContextPacket, "blocks"> & {
-	blocks: Omit<ContextBlock, "content">[];
-};
+export type ContextPacketMetadata = Omit<ContextPacket, "blocks"> & { blocks: ContextBlockMetadata[] };
 
 const BLOCK_PRIORITY: Record<ContextBlockKind, number> = {
 	system_policy: 100,
@@ -53,7 +63,15 @@ const BLOCK_PRIORITY: Record<ContextBlockKind, number> = {
 	conversation: 30,
 };
 const REQUIRED_BLOCKS = new Set<ContextBlockKind>(["system_policy", "user_request", "task_state"]);
-const RENDERED_BLOCKS = new Set<ContextBlockKind>(["system_policy", "harness_profile", "task_state", "memories", "conversation"]);
+const BLOCK_PLACEMENT: Record<ContextBlockKind, ContextBlockPlacement> = {
+	system_policy: "system",
+	user_request: "request",
+	harness_profile: "system",
+	task_state: "request",
+	memories: "system",
+	evidence: "request",
+	conversation: "system",
+};
 const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** Creates a packet whose blocks carry provenance, priority, and token estimates. */
@@ -72,7 +90,7 @@ export function createContextPacket(input: {
 		blockId: `${packetId}:${block.kind}:${index}`,
 		priority: block.priority ?? BLOCK_PRIORITY[block.kind],
 		required: block.required ?? REQUIRED_BLOCKS.has(block.kind),
-		rendered: block.rendered ?? RENDERED_BLOCKS.has(block.kind),
+		placement: block.placement ?? BLOCK_PLACEMENT[block.kind],
 		tokenEstimate: estimateTokens(block.content),
 		contentHash: createHash("sha256").update(block.content).digest("hex"),
 	}));
@@ -91,7 +109,7 @@ export function createContextPacket(input: {
 
 /** Renders the blocks selected for the model system context in priority order. */
 export function renderContextPacket(packet: ContextPacket): string | undefined {
-	const context = packet.blocks.filter(({ rendered }) => rendered)
+	const context = packet.blocks.filter(({ placement }) => placement === "system")
 		.toSorted((left, right) => right.priority - left.priority)
 		.map(({ content }) => content)
 		.filter((content) => content !== "")
@@ -99,11 +117,24 @@ export function renderContextPacket(packet: ContextPacket): string | undefined {
 	return context === "" ? undefined : context;
 }
 
+/** Renders the request-side blocks selected for the model user message. */
+export function renderContextRequest(packet: ContextPacket): string | undefined {
+	const request = packet.blocks.filter(({ placement }) => placement === "request")
+		.toSorted((left, right) => right.priority - left.priority)
+		.map(({ content }) => content)
+		.filter((content) => content !== "")
+		.join("\n\n");
+	return request === "" ? undefined : request;
+}
+
 /** Removes block contents while retaining enough metadata to explain context selection. */
 export function contextPacketMetadata(packet: ContextPacket): ContextPacketMetadata {
 	return {
 		...packet,
 		blocks: packet.blocks.map(({ content: _content, ...block }) => block),
+		...(packet.budget === undefined ? {} : {
+			budget: { ...packet.budget, omittedBlocks: packet.budget.omittedBlocks.map((block) => ({ ...block })) },
+		}),
 	};
 }
 

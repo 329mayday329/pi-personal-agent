@@ -31,6 +31,9 @@ export type HarnessProfileConfig = {
 		memoryRanking?: MemoryRanking;
 		memoryLimit?: number;
 		memoryTokenBudget?: number;
+		maxInputTokens?: number;
+		maxOutputTokens?: number;
+		safetyMargin?: number;
 	};
 	planning?: {
 		mode?: "direct" | "guided" | "adaptive";

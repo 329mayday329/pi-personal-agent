@@ -25,6 +25,7 @@ const CONFIG: Schema = {
 		evidenceOrder: uniqueList(oneOf("architecture", "call-chain", "source-files")),
 		codeDetail: detail, memoryRanking: oneOf("source-first"), memoryLimit: integer(0, 6),
 		memoryTokenBudget: integer(0, 32_000),
+		maxInputTokens: integer(1, 1_000_000), maxOutputTokens: integer(1, 128_000), safetyMargin: integer(0, 32_000),
 	},
 	planning: {
 		mode: oneOf("direct", "guided", "adaptive"), maxTasks: integer(1, 12), maxReplans: integer(0, 2),
@@ -64,7 +65,12 @@ function isTaskKind(value: unknown): value is TaskKind {
 }
 
 export function profileConfigOf(value: unknown): HarnessProfileConfig | undefined {
-	return matches(value, CONFIG) ? value as HarnessProfileConfig : undefined;
+	if (!matches(value, CONFIG)) return undefined;
+	const config = value as HarnessProfileConfig;
+	const context = config.context;
+	if (context?.maxInputTokens !== undefined &&
+		(context.maxOutputTokens ?? 0) + (context.safetyMargin ?? 2_000) >= context.maxInputTokens) return undefined;
+	return config;
 }
 
 function matches(value: unknown, schema: Schema): boolean {

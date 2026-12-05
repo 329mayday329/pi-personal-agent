@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
 import { applyContextPolicy, contextFor, memoryContextFor, skillContextFor } from "./context-engine.ts";
+import type { ContextPacketMetadata } from "./context-packet.ts";
 import { applyContextProfilePolicy } from "./context-profile-policy.ts";
 import { createContextPacket, renderContextPacket, renderContextRequest } from "./context-packet.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -298,6 +299,18 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 			}
 		}
 	}
+	const maxInputTokens = baseline.context?.maxInputTokens;
+	if (!hasOtherRetrievalChange && config.context?.memoryLimit === undefined && !repeatedMissingEvidence && maxInputTokens !== undefined) {
+		const acceptedRuns = runs.filter(({ review }) => review?.outcome === "accepted" &&
+			!review.missingEvidence && review.corrections === 0);
+		const pressuredRuns = acceptedRuns.filter(({ run }) => contextBudgetPressureOf(run, maxInputTokens)).length;
+		const minimumInputTokens = (baseline.context?.maxOutputTokens ?? 0) + (baseline.context?.safetyMargin ?? 2_000);
+		const nextInputTokens = Math.max(minimumInputTokens + 1, maxInputTokens - 512);
+		if (acceptedRuns.length >= 2 && acceptedRuns.length * 2 >= runs.length &&
+			pressuredRuns >= 2 && pressuredRuns * 2 >= acceptedRuns.length && nextInputTokens < maxInputTokens) {
+			config.context = { ...config.context, maxInputTokens: nextInputTokens };
+		}
+	}
 	const corrections = runs.filter(({ review }) => (review?.corrections ?? 0) > 0).length;
 	if (corrections >= 2 && baseline.planning?.mode !== "adaptive" && baseline.planning?.mode !== "guided") {
 		config.planning = { mode: "guided" };
@@ -318,4 +331,13 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 function retrievalOf(run: Trajectory["run"]): RetrievalTrace | undefined {
 	const context = run?.steps.find((step): step is Extract<RunStep, { kind: "context" }> => step.kind === "context");
 	return context?.retrieval;
+}
+
+function contextBudgetPressureOf(run: Trajectory["run"], maxInputTokens: number): boolean {
+	const context = run?.steps.find((step): step is Extract<RunStep, { kind: "context" }> => step.kind === "context");
+	if (context === undefined) return false;
+	const isPressured = (packet: ContextPacketMetadata | undefined): boolean =>
+		packet?.budget?.maxInputTokens === maxInputTokens && packet.budget.availableTokens > 0 &&
+		packet.budget.usedTokens >= packet.budget.availableTokens * 0.9;
+	return isPressured(context.packet) || (context.phasePackets?.some(isPressured) ?? false);
 }

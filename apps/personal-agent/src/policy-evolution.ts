@@ -236,13 +236,26 @@ function learnPolicy(baseline: HarnessProfileConfig, runs: Trajectory[]): Harnes
 		config.context = { memoryRanking: "source-first", evidenceOrder: ["source-files", "call-chain", "architecture"] };
 	}
 	const memoryTokenBudget = baseline.context?.memoryTokenBudget ?? DEFAULT_MEMORY_TOKEN_BUDGET;
-	if (missing >= 2 && missing * 2 >= runs.length && memoryTokenBudget < 32_000) {
+	const repeatedMissingEvidence = missing >= 2 && missing * 2 >= runs.length;
+	if (repeatedMissingEvidence && memoryTokenBudget < 32_000) {
 		const saturated = missingEvidenceRuns.filter(({ run }) => {
 			const selectedTokens = retrievalOf(run)?.selectedTokenEstimate;
 			return selectedTokens !== undefined && selectedTokens > 0 && selectedTokens >= memoryTokenBudget * 0.9;
 		}).length;
 		if (saturated >= 2 && saturated * 2 >= missing) {
 			config.context = { ...config.context, memoryTokenBudget: Math.min(memoryTokenBudget + 512, 32_000) };
+		}
+	} else if (!repeatedMissingEvidence && memoryTokenBudget > 512) {
+		const acceptedRuns = runs.filter(({ review }) => review?.outcome === "accepted" &&
+			!review.missingEvidence && review.corrections === 0);
+		const saturated = acceptedRuns.filter(({ run }) => {
+			const retrieval = retrievalOf(run);
+			return retrieval?.reason === "task_default" && retrieval.selectedTokenEstimate !== undefined &&
+				retrieval.selectedTokenEstimate >= memoryTokenBudget * 0.9;
+		}).length;
+		if (acceptedRuns.length >= 2 && acceptedRuns.length * 2 >= runs.length &&
+			saturated >= 2 && saturated * 2 >= acceptedRuns.length) {
+			config.context = { ...config.context, memoryTokenBudget: memoryTokenBudget - 512 };
 		}
 	}
 	const retrievalDepth = baseline.context?.retrievalDepth ?? "L2";

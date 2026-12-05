@@ -45,9 +45,10 @@ test("keeps the user request out of the rendered system context", () => {
 	const packet = createContextPacket({
 		sessionId: "session-2",
 		phase: "execution",
-		blocks: [{ kind: "user_request", content: "hello", placement: "request" }],
+		blocks: [{ kind: "user_request", content: "hello", placement: "request", required: false }],
 	});
 	assert.equal(renderContextPacket(packet), undefined);
+	assert.equal(packet.blocks[0]?.required, true);
 });
 
 test("derives a phase packet from shared blocks and phase-specific evidence", () => {

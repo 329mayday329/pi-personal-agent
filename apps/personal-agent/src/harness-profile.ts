@@ -35,6 +35,8 @@ export type HarnessProfileConfig = {
 		maxOutputTokens?: number;
 		safetyMargin?: number;
 		phaseAware?: boolean;
+		compressionSoftThreshold?: number;
+		compressionHardThreshold?: number;
 	};
 	planning?: {
 		mode?: "direct" | "guided" | "adaptive";

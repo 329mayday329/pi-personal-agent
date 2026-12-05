@@ -15,6 +15,7 @@ const bool = (value: unknown) => typeof value === "boolean";
 const oneOf = (...values: string[]): Check => (value) => typeof value === "string" && values.includes(value);
 const integer = (min: number, max: number): Check =>
 	(value) => typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+const fraction = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 const uniqueList = (element: Check): Check => (value) =>
 	Array.isArray(value) && value.length <= 8 && new Set(value).size === value.length && value.every(element);
 const tool = oneOf(JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, CALENDAR_REQUEST,
@@ -27,6 +28,7 @@ const CONFIG: Schema = {
 		memoryTokenBudget: integer(0, 32_000),
 		maxInputTokens: integer(1, 1_000_000), maxOutputTokens: integer(1, 128_000), safetyMargin: integer(0, 32_000),
 		phaseAware: bool,
+		compressionSoftThreshold: fraction, compressionHardThreshold: fraction,
 	},
 	planning: {
 		mode: oneOf("direct", "guided", "adaptive"), maxTasks: integer(1, 12), maxReplans: integer(0, 2),
@@ -71,6 +73,8 @@ export function profileConfigOf(value: unknown): HarnessProfileConfig | undefine
 	const context = config.context;
 	if (context?.maxInputTokens !== undefined &&
 		(context.maxOutputTokens ?? 0) + (context.safetyMargin ?? 2_000) >= context.maxInputTokens) return undefined;
+	if (context !== undefined &&
+		(context.compressionSoftThreshold ?? 0.7) >= (context.compressionHardThreshold ?? 0.85)) return undefined;
 	return config;
 }
 

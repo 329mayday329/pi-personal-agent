@@ -1151,6 +1151,7 @@ test("applies the Profile input budget to the request and records omitted contex
 		if (contextStep?.kind !== "context") assert.fail();
 		assert.equal(contextStep.packet?.budget?.availableTokens, 2);
 		assert.equal(contextStep.packet?.budget?.usedTokens, 2);
+		assert.equal(contextStep.packet?.compression?.level, "hard");
 		assert.deepEqual(contextStep.packet?.budget?.omittedBlocks.map(({ kind }) => kind), ["harness_profile"]);
 	} finally {
 		await running.close();

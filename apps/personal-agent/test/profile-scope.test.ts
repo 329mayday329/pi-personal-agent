@@ -68,4 +68,8 @@ test("validates memory token budgets at the profile input boundary", () => {
 	assert.equal(profileConfigOf({ context: { maxInputTokens: 10_000, maxOutputTokens: 8_000, safetyMargin: 2_000 } }), undefined);
 	assert.deepEqual(profileConfigOf({ context: { phaseAware: false } }), { context: { phaseAware: false } });
 	assert.equal(profileConfigOf({ context: { phaseAware: "true" } }), undefined);
+	assert.deepEqual(profileConfigOf({ context: { compressionSoftThreshold: 0.7, compressionHardThreshold: 0.85 } }),
+		{ context: { compressionSoftThreshold: 0.7, compressionHardThreshold: 0.85 } });
+	assert.equal(profileConfigOf({ context: { compressionSoftThreshold: 0.9, compressionHardThreshold: 0.85 } }), undefined);
+	assert.equal(profileConfigOf({ context: { compressionSoftThreshold: 0, compressionHardThreshold: 1.1 } }), undefined);
 });

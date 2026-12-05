@@ -11,10 +11,12 @@ export type ContextBlockKind =
 	| "memories"
 	| "evidence"
 	| "conversation";
+export type ContextBlockFormat = "text" | "code" | "log" | "search-results" | "tool-results" | "structured";
 export type ContextBlockPlacement = "system" | "request" | "metadata";
 export type ContextBlockInput = {
 	kind: ContextBlockKind;
 	content: string;
+	format?: ContextBlockFormat;
 	sourceRef?: string;
 	sourceVersion?: string;
 	priority?: number;
@@ -39,6 +41,15 @@ export type ContextBudgetReport = {
 	overBudget: boolean;
 	omittedBlocks: ContextBlockMetadata[];
 };
+export type ContextCompressionReport = {
+	level: "none" | "soft" | "hard";
+	availableTokens: number;
+	usageRatio: number;
+	inputTokens: number;
+	outputTokens: number;
+	removedBlocks: ContextBlockMetadata[];
+	changedBlocks: { blockId: string; originalHash: string; compressedHash: string; removedLines: number }[];
+};
 export type ContextPacket = {
 	packetId: string;
 	parentPacketId?: string;
@@ -51,6 +62,7 @@ export type ContextPacket = {
 	totalTokenEstimate: number;
 	blocks: ContextBlock[];
 	budget?: ContextBudgetReport;
+	compression?: ContextCompressionReport;
 };
 export type ContextPacketMetadata = Omit<ContextPacket, "blocks"> & { blocks: ContextBlockMetadata[] };
 
@@ -75,6 +87,17 @@ const BLOCK_PLACEMENT: Record<ContextBlockKind, ContextBlockPlacement> = {
 };
 const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
+/** Estimates context tokens with the project's conservative CJK-aware character heuristic. */
+export function estimateContextTokens(content: string): number {
+	let cjkCharacters = 0;
+	let otherCharacters = 0;
+	for (const character of content) {
+		if (CJK_CHARACTER.test(character)) cjkCharacters++;
+		else otherCharacters++;
+	}
+	return Math.ceil(cjkCharacters + otherCharacters / 4);
+}
+
 /** Creates a packet whose blocks carry provenance, priority, and token estimates. */
 export function createContextPacket(input: {
 	runId?: string;
@@ -90,9 +113,9 @@ export function createContextPacket(input: {
 		...block,
 		blockId: `${packetId}:${block.kind}:${index}`,
 		priority: block.priority ?? BLOCK_PRIORITY[block.kind],
-		required: block.required ?? REQUIRED_BLOCKS.has(block.kind),
+		required: REQUIRED_BLOCKS.has(block.kind) || (block.required ?? false),
 		placement: block.placement ?? BLOCK_PLACEMENT[block.kind],
-		tokenEstimate: estimateTokens(block.content),
+		tokenEstimate: estimateContextTokens(block.content),
 		contentHash: createHash("sha256").update(block.content).digest("hex"),
 	}));
 	return {
@@ -122,9 +145,9 @@ export function deriveContextPacket(base: ContextPacket, input: {
 			...block,
 			blockId: `${packetId}:${block.kind}:${index}`,
 			priority: block.priority ?? BLOCK_PRIORITY[block.kind],
-			required: block.required ?? REQUIRED_BLOCKS.has(block.kind),
+			required: REQUIRED_BLOCKS.has(block.kind) || (block.required ?? false),
 			placement: block.placement ?? BLOCK_PLACEMENT[block.kind],
-			tokenEstimate: estimateTokens(block.content),
+			tokenEstimate: estimateContextTokens(block.content),
 			contentHash: createHash("sha256").update(block.content).digest("hex"),
 		})),
 	];
@@ -171,6 +194,13 @@ export function contextPacketMetadata(packet: ContextPacket): ContextPacketMetad
 		...(packet.budget === undefined ? {} : {
 			budget: { ...packet.budget, omittedBlocks: packet.budget.omittedBlocks.map((block) => ({ ...block })) },
 		}),
+		...(packet.compression === undefined ? {} : {
+			compression: {
+				...packet.compression,
+				removedBlocks: packet.compression.removedBlocks.map((block) => ({ ...block })),
+				changedBlocks: packet.compression.changedBlocks.map((block) => ({ ...block })),
+			},
+		}),
 	};
 }
 
@@ -179,14 +209,4 @@ export function sourceReferenceHash(references: readonly string[]): string | und
 	if (references.length === 0) return undefined;
 	const source = references.map((reference) => `${reference.length}:${reference}`).join("");
 	return createHash("sha256").update(source).digest("hex");
-}
-
-function estimateTokens(content: string): number {
-	let cjkCharacters = 0;
-	let otherCharacters = 0;
-	for (const character of content) {
-		if (CJK_CHARACTER.test(character)) cjkCharacters++;
-		else otherCharacters++;
-	}
-	return Math.ceil(cjkCharacters + otherCharacters / 4);
 }

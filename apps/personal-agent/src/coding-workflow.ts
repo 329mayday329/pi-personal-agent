@@ -6,6 +6,7 @@ import { selectionOf } from "./coding-tests.ts";
 import type { CodingWorkspace } from "./coding-workspace.ts";
 import { type DelegateRequest, type DelegateRuntime } from "./adaptive-workflow.ts";
 import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
+import { ContextCompressor, type ContextCompressionPolicy } from "./context-compressor.ts";
 import {
 	contextPacketMetadata, deriveContextPacket, renderContextPacket, renderContextRequest,
 	type ContextBlockKind, type ContextPacket,
@@ -38,6 +39,7 @@ type CodingWorkflowInput = {
 	goal: string;
 	contextPacket: ContextPacket;
 	contextBudget?: ContextBudgetPolicy;
+	contextCompression?: ContextCompressionPolicy;
 	phaseAware?: boolean;
 	workspace: CodingWorkspace;
 	tools: TurnTools;
@@ -70,6 +72,7 @@ const REVIEW = `你是 Review Agent。只读检查工作区差异、已完成步
 检查是否满足目标、是否引入明显回归、测试是否在当前差异上通过。只返回 JSON {"kind":"accepted","summary":"审查结论"} 或 {"kind":"revise","reason":"需要修改或补测的具体问题"}。`;
 const RUN_TIMEOUT_MS = 600_000;
 const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
+const CONTEXT_COMPRESSOR = new ContextCompressor();
 const ALL_CONTEXT_BLOCK_KINDS: readonly ContextBlockKind[] = [
 	"system_policy", "user_request", "harness_profile", "task_state", "memories", "evidence", "conversation",
 ];
@@ -108,9 +111,11 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			baseBlockKinds: phaseAware ? phase.baseBlockKinds : ALL_CONTEXT_BLOCK_KINDS,
 			blocks: [
 				{ kind: "task_state", placement: "system", content: phaseAware ? `${instructions}\n${phase.state}` : instructions },
-				...(phaseAware && phase.evidence !== undefined ? [{ kind: "evidence" as const, content: phase.evidence }] : []),
+				...(phaseAware && phase.evidence !== undefined ? [{ kind: "evidence" as const, format: "code" as const,
+					content: phase.evidence }] : []),
 			],
 		});
+		if (input.contextCompression !== undefined) packet = CONTEXT_COMPRESSOR.compress(packet, input.contextCompression);
 		if (input.contextBudget !== undefined) packet = TOKEN_BUDGET_MANAGER.allocate(packet, input.contextBudget);
 		input.trace.setContextPacket(contextPacketMetadata(packet));
 		return input.runtime({

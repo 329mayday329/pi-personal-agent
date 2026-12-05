@@ -15,6 +15,7 @@ import {
 	type ContextBlockInput, type ContextPhase,
 } from "./context-packet.ts";
 import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
+import { ContextCompressor, type ContextCompressionPolicy } from "./context-compressor.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
@@ -29,6 +30,7 @@ import type { TrajectoryStore } from "./trajectory-store.ts";
 import { routeMemoryRetrieval } from "./retrieval-router.ts";
 
 const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
+const CONTEXT_COMPRESSOR = new ContextCompressor();
 
 export type TurnInput = {
 	message: string; taskKind: TaskKind; sourcePaths: string[]; projectId?: string; caseId?: string; notify?: boolean; workspaceId?: string;
@@ -242,7 +244,7 @@ export function createWorkflow(
 							...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
 								sourceRef: memories.map(({ id }) => id).join(","),
 								sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
-							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const,
+							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const, format: "code" as const,
 								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
 								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 						];
@@ -254,6 +256,7 @@ export function createWorkflow(
 						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
 							runId: codingRun.runId, eventId, lease, goal: turn.message, contextPacket: packet,
 							contextBudget: contextBudgetPolicyForProfile(profileSnapshot.config),
+							contextCompression: contextCompressionPolicyForProfile(profileSnapshot.config),
 							phaseAware: profileSnapshot.config.context?.phaseAware ?? true, workspace,
 							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
 						}));
@@ -296,7 +299,11 @@ export function createWorkflow(
 
 function contextPacketForProfile(packet: ReturnType<typeof createContextPacket>, config: HarnessProfileConfig) {
 	const policy = contextBudgetPolicyForProfile(config);
-	return policy === undefined ? packet : TOKEN_BUDGET_MANAGER.allocate(packet, policy);
+	if (policy === undefined) return packet;
+	const compression = contextCompressionPolicyForProfile(config);
+	if (compression === undefined) return TOKEN_BUDGET_MANAGER.allocate(packet, policy);
+	const compressed = CONTEXT_COMPRESSOR.compress(packet, compression);
+	return TOKEN_BUDGET_MANAGER.allocate(compressed, policy);
 }
 
 function contextBudgetPolicyForProfile(config: HarnessProfileConfig): ContextBudgetPolicy | undefined {
@@ -306,6 +313,16 @@ function contextBudgetPolicyForProfile(config: HarnessProfileConfig): ContextBud
 		maxInputTokens: context.maxInputTokens,
 		maxOutputTokens: context.maxOutputTokens ?? 0,
 		safetyMarginTokens: context.safetyMargin ?? 2_000,
+	};
+}
+
+function contextCompressionPolicyForProfile(config: HarnessProfileConfig): ContextCompressionPolicy | undefined {
+	const budget = contextBudgetPolicyForProfile(config);
+	if (budget === undefined) return undefined;
+	return {
+		availableTokens: Math.max(0, budget.maxInputTokens - budget.maxOutputTokens - budget.safetyMarginTokens),
+		softThreshold: config.context?.compressionSoftThreshold ?? 0.7,
+		hardThreshold: config.context?.compressionHardThreshold ?? 0.85,
 	};
 }
 
@@ -369,7 +386,7 @@ async function executeTurn(
 		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
 			sourceRef: memories.map(({ id }) => id).join(","),
 			sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
-		...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, content: evidenceContext,
+	...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, format: "code" as const, content: evidenceContext,
 			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 	];
 	const packet = contextPacketForProfile(createContextPacket({

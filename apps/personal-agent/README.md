@@ -182,6 +182,8 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 记忆检索先按项目和任务类型限定作用域，再用 SQLite FTS5 三元字符索引召回标题、正文和来源摘录。全文命中与作用域、标题及记忆类型评分合并，分数相同时按 FTS5 BM25 顺序排列。随后用 MMR 平衡相关性和多样性，相关性权重为 0.5，条目相似度按三元片段的 Jaccard 系数计算。索引随记忆新增、修改和删除同步。默认选择最多 6 条、总计约 3000 Token，在挑选时会跳过放不进剩余预算的条目。可在 Profile 调整这两项上限，普通执行和对照评估共用选择逻辑。语义向量检索、冲突治理和按整个模型上下文窗口分配预算仍是后续工作。
 
+可在仓库根目录运行 `npm run benchmark:memory --workspace=@pi/personal-agent -- 1000,10000,50000 50`，生成临时 SQLite 记忆库并输出 JSON 基准报告。报告分别测量 L1、L2、L3 配置的检索缓存未命中与命中，包含 P50/P95、命中率、候选数、最终条数、Token 估算、检索参数、单并发和运行环境，并标明 L1 50 ms、L2 200 ms、L3 800 ms 的研发 P95 目标是否达到。基准不调用模型；当前语义检索和 Reranker 均关闭。默认数据规模为 1,000、10,000 和 50,000 条，样本数为 50。结果只代表本次硬件、Node.js 和 SQLite 环境，不是跨环境性能承诺。
+
 升级四层分类时，旧偏好映射为用户画像，旧项目事实映射为知识记忆，旧任务进度和交付结果映射为事件记忆；程序性记忆需后续经验证后创建。旧任务进度的迁移数据是历史兼容项，之后不再自动提取新的任务进度记忆。
 
 API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。用 `GET /v1/memory-candidates` 查看待确认候选，用 `PUT /v1/memory-candidates/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。

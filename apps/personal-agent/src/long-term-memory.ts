@@ -24,6 +24,14 @@ export type MemoryEntry = MemoryDraft & { id: string; version: number; updatedAt
 export type MemoryRevision = MemoryDraft & { memoryId: string; version: number; reason: string; changedAt: number };
 export type MemoryReference = Pick<MemoryEntry, "id" | "version">;
 export type MemorySelection = { entry: MemoryEntry; reasons: string[] };
+export type MemoryRetrievalMetrics = {
+	cacheHit: boolean;
+	elapsedMs: number;
+	candidateCount: number;
+	fullTextCandidateCount: number;
+	selectedCount: number;
+	selectedTokenEstimate: number;
+};
 export type MemoryRetrievalOptions = {
 	ranking?: MemoryRanking;
 	limit?: number;
@@ -33,6 +41,7 @@ export type MemoryRetrievalOptions = {
 	memoryKind?: MemoryKind;
 	mmrLambda?: number;
 	profileVersion?: string;
+	onMetrics?: (metrics: MemoryRetrievalMetrics) => void;
 };
 type RankedMemoryCandidate = {
 	entry: MemoryEntry;
@@ -45,6 +54,16 @@ type RankedMemoryCandidate = {
 	estimatedTokens: number;
 };
 type CachedMemorySelection = { id: string; version: number; reasons: string[] };
+type CachedMemoryRetrieval = {
+	selections: CachedMemorySelection[];
+	candidateCount: number;
+	fullTextCandidateCount: number;
+};
+type ResolvedMemoryRetrieval = {
+	selections: MemorySelection[];
+	candidateCount: number;
+	fullTextCandidateCount: number;
+};
 
 const SELECT = "id, version, kind, project_id AS projectId, task_kind AS taskKind, title, content, source, source_type AS sourceType, source_ref AS sourceRef, source_quote AS sourceQuote, source_revision AS sourceRevision, updated_at AS updatedAt";
 const SEARCH_SELECT = "m.id, m.version, m.kind, m.project_id AS projectId, m.task_kind AS taskKind, m.title, m.content, m.source, m.source_type AS sourceType, m.source_ref AS sourceRef, m.source_quote AS sourceQuote, m.source_revision AS sourceRevision, m.updated_at AS updatedAt";
@@ -59,7 +78,7 @@ const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{S
 
 export class LongTermMemory {
 	readonly #db: DatabaseSync;
-	readonly #retrievalCache = new ExpiringLruCache<readonly CachedMemorySelection[]>(
+	readonly #retrievalCache = new ExpiringLruCache<CachedMemoryRetrieval>(
 		RETRIEVAL_CACHE_CAPACITY, RETRIEVAL_CACHE_TTL_MS,
 	);
 
@@ -318,10 +337,19 @@ export class LongTermMemory {
 	}
 
 	retrieve(taskKind: TaskKind, projectId: string | undefined, message: string, options: MemoryRetrievalOptions = {}): MemorySelection[] {
+		const measuredAt = options.onMetrics === undefined ? undefined : performance.now();
 		const now = Date.now();
 		const cacheKey = retrievalCacheKey(taskKind, projectId, message, options, this.indexVersion());
 		const cached = this.#cachedSelection(cacheKey, now);
-		if (cached !== undefined) return cached;
+		if (cached !== undefined) {
+			if (measuredAt !== undefined) options.onMetrics?.({
+				cacheHit: true, elapsedMs: performance.now() - measuredAt,
+				candidateCount: cached.candidateCount, fullTextCandidateCount: cached.fullTextCandidateCount,
+				selectedCount: cached.selections.length,
+				selectedTokenEstimate: cached.selections.reduce((total, { entry }) => total + memoryTokenEstimate(entry), 0),
+			});
+			return cached.selections;
+		}
 		const memoryScope = options.memoryScope ?? "task";
 		const createScope = (alias?: string) => {
 			const column = (name: string) => alias === undefined ? name : `${alias}.${name}`;
@@ -403,21 +431,30 @@ export class LongTermMemory {
 		const selected = relevant.length > 0 || candidatesById.size > MAX_SELECTED_MEMORIES ? relevant : scopedMemories;
 		const result = diverseSelection(selected, options.limit ?? MAX_SELECTED_MEMORIES,
 			options.maxTokens ?? DEFAULT_MEMORY_TOKEN_BUDGET, options.mmrLambda ?? MMR_RELEVANCE_WEIGHT);
-		this.#retrievalCache.set(cacheKey,
-			result.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, reasons: [...reasons] })), now);
+		const candidateCount = candidatesById.size;
+		this.#retrievalCache.set(cacheKey, {
+			selections: result.map(({ entry, reasons }) => ({ id: entry.id, version: entry.version, reasons: [...reasons] })),
+			candidateCount,
+			fullTextCandidateCount: fullTextCandidates.length,
+		}, now);
+		if (measuredAt !== undefined) options.onMetrics?.({
+			cacheHit: false, elapsedMs: performance.now() - measuredAt,
+			candidateCount, fullTextCandidateCount: fullTextCandidates.length, selectedCount: result.length,
+			selectedTokenEstimate: result.reduce((total, { entry }) => total + memoryTokenEstimate(entry), 0),
+		});
 		return result;
 	}
 
-	#cachedSelection(cacheKey: string, now: number): MemorySelection[] | undefined {
+	#cachedSelection(cacheKey: string, now: number): ResolvedMemoryRetrieval | undefined {
 		const cached = this.#retrievalCache.get(cacheKey, now);
 		if (cached === undefined) return undefined;
-		if (cached.length === 0) return [];
-		const placeholders = cached.map(() => "?").join(", ");
+		if (cached.selections.length === 0) return { ...cached, selections: [] };
+		const placeholders = cached.selections.map(() => "?").join(", ");
 		const current = this.#db.prepare(`SELECT ${SELECT} FROM memories WHERE id IN (${placeholders})`)
-			.all(...cached.map(({ id }) => id)) as MemoryEntry[];
+			.all(...cached.selections.map(({ id }) => id)) as MemoryEntry[];
 		const entries = new Map(current.map((entry) => [entry.id, entry]));
 		const selections: MemorySelection[] = [];
-		for (const reference of cached) {
+		for (const reference of cached.selections) {
 			const entry = entries.get(reference.id);
 			if (entry === undefined || entry.version !== reference.version) {
 				this.#retrievalCache.delete(cacheKey);
@@ -425,7 +462,7 @@ export class LongTermMemory {
 			}
 			selections.push({ entry, reasons: [...reference.reasons] });
 		}
-		return selections;
+		return { ...cached, selections };
 	}
 
 	#invalidateRetrievalCache(): void {

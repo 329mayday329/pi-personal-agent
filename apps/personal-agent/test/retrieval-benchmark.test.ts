@@ -1,0 +1,56 @@
+// Verifies retrieval benchmark samples and cache hit reporting.
+
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { LongTermMemory } from "../src/long-term-memory.ts";
+import { runRetrievalBenchmark } from "../src/retrieval-benchmark.ts";
+
+test("reports cold and warm retrieval performance for L1 through L3", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		for (let index = 0; index < 48; index++) {
+			const kind = index % 4 === 0 ? "profile" : index % 4 === 1 ? "semantic" : index % 4 === 2 ? "episodic" : "procedural";
+			memory.add({
+				kind,
+				projectId: index % 9 === 0 ? null : "alpha",
+				taskKind: index % 7 === 0 ? null : "repo-research",
+				title: index % 3 === 0 ? `Redis TTL 缓存 ${index}` : `普通记忆 ${index}`,
+				content: index % 3 === 0 ? `Redis 缓存 TTL 记忆样本 ${index}` : `与缓存无关的样本 ${index}`,
+				source: "benchmark fixture", sourceType: "source", sourceRef: null,
+				sourceQuote: "", sourceRevision: null,
+			}, index, "benchmark fixture");
+		}
+
+		const report = runRetrievalBenchmark(memory, {
+			taskKind: "repo-research", projectId: "alpha", query: "Redis TTL 缓存",
+			databaseSize: 48, warmupCount: 2, sampleCount: 4, storage: "in_memory",
+		}, new Date("2026-12-05T00:00:00.000Z"));
+
+		assert.equal(report.createdAt, "2026-12-05T00:00:00.000Z");
+		assert.equal(report.databaseSize, 48);
+		assert.equal(report.storage, "in_memory");
+		assert.equal(report.concurrency, 1);
+		assert.equal(report.semanticRetrieval, false);
+		assert.equal(report.reranker, "off");
+		assert.deepEqual(report.scenarios.map(({ level, cache }) => `${level}:${cache}`), [
+			"L1:miss", "L1:hit", "L2:miss", "L2:hit", "L3:miss", "L3:hit",
+		]);
+		for (const scenario of report.scenarios) {
+			assert.equal(scenario.samples, 4);
+			assert.ok(scenario.p50Ms >= 0);
+			assert.ok(scenario.p95Ms >= scenario.p50Ms);
+			assert.equal(scenario.meetsP95Target, scenario.p95Ms <= scenario.targetP95Ms);
+			assert.ok(scenario.meanCandidateCount > 0);
+		}
+		for (const scenario of report.scenarios.filter(({ cache }) => cache === "miss")) {
+			assert.equal(scenario.cacheHitRate, 0);
+		}
+		for (const scenario of report.scenarios.filter(({ cache }) => cache === "hit")) {
+			assert.equal(scenario.cacheHitRate, 1);
+		}
+	} finally {
+		database.close();
+	}
+});

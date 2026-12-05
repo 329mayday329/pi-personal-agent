@@ -3,6 +3,9 @@
 	"version": "0.0.1",
 	"private": true,
 	"type": "module",
+	"scripts": {
+		"benchmark:memory": "node --disable-warning=ExperimentalWarning src/memory-benchmark-cli.ts"
+	},
 	"dependencies": {
 		"@azure/identity": "4.14.1",
 		"imapflow": "2.10.2",

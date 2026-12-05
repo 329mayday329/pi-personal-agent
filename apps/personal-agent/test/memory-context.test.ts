@@ -1,0 +1,50 @@
+// Verifies saved facts and approved procedural skills render as separate context sections.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { memoryContextFor, skillContextFor, withMemories } from "../src/context-engine.ts";
+import type { MemoryEntry, MemoryKind, MemorySourceType } from "../src/long-term-memory.ts";
+
+test("keeps approved procedural skills distinct from saved facts and preferences", () => {
+	const entries = [
+		memoryEntry("profile", "回答偏好", "先给结论，再说明依据。"),
+		memoryEntry("semantic", "项目缓存", "缓存 TTL 为 60 秒。"),
+		memoryEntry("procedural", "缓存分析技能", "先检查入口，再沿调用链核对读写和失效策略。"),
+	];
+	const memories = memoryContextFor(entries);
+	const skills = skillContextFor(entries);
+
+	assert.match(memories ?? "", /回答偏好/);
+	assert.match(memories ?? "", /项目缓存/);
+	assert.doesNotMatch(memories ?? "", /缓存分析技能/);
+	assert.match(skills ?? "", /缓存分析技能/);
+	assert.doesNotMatch(skills ?? "", /项目缓存/);
+	assert.match(skills ?? "", /不授予工具权限/);
+	assert.equal(memoryContextFor([entries[2]]), undefined);
+	assert.equal(skillContextFor([entries[0]]), undefined);
+
+	const combined = withMemories("基础指令", entries);
+	assert.match(combined ?? "", /基础指令/);
+	assert.ok((combined ?? "").indexOf("用户已保存的记忆") < (combined ?? "").indexOf("程序性技能"));
+});
+
+function memoryEntry(kind: MemoryKind, title: string, content: string): MemoryEntry {
+	const sourceType: MemorySourceType = kind === "profile" ? "user" : kind === "semantic" ? "source" :
+		kind === "episodic" ? "answer" : "trajectory";
+	return {
+		kind,
+		projectId: "shortlink-main",
+		taskKind: "repo-research",
+		title,
+		content,
+		source: "test",
+		sourceType,
+		sourceRef: null,
+		sourceQuote: content,
+		sourceRevision: null,
+		expiresAt: null,
+		id: title,
+		version: 1,
+		updatedAt: 1,
+	};
+}

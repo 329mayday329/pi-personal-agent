@@ -178,6 +178,7 @@ function baseBlocks(contextScale: number): ContextBlockInput[] {
 		{ kind: "user_request", content: repeat("修复仓库中的缓存问题并验证结果。", 16 * contextScale) },
 		{ kind: "harness_profile", content: repeat("先分析架构，沿真实调用链验证。", 18 * contextScale) },
 		{ kind: "task_state", content: repeat("任务状态与依赖关系。", 16 * contextScale) },
+		{ kind: "skills", content: repeat("已审批的方法技能：先检查入口，再核对调用链。", 12 * contextScale) },
 		{ kind: "memories", content: repeat("项目约束：保持接口稳定并补充回归测试。", 32 * contextScale) },
 		{ kind: "conversation", content: repeat("之前的讨论和已完成步骤摘要。", 48 * contextScale) },
 	];
@@ -197,10 +198,10 @@ function phaseEvidence(contextScale: number): Record<ContextPhase, ContextBlockI
 }
 
 function baseKindsFor(phase: ContextPhase): readonly ContextBlockInput["kind"][] {
-	if (phase === "planning") return ["system_policy", "user_request", "harness_profile", "task_state", "memories"];
-	if (phase === "execution" || phase === "testing") return ["system_policy", "user_request", "harness_profile", "task_state", "memories"];
-	if (phase === "review") return ["system_policy", "user_request", "harness_profile", "task_state"];
-	return ["system_policy", "user_request", "harness_profile", "task_state", "memories"];
+	if (phase === "planning") return ["system_policy", "user_request", "harness_profile", "task_state", "skills", "memories"];
+	if (phase === "execution" || phase === "testing") return ["system_policy", "user_request", "harness_profile", "task_state", "skills", "memories"];
+	if (phase === "review") return ["system_policy", "user_request", "harness_profile", "task_state", "skills"];
+	return ["system_policy", "user_request", "harness_profile", "task_state", "skills", "memories"];
 }
 
 function repeat(value: string, count: number): string {

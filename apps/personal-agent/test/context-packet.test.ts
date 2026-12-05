@@ -16,6 +16,7 @@ test("renders only selected blocks in priority order and records redacted metada
 		taskRevision: 3,
 		blocks: [
 			{ kind: "memories", content: "saved preference" },
+			{ kind: "skills", content: "approved skill" },
 			{ kind: "system_policy", content: "system policy" },
 			{ kind: "user_request", content: "private request", placement: "request" },
 			{ kind: "evidence", content: "private source", placement: "request" },
@@ -23,11 +24,13 @@ test("renders only selected blocks in priority order and records redacted metada
 		],
 	});
 
-	assert.equal(renderContextPacket(packet), "system policy\nprofile policy\nsaved preference");
+	assert.equal(renderContextPacket(packet), "system policy\nprofile policy\napproved skill\nsaved preference");
 	assert.ok(packet.totalTokenEstimate > 0);
 	assert.equal(packet.blocks.find(({ kind }) => kind === "system_policy")?.required, true);
 	assert.equal(packet.blocks.find(({ kind }) => kind === "user_request")?.required, true);
 	assert.equal(packet.blocks.find(({ kind }) => kind === "memories")?.required, false);
+	assert.equal(packet.blocks.find(({ kind }) => kind === "skills")?.required, false);
+	assert.equal(packet.blocks.find(({ kind }) => kind === "skills")?.placement, "system");
 	assert.equal(packet.blocks.every(({ contentHash }) => contentHash.length === 64), true);
 
 	const metadata = contextPacketMetadata(packet);
@@ -64,14 +67,16 @@ test("derives a phase packet from shared blocks and phase-specific evidence", ()
 			{ kind: "system_policy", content: "policy" },
 			{ kind: "user_request", content: "fix the bug" },
 			{ kind: "memories", content: "project convention" },
+			{ kind: "skills", content: "approved workflow" },
 			{ kind: "evidence", content: "initial source" },
 		],
 	});
 	const memories = base.blocks.find(({ kind }) => kind === "memories");
+	const skills = base.blocks.find(({ kind }) => kind === "skills");
 	const packet = deriveContextPacket(base, {
 		phase: "testing",
 		taskRevision: 2,
-		baseBlockKinds: ["system_policy", "user_request", "memories"],
+		baseBlockKinds: ["system_policy", "user_request", "memories", "skills"],
 		blocks: [
 			{ kind: "task_state", content: "test objective", placement: "system" },
 			{ kind: "evidence", content: "current patch" },
@@ -83,6 +88,7 @@ test("derives a phase packet from shared blocks and phase-specific evidence", ()
 	assert.equal(packet.taskRevision, 2);
 	assert.equal(packet.profileVersion, "profile-3");
 	assert.equal(packet.blocks.find(({ kind }) => kind === "memories"), memories);
+	assert.equal(packet.blocks.find(({ kind }) => kind === "skills"), skills);
 	assert.equal(packet.blocks.some(({ content }) => content === "initial source"), false);
 	assert.equal(renderContextRequest(packet), "fix the bug\n\ncurrent patch");
 	assert.match(renderContextPacket(packet) ?? "", /test objective/);

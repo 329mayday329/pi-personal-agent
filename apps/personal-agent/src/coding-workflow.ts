@@ -76,7 +76,7 @@ const RUN_TIMEOUT_MS = 600_000;
 const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
 const CONTEXT_COMPRESSOR = new ContextCompressor();
 const ALL_CONTEXT_BLOCK_KINDS: readonly ContextBlockKind[] = [
-	"system_policy", "user_request", "harness_profile", "task_state", "memories", "evidence", "conversation",
+	"system_policy", "user_request", "harness_profile", "task_state", "skills", "memories", "evidence", "conversation",
 ];
 const TOOL_GROUPS: Record<CodingRole, readonly string[]> = {
 	code: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY],
@@ -162,7 +162,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const output = await request("planner", {}, PLAN, parent, {
 				phase: "planning",
 				taskRevision: nextRevision,
-				baseBlockKinds: ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"],
+				baseBlockKinds: ["system_policy", "user_request", "harness_profile", "skills", "memories", "evidence", "conversation"],
 				state: plannerState,
 			}).catch(() => "");
 			const graph = codingTaskGraphOf(output, new Set(completed().map(({ id }) => id)), executed(),
@@ -238,8 +238,8 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 				taskRevision: plan.revision,
 			});
 			const baseBlockKinds: readonly ContextBlockKind[] = step.role === "code"
-				? ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"]
-				: ["system_policy", "user_request", "harness_profile", "memories", "conversation"];
+				? ["system_policy", "user_request", "harness_profile", "skills", "memories", "evidence", "conversation"]
+				: ["system_policy", "user_request", "harness_profile", "skills", "memories", "conversation"];
 			let evidence: string | undefined;
 			if (step.role !== "code") {
 				const diff = await input.workspace.diff();

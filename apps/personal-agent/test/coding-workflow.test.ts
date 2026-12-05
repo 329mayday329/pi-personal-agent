@@ -58,6 +58,7 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 			{ kind: "user_request", content: turn.message },
 			{ kind: "harness_profile", content: "先检查补丁再验证" },
 			{ kind: "memories", content: "项目使用 Java" },
+			{ kind: "skills", content: "已批准技能：先检查入口，再沿调用链核对实现。" },
 			{ kind: "evidence", content: "原始源码：class Counter { int count() { return 1; } }" },
 		],
 	});
@@ -153,6 +154,10 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const reviewContext = phaseContexts.get("code_reviewer");
 	assert.ok(plannerContext && codeContext && testContext && reviewContext);
 	assert.match(plannerContext.context, /"phase":"planning"/);
+	assert.match(plannerContext.context, /已批准技能/);
+	assert.match(codeContext.context, /已批准技能/);
+	assert.match(testContext.context, /已批准技能/);
+	assert.match(reviewContext.context, /已批准技能/);
 	assert.match(codeContext.message, /原始源码/);
 	assert.match(testContext.message, /当前工作区差异/);
 	assert.match(testContext.message, /return 2/);

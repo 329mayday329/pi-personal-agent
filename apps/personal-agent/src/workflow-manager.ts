@@ -9,7 +9,7 @@ import { runCodingWorkflow } from "./coding-workflow.ts";
 import type { CodingTaskStore } from "./coding-task-store.ts";
 import type { CodingTests } from "./coding-tests.ts";
 import type { CodingWorkspaces, WorkspaceReference } from "./coding-workspace.ts";
-import { contextFor, contextPolicyFor, memoryContextFor, type TaskKind } from "./context-engine.ts";
+import { contextFor, contextPolicyFor, memoryContextFor, skillContextFor, type TaskKind } from "./context-engine.ts";
 import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
@@ -280,7 +280,6 @@ export function createWorkflow(
 						capture?.sources.push(...sources.files.map(({ path, content }) => ({ label: path, text: content })));
 						const systemPolicy = contextFor(turn.taskKind, preferences, ranking);
 						const profileContext = contextPolicyFor(profileSnapshot.config, turnTools.names);
-						const memoryContext = memoryContextFor(memories);
 						const evidenceSourceRef = sourceReferenceHash(sources.files.map(({ path }) => path));
 						const workspaceRevision = await workspace.digest();
 						const contextBlocks: ContextBlockInput[] = [
@@ -288,9 +287,7 @@ export function createWorkflow(
 							{ kind: "user_request", content: turn.message },
 							...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 								sourceRef: "active-harness-profile", sourceVersion: profileVersion }]),
-							...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
-								sourceRef: memories.map(({ id }) => id).join(","),
-								sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
+							...memoryContextBlocks(memories),
 							...(sources.files.length === 0 ? [] : [{ kind: "evidence" as const, format: "code" as const,
 								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
 								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }), sourceVersion: workspaceRevision }]),
@@ -395,7 +392,6 @@ async function executeTurn(
 		}
 	}
 	const profileContext = contextPolicyFor(config, turnTools?.names ?? []);
-	const memoryContext = memoryContextFor(memories);
 	const evidenceContext = attached.length === 0 ? undefined :
 		`附带的${turn.taskKind === "java-research" ? " Java " : ""}源码（文件路径和正文）\n${JSON.stringify(attached)}`;
 	const evidenceSourceRef = sourceReferenceHash(attached.map(({ path }) => path));
@@ -405,9 +401,7 @@ async function executeTurn(
 		...(profileContext === undefined ? [] : [{ kind: "harness_profile" as const, content: profileContext,
 			sourceRef: "active-harness-profile", sourceVersion: planning.profileVersion }]),
 		...(taskState === undefined ? [] : [{ kind: "task_state" as const, content: taskState }]),
-		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
-			sourceRef: memories.map(({ id }) => id).join(","),
-			sourceVersion: memories.map(({ version }) => String(version)).join(",") }]),
+		...memoryContextBlocks(memories),
 	...(evidenceContext === undefined ? [] : [{ kind: "evidence" as const, format: "code" as const, content: evidenceContext,
 			...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 	];
@@ -433,4 +427,17 @@ async function executeTurn(
 			[context, synthesis].filter((value) => value !== undefined).join("\n"), undefined, onUsage);
 		return report.quality === "partial" ? `部分完成。\n\n${reply}` : reply;
 	});
+}
+
+function memoryContextBlocks(memories: readonly MemoryEntry[]): ContextBlockInput[] {
+	const facts = memories.filter(({ kind }) => kind !== "procedural");
+	const skills = memories.filter(({ kind }) => kind === "procedural");
+	const memoryContext = memoryContextFor(facts);
+	const skillContext = skillContextFor(skills);
+	return [
+		...(memoryContext === undefined ? [] : [{ kind: "memories" as const, content: memoryContext,
+			sourceRef: facts.map(({ id }) => id).join(","), sourceVersion: facts.map(({ version }) => String(version)).join(",") }]),
+		...(skillContext === undefined ? [] : [{ kind: "skills" as const, content: skillContext,
+			sourceRef: skills.map(({ id }) => id).join(","), sourceVersion: skills.map(({ version }) => String(version)).join(",") }]),
+	];
 }

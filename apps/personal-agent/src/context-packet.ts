@@ -8,6 +8,7 @@ export type ContextBlockKind =
 	| "user_request"
 	| "harness_profile"
 	| "task_state"
+	| "skills"
 	| "memories"
 	| "evidence"
 	| "conversation";
@@ -74,6 +75,7 @@ const BLOCK_PRIORITY: Record<ContextBlockKind, number> = {
 	user_request: 95,
 	harness_profile: 90,
 	task_state: 85,
+	skills: 75,
 	memories: 70,
 	evidence: 60,
 	conversation: 30,
@@ -84,6 +86,7 @@ const BLOCK_PLACEMENT: Record<ContextBlockKind, ContextBlockPlacement> = {
 	user_request: "request",
 	harness_profile: "system",
 	task_state: "request",
+	skills: "system",
 	memories: "system",
 	evidence: "request",
 	conversation: "system",

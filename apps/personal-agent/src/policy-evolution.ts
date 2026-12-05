@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runAdaptiveWorkflow } from "./adaptive-workflow.ts";
-import { applyContextPolicy, contextFor, memoryContextFor } from "./context-engine.ts";
+import { applyContextPolicy, contextFor, memoryContextFor, skillContextFor } from "./context-engine.ts";
 import { applyContextProfilePolicy } from "./context-profile-policy.ts";
 import { createContextPacket, renderContextPacket, renderContextRequest } from "./context-packet.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -114,7 +114,9 @@ export class PolicyEvolution {
 					? this.#memory.getJavaResearch() ?? javaResearchFromConfig(config) : null;
 				const instructions = applyContextPolicy(contextFor(taskKind, preferences, memoryRanking), config,
 					resolvePolicy(config, repositoryTools).tools);
-				const memoryContent = memoryContextFor(memories.map(({ entry }) => entry));
+				const entries = memories.map(({ entry }) => entry);
+				const memoryContent = memoryContextFor(entries);
+				const skillContent = skillContextFor(entries);
 				const sourcePacket = createContextPacket({
 					sessionId: "policy-evaluation",
 					phase: "execution",
@@ -122,6 +124,7 @@ export class PolicyEvolution {
 						{ kind: "system_policy", content: `${instructions ?? ""}\n\n${REPLY_FORMAT}` },
 						{ kind: "user_request", content: task.message },
 						...(memoryContent === undefined ? [] : [{ kind: "memories" as const, content: memoryContent }]),
+						...(skillContent === undefined ? [] : [{ kind: "skills" as const, content: skillContent }]),
 					],
 				});
 				const packet = applyContextProfilePolicy(sourcePacket, config);

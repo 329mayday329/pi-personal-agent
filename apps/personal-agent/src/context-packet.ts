@@ -44,6 +44,8 @@ export type ContextBudgetReport = {
 };
 export type ContextCompressionReport = {
 	level: "none" | "soft" | "hard";
+	cacheHits: number;
+	cacheMisses: number;
 	availableTokens: number;
 	usageRatio: number;
 	inputTokens: number;

@@ -122,6 +122,8 @@ function contextPacketSummary(packet: ContextPacketMetadata | undefined) {
 		},
 		compression: packet.compression === undefined ? null : {
 			level: packet.compression.level,
+			cacheHits: packet.compression.cacheHits,
+			cacheMisses: packet.compression.cacheMisses,
 			availableTokens: packet.compression.availableTokens,
 			usageRatio: packet.compression.usageRatio,
 			inputTokens: packet.compression.inputTokens,

@@ -12,7 +12,8 @@ type DatasetStep = {
 	kind: string;
 	retrieval?: unknown;
 	context?: { phase: string; blocks: { kind: string }[];
-		budget: { overBudget: boolean; omittedBlocks: { kind: string }[] }; compression: { level: string } } | null;
+		budget: { overBudget: boolean; omittedBlocks: { kind: string }[] };
+		compression: { level: string; cacheHits: number; cacheMisses: number } } | null;
 	phaseContexts?: { phase: string }[];
 	nodes?: { task: number | undefined; dependsOn: (number | undefined)[] }[];
 	action?: string;
@@ -109,6 +110,8 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	assert.ok(contextStep.context);
 	assert.equal(contextStep.context.phase, "planning");
 	assert.equal(contextStep.context.compression.level, "hard");
+	assert.equal(contextStep.context.compression.cacheHits, 0);
+	assert.equal(contextStep.context.compression.cacheMisses, 1);
 	assert.ok(contextStep.context.budget.omittedBlocks.some(({ kind }) => kind === "memories"));
 	assert.equal(contextStep.context.budget.overBudget, true);
 	assert.ok(contextStep.phaseContexts);

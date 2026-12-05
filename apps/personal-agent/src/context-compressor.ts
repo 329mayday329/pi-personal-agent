@@ -1,7 +1,8 @@
 // Applies deterministic, metadata-tracked compression to explicitly classified context blocks.
 
 import { createHash } from "node:crypto";
-import { contextHashOf, estimateContextTokens, type ContextBlock, type ContextBlockMetadata, type ContextCompressionReport, type ContextPacket } from "./context-packet.ts";
+import { ContextCache, type ContextCompressionLevel } from "./context-cache.ts";
+import { contextHashOf, estimateContextTokens, type ContextBlock, type ContextBlockKind, type ContextBlockMetadata, type ContextCompressionReport, type ContextPacket } from "./context-packet.ts";
 
 export type ContextCompressionPolicy = {
 	availableTokens: number;
@@ -16,18 +17,22 @@ const MAX_HARD_SEARCH_LINES = 30;
 
 /** Compresses duplicate results and classified logs when packet usage crosses its Profile threshold. */
 export class ContextCompressor {
+	readonly #cache = new ContextCache();
+
 	compress(packet: ContextPacket, policy: ContextCompressionPolicy): ContextPacket {
 		const availableTokens = Math.max(0, policy.availableTokens);
 		const usageRatio = availableTokens === 0 ? Number(packet.totalTokenEstimate > 0) : packet.totalTokenEstimate / availableTokens;
 		const level = usageRatio >= policy.hardThreshold ? "hard" : usageRatio >= policy.softThreshold ? "soft" : "none";
 		if (level === "none") {
-			return { ...packet, compression: compressionReport(level, availableTokens, usageRatio, packet.totalTokenEstimate,
+			return { ...packet, compression: compressionReport(level, 0, 0, availableTokens, usageRatio, packet.totalTokenEstimate,
 				packet.totalTokenEstimate, [], []) };
 		}
 
 		const blocks: ContextBlock[] = [];
 		const removedBlocks: ContextBlockMetadata[] = [];
 		const changedBlocks: ContextCompressionReport["changedBlocks"] = [];
+		let cacheHits = 0;
+		let cacheMisses = 0;
 		const requiredKeys = new Set(packet.blocks.filter(({ required }) => required).map(blockKey));
 		const preferredBlock = new Map<string, ContextBlock>();
 		for (const block of packet.blocks) {
@@ -42,19 +47,28 @@ export class ContextCompressor {
 				removedBlocks.push(blockMetadata(block));
 				continue;
 			}
-			const content = compressBlock(block, level);
-			if (content === block.content) {
+			if (!isCompressibleBlock(block)) {
 				blocks.push(block);
 				continue;
 			}
-			const contentHash = createHash("sha256").update(content).digest("hex");
-			const tokenEstimate = estimateContextTokens(content);
-			blocks.push({ ...block, content, contentHash, tokenEstimate });
+			const cached = this.#cache.get(block, level);
+			const transformed = cached.kind === "hit" ? cached.value : compressBlockValue(block, level);
+			if (cached.kind === "hit") cacheHits++;
+			else {
+				cacheMisses++;
+				this.#cache.set(block, level, transformed);
+			}
+			if (transformed.contentHash === block.contentHash) {
+				blocks.push(block);
+				continue;
+			}
+			blocks.push({ ...block, content: transformed.content, contentHash: transformed.contentHash,
+				tokenEstimate: transformed.tokenEstimate });
 			changedBlocks.push({
 				blockId: block.blockId,
 				originalHash: block.contentHash,
-				compressedHash: contentHash,
-				removedLines: block.content.split("\n").length - content.split("\n").length,
+				compressedHash: transformed.contentHash,
+				removedLines: transformed.removedLines,
 			});
 		}
 		const outputTokens = blocks.reduce((total, block) => total + block.tokenEstimate, 0);
@@ -63,7 +77,7 @@ export class ContextCompressor {
 			blocks,
 			contextHash: contextHashOf({ ...packet, blocks }),
 			totalTokenEstimate: outputTokens,
-			compression: compressionReport(level, availableTokens, usageRatio, packet.totalTokenEstimate,
+			compression: compressionReport(level, cacheHits, cacheMisses, availableTokens, usageRatio, packet.totalTokenEstimate,
 				outputTokens, removedBlocks, changedBlocks),
 		};
 	}
@@ -73,8 +87,20 @@ function blockKey(block: ContextBlock): string {
 	return `${block.kind}\u0000${block.format ?? ""}\u0000${block.sourceRef ?? ""}\u0000${block.sourceVersion ?? ""}\u0000${block.contentHash}`;
 }
 
+function isCompressibleBlock(block: ContextBlock): block is CompressibleContextBlock {
+	return block.kind !== "system_policy" && block.kind !== "user_request" && block.kind !== "task_state" &&
+		(block.format === "log" || block.format === "search-results" || block.format === "tool-results");
+}
+
+type CompressibleContextBlock = ContextBlock & {
+	kind: Exclude<ContextBlockKind, "system_policy" | "user_request" | "task_state">;
+	format: "log" | "search-results" | "tool-results";
+};
+
 function compressionReport(
 	level: ContextCompressionReport["level"],
+	cacheHits: number,
+	cacheMisses: number,
 	availableTokens: number,
 	usageRatio: number,
 	inputTokens: number,
@@ -82,7 +108,7 @@ function compressionReport(
 	removedBlocks: ContextBlockMetadata[],
 	changedBlocks: ContextCompressionReport["changedBlocks"],
 ): ContextCompressionReport {
-	return { level, availableTokens, usageRatio, inputTokens, outputTokens, removedBlocks, changedBlocks };
+	return { level, cacheHits, cacheMisses, availableTokens, usageRatio, inputTokens, outputTokens, removedBlocks, changedBlocks };
 }
 
 function blockMetadata(block: ContextBlock): ContextBlockMetadata {
@@ -90,9 +116,18 @@ function blockMetadata(block: ContextBlock): ContextBlockMetadata {
 	return metadata;
 }
 
-function compressBlock(block: ContextBlock, level: "soft" | "hard"): string {
-	if (block.kind === "system_policy" || block.kind === "user_request" || block.kind === "task_state") return block.content;
-	if (block.format !== "log" && block.format !== "search-results" && block.format !== "tool-results") return block.content;
+function compressBlockValue(block: CompressibleContextBlock, level: ContextCompressionLevel) {
+	const content = compressBlock(block, level);
+	const contentHash = content === block.content ? block.contentHash : createHash("sha256").update(content).digest("hex");
+	return {
+		content,
+		contentHash,
+		tokenEstimate: content === block.content ? block.tokenEstimate : estimateContextTokens(content),
+		removedLines: block.content.split("\n").length - content.split("\n").length,
+	};
+}
+
+function compressBlock(block: CompressibleContextBlock, level: ContextCompressionLevel): string {
 	const lines = [...new Set(block.content.split(/\r?\n/u))];
 	if (block.format === "log") return compressLog(lines, level);
 	if (block.format === "search-results" && level === "hard") return lines.slice(0, MAX_HARD_SEARCH_LINES).join("\n");

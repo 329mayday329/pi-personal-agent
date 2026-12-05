@@ -198,6 +198,8 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。用 `GET /v1/memory-candidates` 查看待确认候选，用 `PUT /v1/memory-candidates/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。
 
+记忆列表同时显示每个当前版本被检索的次数，以及相关轨迹的评审、接受、纠正和缺少证据次数。`GET /v1/memory-usage?limit=100` 可查询最多 1,000 个记忆版本的聚合数据；统计按记忆 ID 与版本分组，不保存额外的查询正文。
+
 每条记忆的新增和修改都会保存版本快照及原因。编辑接口可附带 `reason`，省略时记录为“用户编辑”；`GET /v1/memories/<id>/revisions` 按版本顺序查看历史。旧数据会以当前内容建立迁移基线，无法还原迁移前未保存的版本。删除记忆时同时删除其修订历史。
 
 记忆还保留来源类型、来源引用、原文摘录和仓库 Git 版本。自动提取只把可核验的源码引用及干净仓库的提交 SHA 写入候选，用户批准后这些字段随记忆和后续修订一起保存；已有记忆的原文摘录无法从旧数据还原。

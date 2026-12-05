@@ -190,11 +190,16 @@ function memoryCandidateRow(candidate) {
 }
 
 async function refreshMemories() {
-	const result = await request("/v1/memories", "GET");
-	memoryList.replaceChildren(...result.memories.map(memoryRow));
+	const [result, usageResult] = await Promise.all([
+		request("/v1/memories", "GET"),
+		request("/v1/memory-usage?limit=1000", "GET"),
+	]);
+	const usageByVersion = new Map(usageResult.usage.map((usage) => [`${usage.memoryId}\u0000${usage.version}`, usage]));
+	memoryList.replaceChildren(...result.memories.map((entry) => memoryRow(entry,
+		usageByVersion.get(`${entry.id}\u0000${entry.version}`))));
 }
 
-function memoryRow(entry) {
+function memoryRow(entry, usage) {
 	const row = document.createElement("li");
 	const title = document.createElement("strong");
 	title.textContent = entry.title;
@@ -202,7 +207,8 @@ function memoryRow(entry) {
 	detail.textContent = `${memoryKindLabels[entry.kind]} · 项目：${entry.projectId ?? "全部"} · 版本 ${entry.version}\n${entry.content}` +
 		`${entry.source ? `\n来源：${entry.source}` : ""}\n证据类型：${memorySourceTypeLabels[entry.sourceType]}` +
 		`${entry.sourceQuote ? `\n证据摘录：${entry.sourceQuote}` : ""}` +
-		`${entry.sourceRevision ? `\n仓库版本：${entry.sourceRevision}` : ""}`;
+		`${entry.sourceRevision ? `\n仓库版本：${entry.sourceRevision}` : ""}` +
+		`\n检索 ${usage?.retrievalCount ?? 0} 次 · 已评审 ${usage?.reviewedCount ?? 0} 次 · 接受 ${usage?.acceptedCount ?? 0} 次 · 需纠正 ${usage?.needsCorrectionCount ?? 0} 次 · 缺少证据 ${usage?.missingEvidenceCount ?? 0} 次`;
 	const edit = document.createElement("button");
 	const showHistory = document.createElement("button");
 	const revisions = document.createElement("ol");

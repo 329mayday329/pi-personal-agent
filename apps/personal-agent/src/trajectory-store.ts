@@ -36,6 +36,17 @@ export type TraceInput = {
 };
 
 export type Trajectory = TraceInput & { id: string; feedback: ResearchFeedback | null; review?: RunReview };
+export type MemoryUsage = {
+	memoryId: string;
+	version: number;
+	retrievalCount: number;
+	reviewedCount: number;
+	acceptedCount: number;
+	needsCorrectionCount: number;
+	missingEvidenceCount: number;
+	correctionCount: number;
+	lastUsedAt: number;
+};
 type DatasetRun = { runId: string; profileVersions: number[]; finalOutcome: string; review: RunReview; run: TaskRun };
 export type DatasetQuery = {
 	projectId?: string; taskKind?: TaskKind; caseId?: string; minReward?: number; outcome?: string;
@@ -116,6 +127,39 @@ export class TrajectoryStore {
 		return rows.map(trajectoryOf);
 	}
 
+	/** Aggregates retrieval and reviewed outcome counts for each memory version. */
+	memoryUsage(limit: number): MemoryUsage[] {
+		const rows = this.#db.prepare(`
+			SELECT
+				json_extract(reference.value, '$.id') AS memoryId,
+				json_extract(reference.value, '$.version') AS version,
+				COUNT(*) AS retrievalCount,
+				SUM(CASE WHEN review.run_id IS NOT NULL THEN 1 ELSE 0 END) AS reviewedCount,
+				SUM(CASE WHEN json_extract(review.review, '$.outcome') = 'accepted' THEN 1 ELSE 0 END) AS acceptedCount,
+				SUM(CASE WHEN json_extract(review.review, '$.outcome') = 'needs_correction' THEN 1 ELSE 0 END) AS needsCorrectionCount,
+				SUM(CASE WHEN json_extract(review.review, '$.missingEvidence') = 1 THEN 1 ELSE 0 END) AS missingEvidenceCount,
+				SUM(CASE WHEN json_extract(review.review, '$.corrections') > 0 THEN 1 ELSE 0 END) AS correctionCount,
+				MAX(json_extract(trajectories.trace, '$.startedAt')) AS lastUsedAt
+			FROM trajectories
+			JOIN json_each(trajectories.trace, '$.memoryReferences') AS reference
+			LEFT JOIN trajectory_reviews AS review ON review.run_id = trajectories.id
+			GROUP BY memoryId, version
+			ORDER BY retrievalCount DESC, lastUsedAt DESC, memoryId, version DESC
+			LIMIT ?
+		`).all(limit) as MemoryUsageRow[];
+		return rows.map((row) => ({
+			memoryId: row.memoryId,
+			version: Number(row.version),
+			retrievalCount: Number(row.retrievalCount),
+			reviewedCount: Number(row.reviewedCount),
+			acceptedCount: Number(row.acceptedCount),
+			needsCorrectionCount: Number(row.needsCorrectionCount),
+			missingEvidenceCount: Number(row.missingEvidenceCount),
+			correctionCount: Number(row.correctionCount),
+			lastUsedAt: Number(row.lastUsedAt),
+		}));
+	}
+
 	dataset(limit: number): DatasetRun[] {
 		return this.reviewedRuns("java-research", limit).flatMap((trace) => trace.run === undefined || trace.review === undefined ? [] : [{
 			runId: trace.id,
@@ -187,6 +231,18 @@ export class TrajectoryStore {
 }
 
 type TraceRow = { id: string; trace: string; feedback: string | null; review?: string | null };
+type MemoryUsageRow = Omit<MemoryUsage,
+	"version" | "retrievalCount" | "reviewedCount" | "acceptedCount" | "needsCorrectionCount" |
+	"missingEvidenceCount" | "correctionCount" | "lastUsedAt"> & {
+	version: number | bigint;
+	retrievalCount: number | bigint;
+	reviewedCount: number | bigint;
+	acceptedCount: number | bigint;
+	needsCorrectionCount: number | bigint;
+	missingEvidenceCount: number | bigint;
+	correctionCount: number | bigint;
+	lastUsedAt: number | bigint;
+};
 
 function trajectoryOf(row: TraceRow): Trajectory {
 	// This table stores only serialized trace and feedback objects from this class.

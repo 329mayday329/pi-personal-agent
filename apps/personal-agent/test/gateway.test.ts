@@ -792,6 +792,67 @@ test("serves a cached memory summary for a project and task scope", async () => 
 	}
 });
 
+test("exposes per-version memory retrieval and review counts", async () => {
+	const sessions = new SessionManager(":memory:", async () => "done");
+	const memory = new MemoryEngine(":memory:");
+	const running = await start(sessions, memory);
+	const headers = { authorization: "Bearer " + TOKEN, "content-type": "application/json" };
+	try {
+		const created = await post(running.base, "/v1/memories", {
+			kind: "profile", title: "回答偏好", content: "先给结论。",
+		});
+		assert.equal(created.status, 201);
+		const entry = await created.json() as { id: string; version: number };
+		assert.equal((await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			taskKind: "conversation", message: "我的偏好是什么",
+		})).status, 200);
+		const trace = running.trajectories.recent(1)[0];
+		assert.deepEqual(trace.memoryReferences, [{ id: entry.id, version: entry.version }]);
+		assert.ok(running.trajectories.review(trace.id, {
+			outcome: "needs_correction", missingEvidence: true, corrections: 1,
+		}));
+		assert.equal(await fetch(running.base + `/v1/memories/${entry.id}`, {
+			method: "PUT",
+			headers,
+			body: JSON.stringify({
+				kind: "profile", title: "回答偏好", content: "先给简明结论。", source: "",
+				version: entry.version, reason: "收窄偏好描述",
+			}),
+		}).then(({ status }) => status), 200);
+		assert.equal((await post(running.base, `/v1/sessions/${sessions.create()}/messages`, {
+			taskKind: "conversation", message: "我的偏好是什么",
+		})).status, 200);
+		const updatedTrace = running.trajectories.recent(1)[0];
+		assert.deepEqual(updatedTrace.memoryReferences, [{ id: entry.id, version: entry.version + 1 }]);
+		assert.ok(running.trajectories.review(updatedTrace.id, {
+			outcome: "accepted", missingEvidence: false, corrections: 0,
+		}));
+
+		const response = await fetch(running.base + "/v1/memory-usage", { headers });
+		assert.equal(response.status, 200);
+		const result = await response.json() as { usage: {
+			memoryId: string; version: number; retrievalCount: number; reviewedCount: number;
+			acceptedCount: number; needsCorrectionCount: number; missingEvidenceCount: number; correctionCount: number;
+			lastUsedAt: number;
+		}[] };
+		assert.deepEqual(result.usage.map(({ version }) => version).toSorted(), [entry.version, entry.version + 1]);
+		assert.deepEqual(result.usage.find(({ version }) => version === entry.version), {
+			memoryId: entry.id, version: entry.version, retrievalCount: 1, reviewedCount: 1,
+			acceptedCount: 0, needsCorrectionCount: 1, missingEvidenceCount: 1, correctionCount: 1,
+			lastUsedAt: trace.startedAt,
+		});
+		assert.deepEqual(result.usage.find(({ version }) => version === entry.version + 1), {
+			memoryId: entry.id, version: entry.version + 1, retrievalCount: 1, reviewedCount: 1,
+			acceptedCount: 1, needsCorrectionCount: 0, missingEvidenceCount: 0, correctionCount: 0,
+			lastUsedAt: updatedTrace.startedAt,
+		});
+		assert.equal((await fetch(running.base + "/v1/memory-usage?limit=0", { headers })).status, 400);
+		assert.equal((await fetch(running.base + "/v1/memory-usage?limit=1001", { headers })).status, 400);
+	} finally {
+		await running.close();
+	}
+});
+
 test("reviews sourced memory after restart and reuses only accepted suggestions in the same project", async (context) => {
 	const dir = await mkdtemp(join(tmpdir(), "personal-agent-memory-capture-"));
 	context.after(() => rm(dir, { recursive: true, force: true }));

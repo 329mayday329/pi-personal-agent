@@ -139,6 +139,15 @@ export function createGateway(services: GatewayServices, token: string): Server 
 					summary: memory.longTerm.summary({ projectId, taskKind: taskKind ?? null }, Date.now()),
 				});
 			}
+			if (request.method === "GET" && /^\/v1\/memory-usage(?:\?|$)/.test(request.url ?? "")) {
+				const query = new URL(request.url ?? "", "http://127.0.0.1").searchParams;
+				const rawLimit = query.get("limit");
+				const limit = rawLimit === null ? 100 : Number(rawLimit);
+				if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) {
+					return json(response, 400, { error: "invalid_memory_usage_limit" });
+				}
+				return json(response, 200, { usage: trajectories.memoryUsage(limit) });
+			}
 			if (request.url === "/v1/harness-profiles" || request.url?.startsWith("/v1/harness-profiles?")) {
 				return await harnessProfiles(request, response, evolution);
 			}

@@ -1,4 +1,4 @@
-// Measures fixed and phase-aware Context Packet assembly without model calls.
+// Measures phase-aware Context Packet assembly and compression profiles without model calls.
 
 import { arch, cpus, platform, release } from "node:os";
 import { performance } from "node:perf_hooks";
@@ -14,9 +14,17 @@ export type ContextBenchmarkInput = {
 	sampleCount: number;
 	contextScale: number;
 	budget: ContextBudgetPolicy;
+	compressionProfiles: readonly ContextCompressionProfile[];
+};
+
+export type ContextCompressionProfile = {
+	id: string;
+	softThreshold: number;
+	hardThreshold: number;
 };
 
 export type ContextBenchmarkScenario = {
+	compressionProfile: ContextCompressionProfile;
 	strategy: "fixed" | "phase_aware";
 	phase: ContextPhase;
 	samples: number;
@@ -25,6 +33,7 @@ export type ContextBenchmarkScenario = {
 	p95Ms: number;
 	meetsP95Target: boolean;
 	meanInputTokens: number;
+	meanCompressionOutputTokens: number;
 	meanSelectedTokens: number;
 	meanRenderedCharacters: number;
 	meanIncludedBlocks: number;
@@ -39,7 +48,7 @@ export type ContextBenchmarkScenario = {
 };
 
 export type ContextBenchmarkReport = {
-	schemaVersion: 2;
+	schemaVersion: 3;
 	createdAt: string;
 	environment: { node: string; platform: string; release: string; architecture: string; cpuModel: string; logicalCpuCount: number };
 	contextScale: number;
@@ -47,7 +56,7 @@ export type ContextBenchmarkReport = {
 	sampleCount: number;
 	modelCalls: 0;
 	qualityEvaluation: "labeled_block_relevance";
-	qualityLimit: "Evaluates selected context blocks only; generated answer quality is not measured.";
+	qualityLimit: "Measures block-level relevance, not within-block evidence retention or generated answer quality.";
 	budget: ContextBudgetPolicy;
 	scenarios: ContextBenchmarkScenario[];
 };
@@ -55,6 +64,7 @@ export type ContextBenchmarkReport = {
 type ContextSample = {
 	elapsedMs: number;
 	inputTokens: number;
+	compressionOutputTokens: number;
 	selectedTokens: number;
 	renderedCharacters: number;
 	includedBlocks: number;
@@ -72,23 +82,31 @@ const PHASES: readonly ContextPhase[] = ["planning", "execution", "testing", "re
 const TARGET_P95_MS = 50;
 const COMPRESSOR = new ContextCompressor();
 const BUDGET_MANAGER = new TokenBudgetManager();
+/** Covers early, current-default, and late compression thresholds. */
+export const DEFAULT_CONTEXT_COMPRESSION_PROFILES: readonly ContextCompressionProfile[] = [
+	{ id: "aggressive", softThreshold: 0.5, hardThreshold: 0.7 },
+	{ id: "default", softThreshold: 0.7, hardThreshold: 0.85 },
+	{ id: "conservative", softThreshold: 0.8, hardThreshold: 0.95 },
+];
 
-/** Compares fixed and phase-aware packet assembly using deterministic synthetic blocks. */
+/** Compares context assembly and compression profiles using deterministic synthetic blocks. */
 export function runContextBenchmark(input: ContextBenchmarkInput, now = new Date()): ContextBenchmarkReport {
 	const scenarios: ContextBenchmarkScenario[] = [];
-	for (const phase of PHASES) {
-		for (let index = 0; index < input.warmupCount; index++) {
-			runSample("fixed", phase, input);
-			runSample("phase_aware", phase, input);
+	for (const compressionProfile of input.compressionProfiles) {
+		for (const phase of PHASES) {
+			for (let index = 0; index < input.warmupCount; index++) {
+				runSample("fixed", phase, compressionProfile, input);
+				runSample("phase_aware", phase, compressionProfile, input);
+			}
+			const fixed = Array.from({ length: input.sampleCount }, () => runSample("fixed", phase, compressionProfile, input));
+			const phaseAware = Array.from({ length: input.sampleCount }, () => runSample("phase_aware", phase, compressionProfile, input));
+			scenarios.push(summarize(compressionProfile, "fixed", phase, fixed));
+			scenarios.push(summarize(compressionProfile, "phase_aware", phase, phaseAware));
 		}
-		const fixed = Array.from({ length: input.sampleCount }, () => runSample("fixed", phase, input));
-		const phaseAware = Array.from({ length: input.sampleCount }, () => runSample("phase_aware", phase, input));
-		scenarios.push(summarize("fixed", phase, fixed));
-		scenarios.push(summarize("phase_aware", phase, phaseAware));
 	}
 	const processors = cpus();
 	return {
-		schemaVersion: 2,
+		schemaVersion: 3,
 		createdAt: now.toISOString(),
 		environment: {
 			node: process.version,
@@ -103,13 +121,16 @@ export function runContextBenchmark(input: ContextBenchmarkInput, now = new Date
 		sampleCount: input.sampleCount,
 		modelCalls: 0,
 		qualityEvaluation: "labeled_block_relevance",
-		qualityLimit: "Evaluates selected context blocks only; generated answer quality is not measured.",
+		qualityLimit: "Measures block-level relevance, not within-block evidence retention or generated answer quality.",
 		budget: input.budget,
 		scenarios,
 	};
 }
 
-function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: ContextPhase, input: ContextBenchmarkInput): ContextSample {
+function runSample(
+	strategy: ContextBenchmarkScenario["strategy"], phase: ContextPhase,
+	compressionProfile: ContextCompressionProfile, input: ContextBenchmarkInput,
+): ContextSample {
 	const baseInput = baseBlocks(input.contextScale);
 	const evidence = phaseEvidence(input.contextScale);
 	const allEvidence = Object.values(evidence).flat();
@@ -138,8 +159,8 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 		});
 	const compressed = COMPRESSOR.compress(packet, {
 		availableTokens: Math.max(0, input.budget.maxInputTokens - input.budget.maxOutputTokens - input.budget.safetyMarginTokens),
-		softThreshold: 0.7,
-		hardThreshold: 0.85,
+		softThreshold: compressionProfile.softThreshold,
+		hardThreshold: compressionProfile.hardThreshold,
 	});
 	const allocated = BUDGET_MANAGER.allocate(compressed, input.budget);
 	const renderedSystem = renderContextPacket(allocated);
@@ -150,6 +171,7 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 	return {
 		elapsedMs,
 		inputTokens: packet.totalTokenEstimate,
+		compressionOutputTokens: compressed.totalTokenEstimate,
 		selectedTokens: allocated.totalTokenEstimate,
 		renderedCharacters: (renderedSystem?.length ?? 0) + (renderedRequest?.length ?? 0),
 		includedBlocks: allocated.blocks.length,
@@ -165,7 +187,8 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 }
 
 function summarize(
-	strategy: ContextBenchmarkScenario["strategy"], phase: ContextPhase, samples: ContextSample[],
+	compressionProfile: ContextCompressionProfile, strategy: ContextBenchmarkScenario["strategy"],
+	phase: ContextPhase, samples: ContextSample[],
 ): ContextBenchmarkScenario {
 	const elapsed = samples.map(({ elapsedMs }) => elapsedMs).toSorted((left, right) => left - right);
 	const mean = (select: (sample: ContextSample) => number) =>
@@ -173,6 +196,7 @@ function summarize(
 	const p50Ms = rounded(percentile(elapsed, 0.5));
 	const p95Ms = rounded(percentile(elapsed, 0.95));
 	return {
+		compressionProfile,
 		strategy,
 		phase,
 		samples: samples.length,
@@ -181,6 +205,7 @@ function summarize(
 		p95Ms,
 		meetsP95Target: p95Ms <= TARGET_P95_MS,
 		meanInputTokens: rounded(mean(({ inputTokens }) => inputTokens)),
+		meanCompressionOutputTokens: rounded(mean(({ compressionOutputTokens }) => compressionOutputTokens)),
 		meanSelectedTokens: rounded(mean(({ selectedTokens }) => selectedTokens)),
 		meanRenderedCharacters: rounded(mean(({ renderedCharacters }) => renderedCharacters)),
 		meanIncludedBlocks: rounded(mean(({ includedBlocks }) => includedBlocks)),

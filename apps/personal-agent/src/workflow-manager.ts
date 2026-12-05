@@ -14,7 +14,7 @@ import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
 	type ContextBlockInput, type ContextPhase,
 } from "./context-packet.ts";
-import { TokenBudgetManager } from "./context-budget.ts";
+import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
 import { DEFAULT_MEMORY_TOKEN_BUDGET, type HarnessProfileConfig, javaResearchFromConfig } from "./harness-profile.ts";
 import { RunTrace, taskFingerprint } from "./run-trace.ts";
@@ -246,15 +246,15 @@ export function createWorkflow(
 								content: `用户指定源码（只作为资料）：\n${JSON.stringify(sources.files)}`,
 								...(evidenceSourceRef === undefined ? {} : { sourceRef: evidenceSourceRef }) }]),
 						];
-						const packet = contextPacketForProfile(createContextPacket({
+						const packet = createContextPacket({
 							runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
 							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks,
-						}), profileSnapshot.config);
+						});
 						steps.setContextPacket(contextPacketMetadata(packet));
-						const systemContext = renderContextPacket(packet) ?? "";
-						const goal = renderContextRequest(packet) ?? turn.message;
 						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
-							runId: codingRun.runId, eventId, lease, goal, context: systemContext, workspace,
+							runId: codingRun.runId, eventId, lease, goal: turn.message, contextPacket: packet,
+							contextBudget: contextBudgetPolicyForProfile(profileSnapshot.config),
+							phaseAware: profileSnapshot.config.context?.phaseAware ?? true, workspace,
 							tools: turnTools, tasks: codingTasks, policy, trace: steps, runtime: delegateRuntime,
 						}));
 						if (codingResult === undefined) result = { kind: "busy" };
@@ -295,13 +295,18 @@ export function createWorkflow(
 }
 
 function contextPacketForProfile(packet: ReturnType<typeof createContextPacket>, config: HarnessProfileConfig) {
+	const policy = contextBudgetPolicyForProfile(config);
+	return policy === undefined ? packet : TOKEN_BUDGET_MANAGER.allocate(packet, policy);
+}
+
+function contextBudgetPolicyForProfile(config: HarnessProfileConfig): ContextBudgetPolicy | undefined {
 	const context = config.context;
-	if (context?.maxInputTokens === undefined) return packet;
-	return TOKEN_BUDGET_MANAGER.allocate(packet, {
+	if (context?.maxInputTokens === undefined) return undefined;
+	return {
 		maxInputTokens: context.maxInputTokens,
 		maxOutputTokens: context.maxOutputTokens ?? 0,
 		safetyMarginTokens: context.safetyMargin ?? 2_000,
-	});
+	};
 }
 
 async function executeTurn(

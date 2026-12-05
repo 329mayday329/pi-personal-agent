@@ -2,7 +2,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextPacketMetadata, createContextPacket, renderContextPacket } from "../src/context-packet.ts";
+import {
+	contextPacketMetadata, createContextPacket, deriveContextPacket, renderContextPacket, renderContextRequest,
+} from "../src/context-packet.ts";
 import { RunTrace } from "../src/run-trace.ts";
 
 test("renders only selected blocks in priority order and records redacted metadata", () => {
@@ -46,4 +48,40 @@ test("keeps the user request out of the rendered system context", () => {
 		blocks: [{ kind: "user_request", content: "hello", placement: "request" }],
 	});
 	assert.equal(renderContextPacket(packet), undefined);
+});
+
+test("derives a phase packet from shared blocks and phase-specific evidence", () => {
+	const base = createContextPacket({
+		runId: "run-phase",
+		sessionId: "session-phase",
+		phase: "planning",
+		profileVersion: "profile-3",
+		taskRevision: 1,
+		blocks: [
+			{ kind: "system_policy", content: "policy" },
+			{ kind: "user_request", content: "fix the bug" },
+			{ kind: "memories", content: "project convention" },
+			{ kind: "evidence", content: "initial source" },
+		],
+	});
+	const memories = base.blocks.find(({ kind }) => kind === "memories");
+	const packet = deriveContextPacket(base, {
+		phase: "testing",
+		taskRevision: 2,
+		baseBlockKinds: ["system_policy", "user_request", "memories"],
+		blocks: [
+			{ kind: "task_state", content: "test objective", placement: "system" },
+			{ kind: "evidence", content: "current patch" },
+		],
+	});
+
+	assert.equal(packet.parentPacketId, base.packetId);
+	assert.equal(packet.phase, "testing");
+	assert.equal(packet.taskRevision, 2);
+	assert.equal(packet.profileVersion, "profile-3");
+	assert.equal(packet.blocks.find(({ kind }) => kind === "memories"), memories);
+	assert.equal(packet.blocks.some(({ content }) => content === "initial source"), false);
+	assert.equal(renderContextRequest(packet), "fix the bug\n\ncurrent patch");
+	assert.match(renderContextPacket(packet) ?? "", /test objective/);
+	assert.equal(contextPacketMetadata(packet).blocks.some((block) => "content" in block), false);
 });

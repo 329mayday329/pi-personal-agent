@@ -33,7 +33,8 @@ type ToolObservation = { kind: "returned"; lines: number; chars: number; digest?
 	{ kind: "failed"; reason: "denied" | "invalid_input" | "unavailable" | "execution_failed" | "interrupted" } |
 	{ kind: "pending" };
 export type RunStep =
-	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[]; packet?: ContextPacketMetadata })
+	| (StepBase & { kind: "context"; memories: MemoryChoice[]; preferences: string[]; packet?: ContextPacketMetadata;
+		phasePackets?: ContextPacketMetadata[] })
 	| (StepBase & { kind: "model"; usage: ModelUsage })
 	| (StepBase & { kind: "tool"; action: ToolAction; observation: ToolObservation; result?: "running" | "completed" | "failed" })
 	| (StepBase & { kind: "finish"; outcome: string })
@@ -75,8 +76,14 @@ export class RunTrace {
 
 	setContextPacket(packet: ContextPacketMetadata): void {
 		const context = this.#steps[0];
-		if (context?.kind !== "context" || context.packet !== undefined) return;
-		this.#steps[0] = { ...context, packet };
+		if (context?.kind !== "context") return;
+		if (context.packet === undefined) {
+			this.#steps[0] = { ...context, packet };
+			this.#changed();
+			return;
+		}
+		if (context.packet.packetId === packet.packetId || context.phasePackets?.some(({ packetId }) => packetId === packet.packetId)) return;
+		this.#steps[0] = { ...context, phasePackets: [...(context.phasePackets ?? []), packet] };
 		this.#changed();
 	}
 

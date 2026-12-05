@@ -26,6 +26,7 @@ const CONFIG: Schema = {
 		codeDetail: detail, memoryRanking: oneOf("source-first"), memoryLimit: integer(0, 6),
 		memoryTokenBudget: integer(0, 32_000),
 		maxInputTokens: integer(1, 1_000_000), maxOutputTokens: integer(1, 128_000), safetyMargin: integer(0, 32_000),
+		phaseAware: bool,
 	},
 	planning: {
 		mode: oneOf("direct", "guided", "adaptive"), maxTasks: integer(1, 12), maxReplans: integer(0, 2),

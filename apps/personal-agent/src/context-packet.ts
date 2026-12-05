@@ -2,7 +2,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 
-export type ContextPhase = "planning" | "execution" | "review" | "final";
+export type ContextPhase = "planning" | "execution" | "testing" | "review" | "final";
 export type ContextBlockKind =
 	| "system_policy"
 	| "user_request"
@@ -41,6 +41,7 @@ export type ContextBudgetReport = {
 };
 export type ContextPacket = {
 	packetId: string;
+	parentPacketId?: string;
 	runId?: string;
 	sessionId: string;
 	phase: ContextPhase;
@@ -102,6 +103,41 @@ export function createContextPacket(input: {
 		...(input.profileVersion === undefined ? {} : { profileVersion: input.profileVersion }),
 		...(input.taskRevision === undefined ? {} : { taskRevision: input.taskRevision }),
 		...(input.model === undefined ? {} : { model: input.model }),
+		totalTokenEstimate: blocks.reduce((total, block) => total + block.tokenEstimate, 0),
+		blocks,
+	};
+}
+
+/** Derives a phase packet by reusing selected base blocks and adding phase-specific blocks. */
+export function deriveContextPacket(base: ContextPacket, input: {
+	phase: ContextPhase;
+	baseBlockKinds: readonly ContextBlockKind[];
+	taskRevision?: number;
+	blocks: ContextBlockInput[];
+}): ContextPacket {
+	const packetId = randomUUID();
+	const blocks = [
+		...base.blocks.filter(({ kind }) => input.baseBlockKinds.includes(kind)),
+		...input.blocks.map((block, index): ContextBlock => ({
+			...block,
+			blockId: `${packetId}:${block.kind}:${index}`,
+			priority: block.priority ?? BLOCK_PRIORITY[block.kind],
+			required: block.required ?? REQUIRED_BLOCKS.has(block.kind),
+			placement: block.placement ?? BLOCK_PLACEMENT[block.kind],
+			tokenEstimate: estimateTokens(block.content),
+			contentHash: createHash("sha256").update(block.content).digest("hex"),
+		})),
+	];
+	const taskRevision = input.taskRevision ?? base.taskRevision;
+	return {
+		packetId,
+		parentPacketId: base.packetId,
+		...(base.runId === undefined ? {} : { runId: base.runId }),
+		sessionId: base.sessionId,
+		phase: input.phase,
+		...(base.profileVersion === undefined ? {} : { profileVersion: base.profileVersion }),
+		...(taskRevision === undefined ? {} : { taskRevision }),
+		...(base.model === undefined ? {} : { model: base.model }),
 		totalTokenEstimate: blocks.reduce((total, block) => total + block.tokenEstimate, 0),
 		blocks,
 	};

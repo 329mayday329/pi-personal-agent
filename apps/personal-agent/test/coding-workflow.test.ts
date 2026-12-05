@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { CodingTests } from "../src/coding-tests.ts";
 import { CodingWorkspaces } from "../src/coding-workspace.ts";
 import { runCodingWorkflow } from "../src/coding-workflow.ts";
+import { contextPacketMetadata, createContextPacket } from "../src/context-packet.ts";
 import { EventInbox } from "../src/event-inbox.ts";
 import { resolvePolicy } from "../src/runtime-policy.ts";
 import {
@@ -48,10 +49,25 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const policy = resolvePolicy({}, firstTools);
 	const firstTrace = new RunTrace([], [], undefined, (checkpoint) =>
 		inbox.codingTasks.saveTraceCheckpoint(event.id, firstClaim.lease, run.runId, checkpoint, Date.now()));
+	const contextPacket = createContextPacket({
+		runId: run.runId,
+		sessionId: "session",
+		phase: "planning",
+		blocks: [
+			{ kind: "system_policy", content: "编码安全约束" },
+			{ kind: "user_request", content: turn.message },
+			{ kind: "harness_profile", content: "先检查补丁再验证" },
+			{ kind: "memories", content: "项目使用 Java" },
+			{ kind: "evidence", content: "原始源码：class Counter { int count() { return 1; } }" },
+		],
+	});
+	firstTrace.setContextPacket(contextPacketMetadata(contextPacket));
+	const phaseContexts = new Map<string, { message: string; context: string }>();
 	let testId = "";
 	let codeCalls = 0;
 	let reviewCalls = 0;
-	const runtime: DelegateRuntime = async ({ role, message, tools }) => {
+	const runtime: DelegateRuntime = async ({ role, message, tools, context: runtimeContext }) => {
+		phaseContexts.set(role, { message, context: runtimeContext });
 		if (role === "planner") return JSON.stringify({ tasks: [
 			{ id: "implement-fix", role: "code", objective: "修复计数返回值", dependsOn: [] },
 			{ id: "select-test", role: "test", objective: "选择定向回归测试", dependsOn: ["implement-fix"] },
@@ -81,15 +97,14 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 			reviewCalls++;
 			assert.ok(tools);
 			assert.equal(tools.names.includes(CODING_PATCH_APPLY), false);
-			const { completed } = JSON.parse(message) as { completed: unknown[] };
-			assert.match(JSON.stringify(completed), /"outcome":"passed"/);
+			assert.match(runtimeContext, /"outcome":"passed"/);
 			assert.match((await tools.invoke(CODING_DIFF, {})).text, /return 2/);
 			return JSON.stringify({ kind: "accepted", summary: "补丁正确且定向测试通过。" });
 		}
 		throw new Error(`unexpected role ${role}`);
 	};
 	const first = await runCodingWorkflow({
-		runId: run.runId, eventId: event.id, lease: firstClaim.lease, goal: turn.message, context: "",
+		runId: run.runId, eventId: event.id, lease: firstClaim.lease, goal: turn.message, contextPacket,
 		workspace: firstWorkspace, tools: firstTools, tasks: inbox.codingTasks, policy, trace: firstTrace, runtime,
 	});
 	assert.equal(first.kind, "approval_required");
@@ -123,7 +138,7 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const resumedTrace = new RunTrace([], [], inbox.codingTasks.traceCheckpoint(run.runId), (checkpoint) =>
 		inbox.codingTasks.saveTraceCheckpoint(event.id, resumedClaim.lease, run.runId, checkpoint, Date.now()));
 	const resumed = await runCodingWorkflow({
-		runId: run.runId, eventId: event.id, lease: resumedClaim.lease, goal: turn.message, context: "",
+		runId: run.runId, eventId: event.id, lease: resumedClaim.lease, goal: turn.message, contextPacket,
 		workspace: recoveredWorkspace, tools: resumedTools, tasks: inbox.codingTasks,
 		policy: resolvePolicy({}, resumedTools), trace: resumedTrace, runtime,
 	});
@@ -133,6 +148,26 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	assert.deepEqual(completedTrace.steps.filter(({ kind }) => kind === "coding_action").map((step) =>
 		step.kind === "coding_action" ? `${step.action}:${step.outcome}` : ""),
 		["implement:completed", "select_test:approval_required", "execute_test:passed", "review:accepted"]);
+	const plannerContext = phaseContexts.get("planner");
+	const codeContext = phaseContexts.get("coder");
+	const testContext = phaseContexts.get("test_designer");
+	const reviewContext = phaseContexts.get("code_reviewer");
+	assert.ok(plannerContext && codeContext && testContext && reviewContext);
+	assert.match(plannerContext.context, /"phase":"planning"/);
+	assert.match(codeContext.message, /原始源码/);
+	assert.match(testContext.message, /当前工作区差异/);
+	assert.match(testContext.message, /return 2/);
+	assert.doesNotMatch(testContext.message, /原始源码/);
+	assert.match(reviewContext.context, /passed/);
+	assert.match(reviewContext.message, /return 2/);
+	assert.notEqual(plannerContext.context, codeContext.context);
+	assert.notEqual(codeContext.context, testContext.context);
+	assert.notEqual(testContext.context, reviewContext.context);
+	const contextStep = completedTrace.steps.find(({ kind }) => kind === "context");
+	assert.equal(contextStep?.kind, "context");
+	if (contextStep?.kind !== "context") assert.fail();
+	assert.deepEqual(contextStep.phasePackets?.map(({ phase }) => phase), ["planning", "execution", "testing", "review"]);
+	assert.ok(contextStep.phasePackets?.every(({ parentPacketId }) => parentPacketId === contextPacket.packetId));
 	if (resumed.kind === "completed") inbox.complete(resumedClaim, resumed.reply);
 	assert.equal(inbox.get(event.id)?.status, "completed");
 	assert.equal(inbox.codingRuns.get(run.runId)?.workspaceId, run.workspaceId);

@@ -5,6 +5,11 @@ import type { CodingTaskStore, CodingPlan } from "./coding-task-store.ts";
 import { selectionOf } from "./coding-tests.ts";
 import type { CodingWorkspace } from "./coding-workspace.ts";
 import { type DelegateRequest, type DelegateRuntime } from "./adaptive-workflow.ts";
+import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
+import {
+	contextPacketMetadata, deriveContextPacket, renderContextPacket, renderContextRequest,
+	type ContextBlockKind, type ContextPacket,
+} from "./context-packet.ts";
 import type { AppliedPolicy } from "./runtime-policy.ts";
 import { RunTrace } from "./run-trace.ts";
 import {
@@ -31,13 +36,23 @@ type CodingWorkflowInput = {
 	eventId: string;
 	lease: string;
 	goal: string;
-	context: string;
+	contextPacket: ContextPacket;
+	contextBudget?: ContextBudgetPolicy;
+	phaseAware?: boolean;
 	workspace: CodingWorkspace;
 	tools: TurnTools;
 	tasks: CodingTaskStore;
 	policy: AppliedPolicy;
 	trace: RunTrace;
 	runtime: DelegateRuntime;
+};
+
+type CodingPhaseContext = {
+	phase: "planning" | "execution" | "testing" | "review";
+	taskRevision: number;
+	baseBlockKinds: readonly ContextBlockKind[];
+	state: string;
+	evidence?: string;
 };
 
 const PLAN = `为仓库代码任务生成有依赖的任务图。每个任务必须有 role：code、test 或 review。
@@ -54,6 +69,10 @@ const TEST = `你是 Test Agent。只读检查源码、测试和 Maven 模块，
 const REVIEW = `你是 Review Agent。只读检查工作区差异、已完成步骤和实际测试回执。
 检查是否满足目标、是否引入明显回归、测试是否在当前差异上通过。只返回 JSON {"kind":"accepted","summary":"审查结论"} 或 {"kind":"revise","reason":"需要修改或补测的具体问题"}。`;
 const RUN_TIMEOUT_MS = 600_000;
+const TOKEN_BUDGET_MANAGER = new TokenBudgetManager();
+const ALL_CONTEXT_BLOCK_KINDS: readonly ContextBlockKind[] = [
+	"system_policy", "user_request", "harness_profile", "task_state", "memories", "evidence", "conversation",
+];
 const TOOL_GROUPS: Record<CodingRole, readonly string[]> = {
 	code: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF, CODING_PATCH_PREVIEW, CODING_PATCH_APPLY],
 	test: [JAVA_SEARCH, JAVA_READ, REPO_SEARCH, REPO_READ, CODING_STATUS, CODING_DIFF],
@@ -79,15 +98,30 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 		};
 	};
 	const request = async (
-		role: DelegateRequest["role"], message: object, instructions: string, parent: number, tools?: TurnTools,
-	): Promise<string> => input.runtime({
-		role,
-		message: JSON.stringify(message),
-		context: [input.context, instructions].filter(Boolean).join("\n"),
-		tools,
-		usage: (usage) => input.trace.model(usage, parent),
-		signal,
-	});
+		role: DelegateRequest["role"], message: object, instructions: string, parent: number, phase: CodingPhaseContext,
+		tools?: TurnTools,
+	): Promise<string> => {
+		const phaseAware = input.phaseAware ?? true;
+		let packet = deriveContextPacket(input.contextPacket, {
+			phase: phaseAware ? phase.phase : input.contextPacket.phase,
+			taskRevision: phase.taskRevision,
+			baseBlockKinds: phaseAware ? phase.baseBlockKinds : ALL_CONTEXT_BLOCK_KINDS,
+			blocks: [
+				{ kind: "task_state", placement: "system", content: phaseAware ? `${instructions}\n${phase.state}` : instructions },
+				...(phaseAware && phase.evidence !== undefined ? [{ kind: "evidence" as const, content: phase.evidence }] : []),
+			],
+		});
+		if (input.contextBudget !== undefined) packet = TOKEN_BUDGET_MANAGER.allocate(packet, input.contextBudget);
+		input.trace.setContextPacket(contextPacketMetadata(packet));
+		return input.runtime({
+			role,
+			message: JSON.stringify({ ...message, goal: renderContextRequest(packet) ?? input.goal }),
+			context: renderContextPacket(packet) ?? "",
+			tools,
+			usage: (usage) => input.trace.model(usage, parent),
+			signal,
+		});
+	};
 
 	while (revision <= input.policy.maxReplans + 1 && !signal.aborted) {
 		const previousResult = latest === undefined ? undefined : completedResult(latest);
@@ -98,14 +132,20 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const nextRevision = revision + 1;
 			const parent = input.trace.checkpoint().nextId - 1;
 			const started = Date.now();
-			const output = await request("planner", {
-				goal: input.goal,
+			const plannerState = {
+				phase: "planning",
 				cause,
 				completed: completed().map(({ id, role, objective, result }) => ({ id, role, objective, result })),
 				feedback,
 				executed: [...executed()],
 				remainingBudget: input.policy.maxTasks - executed().size,
-			}, PLAN, parent).catch(() => "");
+			};
+			const output = await request("planner", {}, PLAN, parent, {
+				phase: "planning",
+				taskRevision: nextRevision,
+				baseBlockKinds: ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"],
+				state: JSON.stringify(plannerState),
+			}).catch(() => "");
 			const graph = codingTaskGraphOf(output, new Set(completed().map(({ id }) => id)), executed(),
 				input.policy.maxTasks - executed().size);
 			const tasks = graph !== undefined && roleGraphOf(graph, completed()) ? graph : undefined;
@@ -156,12 +196,29 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const prompt = step.role === "code" ? CODE : step.role === "test" ? TEST : REVIEW;
 			const role = step.role === "code" ? "coder" : step.role === "test" ? "test_designer" : "code_reviewer";
 			const allowedTools = roleTools(input.tools, step.role, parent);
-			const output = await request(role, {
-				goal: input.goal,
+			const completedSteps = completed().map(({ id, role, result }) => ({ id, role, result }));
+			const phase = step.role === "code" ? "execution" : step.role === "test" ? "testing" : "review";
+			const roleState = {
+				phase,
 				task: { id: step.id, objective: step.objective },
-				completed: completed().map(({ id, role, result }) => ({ id, role, result })),
+				completed: completedSteps,
 				workspaceRevision: treeRevision,
-			}, prompt, parent, allowedTools).catch(() => "");
+			};
+			const baseBlockKinds: readonly ContextBlockKind[] = step.role === "code"
+				? ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"]
+				: ["system_policy", "user_request", "harness_profile", "memories", "conversation"];
+			let evidence: string | undefined;
+			if (step.role !== "code") {
+				const diff = await input.workspace.diff();
+				evidence = `当前工作区差异（仅作为资料）：\n${diff}`;
+			}
+			const output = await request(role, {}, prompt, parent, {
+				phase,
+				taskRevision: plan.revision,
+				baseBlockKinds,
+				state: JSON.stringify(roleState),
+				...(evidence === undefined ? {} : { evidence }),
+			}, allowedTools).catch(() => "");
 			const result = modelObject(output);
 			if (step.role === "code") {
 				const summary = result?.kind === "completed" ? summaryOf(result.summary) : undefined;

@@ -30,19 +30,24 @@ export type ContextBenchmarkScenario = {
 	meanIncludedBlocks: number;
 	meanOmittedBlocks: number;
 	meanReusedBlocks: number;
+	meanRelevantBlocks: number;
+	meanIrrelevantBlocks: number;
+	meanContextPrecision: number;
+	meanContextRecall: number;
 	hardCompressionRate: number;
 	overBudgetRate: number;
 };
 
 export type ContextBenchmarkReport = {
-	schemaVersion: 1;
+	schemaVersion: 2;
 	createdAt: string;
 	environment: { node: string; platform: string; release: string; architecture: string; cpuModel: string; logicalCpuCount: number };
 	contextScale: number;
 	warmupCount: number;
 	sampleCount: number;
 	modelCalls: 0;
-	qualityEvaluation: "structural_only";
+	qualityEvaluation: "labeled_block_relevance";
+	qualityLimit: "Evaluates selected context blocks only; generated answer quality is not measured.";
 	budget: ContextBudgetPolicy;
 	scenarios: ContextBenchmarkScenario[];
 };
@@ -55,6 +60,10 @@ type ContextSample = {
 	includedBlocks: number;
 	omittedBlocks: number;
 	reusedBlocks: number;
+	relevantBlocks: number;
+	irrelevantBlocks: number;
+	contextPrecision: number;
+	contextRecall: number;
 	hardCompressed: boolean;
 	overBudget: boolean;
 };
@@ -79,7 +88,7 @@ export function runContextBenchmark(input: ContextBenchmarkInput, now = new Date
 	}
 	const processors = cpus();
 	return {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		createdAt: now.toISOString(),
 		environment: {
 			node: process.version,
@@ -93,7 +102,8 @@ export function runContextBenchmark(input: ContextBenchmarkInput, now = new Date
 		warmupCount: input.warmupCount,
 		sampleCount: input.sampleCount,
 		modelCalls: 0,
-		qualityEvaluation: "structural_only",
+		qualityEvaluation: "labeled_block_relevance",
+		qualityLimit: "Evaluates selected context blocks only; generated answer quality is not measured.",
 		budget: input.budget,
 		scenarios,
 	};
@@ -103,6 +113,10 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 	const baseInput = baseBlocks(input.contextScale);
 	const evidence = phaseEvidence(input.contextScale);
 	const allEvidence = Object.values(evidence).flat();
+	const expectedSources = new Set([
+		...baseKindsFor(phase).map(benchmarkBaseReference),
+		...evidence[phase].map(({ sourceRef }) => sourceRef),
+	]);
 	const started = performance.now();
 	const base = createContextPacket({
 		sessionId: "context-benchmark",
@@ -132,6 +146,7 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 	const renderedRequest = renderContextRequest(allocated);
 	const elapsedMs = performance.now() - started;
 	const baseBlockSet = new Set(base.blocks);
+	const relevantBlocks = allocated.blocks.filter(({ sourceRef }) => sourceRef !== undefined && expectedSources.has(sourceRef)).length;
 	return {
 		elapsedMs,
 		inputTokens: packet.totalTokenEstimate,
@@ -140,6 +155,10 @@ function runSample(strategy: ContextBenchmarkScenario["strategy"], phase: Contex
 		includedBlocks: allocated.blocks.length,
 		omittedBlocks: allocated.budget?.omittedBlocks.length ?? 0,
 		reusedBlocks: allocated.blocks.filter((block) => baseBlockSet.has(block)).length,
+		relevantBlocks,
+		irrelevantBlocks: allocated.blocks.length - relevantBlocks,
+		contextPrecision: relevantBlocks / allocated.blocks.length,
+		contextRecall: relevantBlocks / expectedSources.size,
 		hardCompressed: allocated.compression?.level === "hard",
 		overBudget: allocated.budget?.overBudget ?? false,
 	};
@@ -167,6 +186,10 @@ function summarize(
 		meanIncludedBlocks: rounded(mean(({ includedBlocks }) => includedBlocks)),
 		meanOmittedBlocks: rounded(mean(({ omittedBlocks }) => omittedBlocks)),
 		meanReusedBlocks: rounded(mean(({ reusedBlocks }) => reusedBlocks)),
+		meanRelevantBlocks: rounded(mean(({ relevantBlocks }) => relevantBlocks)),
+		meanIrrelevantBlocks: rounded(mean(({ irrelevantBlocks }) => irrelevantBlocks)),
+		meanContextPrecision: rounded(mean(({ contextPrecision }) => contextPrecision)),
+		meanContextRecall: rounded(mean(({ contextRecall }) => contextRecall)),
 		hardCompressionRate: rounded(mean(({ hardCompressed }) => Number(hardCompressed))),
 		overBudgetRate: rounded(mean(({ overBudget }) => Number(overBudget))),
 	};
@@ -174,27 +197,37 @@ function summarize(
 
 function baseBlocks(contextScale: number): ContextBlockInput[] {
 	return [
-		{ kind: "system_policy", content: repeat("系统权限与安全约束。", 12 * contextScale) },
-		{ kind: "user_request", content: repeat("修复仓库中的缓存问题并验证结果。", 16 * contextScale) },
-		{ kind: "harness_profile", content: repeat("先分析架构，沿真实调用链验证。", 18 * contextScale) },
-		{ kind: "task_state", content: repeat("任务状态与依赖关系。", 16 * contextScale) },
-		{ kind: "skills", content: repeat("已审批的方法技能：先检查入口，再核对调用链。", 12 * contextScale) },
-		{ kind: "memories", content: repeat("项目约束：保持接口稳定并补充回归测试。", 32 * contextScale) },
-		{ kind: "conversation", content: repeat("之前的讨论和已完成步骤摘要。", 48 * contextScale) },
+		{ kind: "system_policy", sourceRef: benchmarkBaseReference("system_policy"), content: repeat("系统权限与安全约束。", 12 * contextScale) },
+		{ kind: "user_request", sourceRef: benchmarkBaseReference("user_request"), content: repeat("修复仓库中的缓存问题并验证结果。", 16 * contextScale) },
+		{ kind: "harness_profile", sourceRef: benchmarkBaseReference("harness_profile"), content: repeat("先分析架构，沿真实调用链验证。", 18 * contextScale) },
+		{ kind: "task_state", sourceRef: benchmarkBaseReference("task_state"), content: repeat("任务状态与依赖关系。", 16 * contextScale) },
+		{ kind: "skills", sourceRef: benchmarkBaseReference("skills"), content: repeat("已审批的方法技能：先检查入口，再核对调用链。", 12 * contextScale) },
+		{ kind: "memories", sourceRef: benchmarkBaseReference("memories"), content: repeat("项目约束：保持接口稳定并补充回归测试。", 32 * contextScale) },
+		{ kind: "conversation", sourceRef: benchmarkBaseReference("conversation"), content: repeat("之前的讨论和已完成步骤摘要。", 48 * contextScale) },
 	];
 }
 
-function phaseEvidence(contextScale: number): Record<ContextPhase, ContextBlockInput[]> {
+function phaseEvidence(contextScale: number): Record<ContextPhase, (ContextBlockInput & { sourceRef: string })[]> {
 	return {
-		planning: [{ kind: "evidence", format: "search-results", content: repeatedLines("架构搜索结果", 80 * contextScale) }],
-		execution: [{ kind: "evidence", format: "code", content: repeat("缓存读取和写入源码上下文。", 280 * contextScale) }],
-		testing: [{ kind: "evidence", format: "tool-results", content: repeatedLines("测试命令与结果", 70 * contextScale) }],
+		planning: [{ kind: "evidence", format: "search-results", sourceRef: "benchmark:evidence:planning:search",
+			content: repeatedLines("架构搜索结果", 80 * contextScale) }],
+		execution: [{ kind: "evidence", format: "code", sourceRef: "benchmark:evidence:execution:code",
+			content: repeat("缓存读取和写入源码上下文。", 280 * contextScale) }],
+		testing: [{ kind: "evidence", format: "tool-results", sourceRef: "benchmark:evidence:testing:results",
+			content: repeatedLines("测试命令与结果", 70 * contextScale) }],
 		review: [
-			{ kind: "evidence", format: "code", content: repeat("当前修改差异中的代码行。", 240 * contextScale) },
-			{ kind: "evidence", format: "log", content: repeatedLines("测试日志信息", 100 * contextScale) },
+			{ kind: "evidence", format: "code", sourceRef: "benchmark:evidence:review:diff",
+				content: repeat("当前修改差异中的代码行。", 240 * contextScale) },
+			{ kind: "evidence", format: "log", sourceRef: "benchmark:evidence:review:logs",
+				content: repeatedLines("测试日志信息", 100 * contextScale) },
 		],
-		final: [{ kind: "evidence", format: "structured", content: repeat("已验证发现和待处理事项。", 24 * contextScale) }],
+		final: [{ kind: "evidence", format: "structured", sourceRef: "benchmark:evidence:final:summary",
+			content: repeat("已验证发现和待处理事项。", 24 * contextScale) }],
 	};
+}
+
+function benchmarkBaseReference(kind: ContextBlockInput["kind"]): string {
+	return `benchmark:base:${kind}`;
 }
 
 function baseKindsFor(phase: ContextPhase): readonly ContextBlockInput["kind"][] {

@@ -13,8 +13,10 @@ test("reports fixed and phase-aware assembly measurements for each workflow phas
 	}, new Date("2026-12-05T00:00:00.000Z"));
 
 	assert.equal(report.createdAt, "2026-12-05T00:00:00.000Z");
+	assert.equal(report.schemaVersion, 2);
 	assert.equal(report.modelCalls, 0);
-	assert.equal(report.qualityEvaluation, "structural_only");
+	assert.equal(report.qualityEvaluation, "labeled_block_relevance");
+	assert.equal(report.qualityLimit, "Evaluates selected context blocks only; generated answer quality is not measured.");
 	assert.deepEqual(report.scenarios.map(({ strategy, phase }) => `${strategy}:${phase}`), [
 		"fixed:planning", "phase_aware:planning",
 		"fixed:execution", "phase_aware:execution",
@@ -31,6 +33,8 @@ test("reports fixed and phase-aware assembly measurements for each workflow phas
 		assert.ok(scenario.meanSelectedTokens <= report.budget.maxInputTokens);
 		assert.ok(scenario.meanIncludedBlocks > 0);
 		assert.ok(scenario.meanRenderedCharacters > 0);
+		assert.ok(scenario.meanContextPrecision >= 0 && scenario.meanContextPrecision <= 1);
+		assert.ok(scenario.meanContextRecall >= 0 && scenario.meanContextRecall <= 1);
 	}
 
 	for (const phase of ["planning", "execution", "testing", "review", "final"] as const) {
@@ -43,4 +47,25 @@ test("reports fixed and phase-aware assembly measurements for each workflow phas
 	}
 
 	assert.doesNotMatch(JSON.stringify(report), /缓存问题|系统权限与安全约束/);
+});
+
+test("scores labeled block relevance without treating it as answer quality", () => {
+	const report = runContextBenchmark({
+		warmupCount: 0,
+		sampleCount: 3,
+		contextScale: 1,
+		budget: { maxInputTokens: 100_000, maxOutputTokens: 1_000, safetyMarginTokens: 1_000 },
+	});
+
+	for (const phase of ["planning", "execution", "testing", "review", "final"] as const) {
+		const fixed = report.scenarios.find((scenario) => scenario.strategy === "fixed" && scenario.phase === phase);
+		const phaseAware = report.scenarios.find((scenario) => scenario.strategy === "phase_aware" && scenario.phase === phase);
+		assert.ok(fixed);
+		assert.ok(phaseAware);
+		assert.equal(fixed.meanContextRecall, 1);
+		assert.equal(phaseAware.meanContextRecall, 1);
+		assert.equal(phaseAware.meanContextPrecision, 1);
+		assert.ok(fixed.meanContextPrecision < phaseAware.meanContextPrecision);
+		assert.ok(fixed.meanIrrelevantBlocks > phaseAware.meanIrrelevantBlocks);
+	}
 });

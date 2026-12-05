@@ -1,10 +1,10 @@
 # Pi Adaptive Personal Agent
 
-首个切片提供本地 HTTP 网关和可续接的 Pi 文本会话。目标架构及后续验收见 [路线图](ROADMAP.md)。
+个人 Agent 提供本地 Web 和 HTTP API，支持仓库分析、Java 代码编辑、定时情报日报、求职邮件转日历、跨会话记忆及策略进化。本文说明现有功能的配置和接口，项目总览见 [根目录 README](../../README.md)，阶段目标见 [路线图](ROADMAP.md#阶段和验收)。
 
 ## 启动
 
-需要 Node.js 24 或更新版本、已安装或构建的 Pi CLI，以及 Pi 中已配置的模型。`--pi-entry` 指向 Pi 包 `bin.pi` 对应的 JavaScript 文件。下面以 PowerShell 和 npm 安装的 Pi 为例。
+需要 Node.js 24 或更新版本、已安装或构建的 Pi CLI，以及 Pi 中已配置的模型。先在仓库根目录执行 `npm ci --ignore-scripts`。`--pi-entry` 指向 Pi 包 `bin.pi` 对应的 JavaScript 文件。下面以 PowerShell 和通过 npm 全局安装的 Pi 为例。
 
 ```powershell
 $env:PERSONAL_AGENT_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
@@ -22,11 +22,26 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 ## 仓库代码编辑
 
-启动参数 `--coding-repository 'shortlink-main=C:\path\shortlink-main'` 将项目 ID 映射到指定源码目录。向会话消息接口提交 `{"taskKind":"repo-coding","projectId":"shortlink-main","message":"修复统计模块的问题并展示变更"}`。答复中的 `workspace.id` 可作为下一轮的 `workspaceId`，继续同一个项目的工作区。省略它会创建新工作区。
+启动参数 `--coding-repository 'shortlink-main=C:\path\shortlink-main'` 将项目 ID 映射到指定源码目录。当前网页没有编码任务入口。要运行带 Code、Test 和 Review 角色的编码任务，先创建会话，再用 `POST /v1/events` 提交以下请求。
+
+```json
+{
+  "sourceId": "shortlink-fix-1",
+  "sessionId": "<已有会话 ID>",
+  "taskKind": "repo-coding",
+  "projectId": "shortlink-main",
+  "message": "修复统计模块的问题，选取定向回归测试并核对差异",
+  "notify": true
+}
+```
+
+事件返回 `id` 和 `codingRun.runId`、`codingRun.workspaceId`。用 `GET /v1/events/<id>` 看运行状态，用 `GET /v1/coding-runs/<runId>` 看计划版本和步骤。Code Agent 修改源码，Test Agent 选择测试，Review Agent 检查差异与测试回执。任务图按依赖串行执行。等待批准时事件进入 `awaiting_approval`，测试 ID 和摘要可在任务步骤或本地通知中找到。审批执行后 Worker 继续原任务，失败或审查要求补改时可重规划，已完成步骤和审批状态保存在数据库。
+
+若只需要一轮修改，也可向 `POST /v1/sessions/<sessionId>/messages` 提交 `repo-coding` 消息。该入口使用单轮会话工具。响应中的 `workspace.id` 可作为后续同步消息的 `workspaceId`，继续同一项目的工作区。
 
 工作区位于数据目录的 `coding-workspaces`。有 Git 历史时从已提交的 HEAD 建立基线，源码副本则创建独立的快照提交。可以读取源码、查看 Git 差异，并对 `src/main/java` 和 `src/test/java` 下的 Java 文件应用预览过的精确替换。Patch 预览只在当轮有效，已应用的源码保留在工作区。任务轨迹记录操作类别和基线。
 
-需要定向 Maven 单测时，再指定 `--coding-java <java可执行文件>`、`--coding-maven-home <Maven安装目录>` 和 `--coding-maven-cache <已准备的本地依赖目录>`。Maven 离线运行，测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。测试在本机进程中执行，工作区隔离源码修改。批准前应核对测试申请和差异。
+多角色编码流程需要定向 Maven 单测能力。启动时再指定 `--coding-java <java可执行文件>`、`--coding-maven-home <Maven安装目录>` 和 `--coding-maven-cache <已准备的本地依赖目录>`。Maven 离线运行，测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。测试在本机进程中执行，工作区隔离源码修改。批准前应核对测试申请和差异。
 
 | 操作 | 接口和请求 |
 | --- | --- |
@@ -54,16 +69,16 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 ## 配置 Harness Profile
 
-使用 `GET /v1/harness-profiles?kind=project&projectId=shortlink-main` 查看当前配置和版本。通过 `PUT /v1/harness-profiles` 发布新版本。首次设置时 `version` 为 `null`，编辑时填写当前版本。每次提交该作用域的完整配置。作用域依次为 `global`、`user`、`task`、`project`，同一字段以更具体的值为准。用 `POST` 向同一端点提交 `scope` 和 `version` 可以回滚，版本为 `null` 时停用。
+使用 `GET /v1/harness-profiles?kind=project-task&projectId=shortlink-main&taskKind=repo-research` 查看当前配置和版本。通过 `PUT /v1/harness-profiles` 发布新版本。首次设置时 `version` 为 `null`，编辑时填写当前版本。每次提交该作用域的完整配置。合并顺序为 `global`、`user`、`task`、`project`、`project-task`，同一字段采用更具体的值。已显式保存的 Java 偏好优先于合并配置中对应的四项偏好。用 `POST` 向同一端点提交 `scope` 和 `version` 可以回滚，版本为 `null` 时停用该作用域的配置。
 
 ```json
 {
-  "scope": {"kind":"project","projectId":"shortlink-main"},
+  "scope": {"kind":"project-task","projectId":"shortlink-main","taskKind":"repo-research"},
   "version": null,
   "config": {
     "context": {"memoryLimit":3,"memoryTokenBudget":2400,"evidenceOrder":["architecture","call-chain"]},
-    "planning": {"mode":"guided","javaResearch":{"traceCalls":true}},
-    "toolRouting": {"allowedTools":["personal_java_search","personal_java_read"],"maxCalls":12},
+    "planning": {"mode":"adaptive","maxTasks":8,"maxReplans":2},
+    "toolRouting": {"allowedTools":["personal_repo_search","personal_repo_read"],"maxCalls":12},
     "workflow": {"execution":"parallel","maxParallel":2},
     "interaction": {"responseDetail":"concise","format":"bullets"}
   }
@@ -108,7 +123,7 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 服务每天按北京时间 09:00 通过 Scheduler 触发情报任务；进程重启后会补执行当天尚未入队的日报。Web 页的「立即试跑」按钮或 `POST /v1/daily-intelligence/run` 可手动触发。定时和手动触发共用北京日期作为事件来源 ID，因此同一天只有一条日报任务。Worker 重试会复用 SQLite 中已生成的日报，Outbox 使用同一事件 ID 保证只生成一条通知。
 
-GitHub 板块检索近 7 天新建或更新的公开 AI、Agent、MCP、记忆和工具编排项目，最多列出 3 个。B 站板块按发布时间检索近 14 天视频，最多列出评分最高的 3 条；每项显示 UP 主、时长、链接、总分、五项分数和评分依据。五项权重为主题相关度 30、技术深度 25、可复现性 20、证据质量 15、时效和实用性 10。初始观看提醒阈值为 80 分，可在 Web 页面调整，或用 `GET/PUT /v1/daily-intelligence/settings` 设置 `{"threshold":85}`。超过阈值的新视频会显示在日报顶部，并合并进当日 Outbox 通知。相同 BV 号在近 30 天内提醒过时仍显示在报告中，但不重复发送观看提醒。
+GitHub 板块按创建或推送时间筛选近 7 天的公开 AI、Agent、MCP、记忆和工具编排项目，最多列出 3 个，并尽量附上最新提交说明。B 站板块检索近 14 天发布的视频，按标题、简介和发布时间评分，最多列出最高的 3 条。每项显示 UP 主、时长、链接、总分和评分依据。五项权重为主题相关度 30、技术深度 25、可复现性 20、证据质量 15、时效和实用性 10。初始观看提醒阈值为 80 分，可在 Web 页面调整，或用 `GET/PUT /v1/daily-intelligence/settings` 设置 `{"threshold":85}`。达到阈值且近 30 天未提醒过的 BV 号会显示在日报顶部，并合并进当日 Outbox 通知。
 
 Web 页在「每日 AI / Agent 情报」中提供手动试跑、阈值设置、日报全文和最近 30 天历史。API 可用 `GET /v1/daily-intelligence/reports?limit=30` 读取历史，或 `GET /v1/daily-intelligence/reports/<YYYY-MM-DD>` 读取单日完整报告。GitHub 和 B 站分别检索；其中一方失败、无结果或 B 站需要登录时，报告会在对应板块写明状态，另一板块仍会交付。
 
@@ -130,7 +145,7 @@ Microsoft 应用注册需允许公共客户端设备代码登录，支持你要�
 
 QQ 接入使用 `imap.qq.com:993` TLS 和 IMAP IDLE。它不会定时轮询邮箱；只有 IDLE 通知收件箱变化后才取新邮件。若服务器未公布或拒绝 IDLE，程序会发出通知并停止监听，不会改用轮询。断线恢复时会按本地保存的 UID 补取断线期间的新邮件。首次启用只处理之后到达的新邮件，不回溯已有邮件。只监听 INBOX，以只读方式取件，不会更改邮件已读状态。
 
-新邮件正文交给 Pi 当前配置的模型分类和提取；Pi 使用无会话、无工具模式，正文不会保存在 Pi 会话记录中。未识别、日期不清楚、存在多个候选时段或分类置信度不足的邮件不会写入日历，而会进入本地通知待确认。未提供时间的明确日期会创建全天日程；精确时间按北京时间写入。正文超过 1 MB 或模型处理失败时会保留本地通知，供手动检查。
+新邮件正文交给 Pi 当前配置的模型分类和提取，Pi 使用无会话、无工具模式。无关邮件会跳过。待确认的招聘邮件会进入本地通知，例如日期不清楚、存在多个候选时段或置信度不足。只有明确日期而未提供具体时间时创建全天日程，精确时间按北京时间写入。超过 1 MB 的邮件或处理失败也会留下本地通知。
 
 邮件与日历功能需要此进程持续运行。QQ IMAP 服务器实际是否发送 IDLE 新邮件通知、Microsoft 账户授权和日历写入，都需在设置凭据后验证。
 
@@ -165,7 +180,7 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 带项目 ID 的 Java 分析、通用仓库研究或 Repo Coding 成功后，服务会在后台用当前 Pi 模型提取最多 3 条记忆候选。模型只收到本轮消息、回答和有限的已读取源码片段。候选保留任务类型及证据引用；知识记忆只接受源码来源，用户画像须来自用户明确陈述，事件记忆只记录本轮已完成的重要结果。打开「长期记忆 → 查看记忆候选」，核对原文和轨迹后保存或拒绝。确认保存的条目才会在相应项目和任务类型中检索。相同项目、任务类型、记忆类型、标题和正文的候选只保留一次。待确认候选会跨重启保留，意外退出时未完成的提取不会自动补跑。当前尚不从无项目 ID 的普通对话提取全局画像。
 
-记忆检索先按项目和任务类型限定作用域，再用 SQLite FTS5 trigram 索引召回标题、正文和来源证据。全文命中与现有作用域、标题及记忆类型评分合并；分数相同时按 FTS5 BM25 顺序排列。随后用 MMR 在前六条中平衡相关性与多样性，初始相关权重为 0.5，文本相似度按三元片段 Jaccard 计算。索引会随记忆新增、修改和删除同步维护，并为已有记忆建立迁移索引。动态 Token 预算和语义向量检索尚未实现。
+记忆检索先按项目和任务类型限定作用域，再用 SQLite FTS5 三元字符索引召回标题、正文和来源摘录。全文命中与作用域、标题及记忆类型评分合并，分数相同时按 FTS5 BM25 顺序排列。随后用 MMR 平衡相关性和多样性，相关性权重为 0.5，条目相似度按三元片段的 Jaccard 系数计算。索引随记忆新增、修改和删除同步。默认选择最多 6 条、总计约 3000 Token，在挑选时会跳过放不进剩余预算的条目。可在 Profile 调整这两项上限，普通执行和对照评估共用选择逻辑。语义向量检索、冲突治理和按整个模型上下文窗口分配预算仍是后续工作。
 
 升级四层分类时，旧偏好映射为用户画像，旧项目事实映射为知识记忆，旧任务进度和交付结果映射为事件记忆；程序性记忆需后续经验证后创建。旧任务进度的迁移数据是历史兼容项，之后不再自动提取新的任务进度记忆。
 
@@ -181,7 +196,7 @@ API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/mem
 
 `GET /v1/evolution/java-research` 可查看当前部署版本、候选状态以及训练和验证轨迹编号。对通过验证的候选执行 `PUT /v1/evolution/java-research/candidates/<version>/approve` 后才会部署。`PUT /v1/evolution/java-research/active` 可回滚到以前已批准的 `{"version":1}`，或用 `{"version":null}` 停用。已开始的任务继续使用原快照。
 
-Profile 数据模型支持全局、用户、任务类型和项目四种作用域。Java 研究的 Planning 和 Interaction 根据明确偏好调整，Context 支持项目级的证据优先策略。合并顺序为全局、用户、任务类型、项目、已保存的明确 Java 偏好。用户本轮的明确指令由任务提示优先处理。
+Java 研究偏好候选保存在任务级 Profile，调整 Planning 和 Interaction 中的四个偏好字段。已保存的明确偏好会覆盖对应字段，任务提示中以用户本轮的明确要求优先。
 
 ### Java 上下文策略对照
 
@@ -206,7 +221,7 @@ Profile 数据模型支持全局、用户、任务类型和项目四种作用域
 每题用无历史会话、同一实际模型、相同固定版本的源码和零工具预算运行三次。三组依次比较基础上下文、当前记忆检索、候选上下文。报告保存事实和引用命中数、未匹配的引用数、耗时、Token 和费用。质量门槛要求候选相对当前记忆在每题无退化，并至少改善一项。这里的质量由人工编写的答案短语和源码行判定。用户纠正次数来自线上人工标注。
 
 - `GET /v1/evolution/java-context?projectId=shortlink` 查看该项目已启用的版本、候选和对照报告。
-- `PUT /v1/evolution/java-context/active` 提交 `{"projectId":"shortlink","decision":"approve","version":1}`。验证通过且基线仍有效时，版本仅用于该项目后续的 Java 分析。
+- `PUT /v1/evolution/java-context/active` 提交 `{"projectId":"shortlink","decision":"approve","version":1}`。验证通过且基线仍有效时，激活该项目级 Profile。项目级记忆排序会作为同一项目后续任务的配置，并可由 `project-task` 作用域覆盖。
 - 同一接口提交 `{"projectId":"shortlink","decision":"rollback","version":null}` 停用。可将 `null` 换成以前批准的版本号。
 
 ## 通用仓库策略进化
@@ -222,7 +237,7 @@ Profile 数据模型支持全局、用户、任务类型和项目四种作用域
 ## 验证
 
 ```powershell
-node --test apps/personal-agent/test/*.test.ts
+node --test --test-concurrency=1 apps/personal-agent/test/*.test.ts
 ```
 
-测试用模拟 Pi 子进程覆盖持久化续接、会话隔离、并发限制与运行失败后的恢复，无需模型凭证。
+测试使用模拟 Pi 子进程或测试适配器，覆盖会话续接、事件恢复、日报去重、记忆召回、编码审批续跑和轨迹导出，无需模型凭证。真实模型对照及 B 站、QQ 邮箱和 Outlook 联调需要另外配置。

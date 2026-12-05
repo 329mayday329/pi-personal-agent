@@ -1,202 +1,139 @@
-<p align="center">
-  <a href="https://pi.dev">
-    <img alt="Pi 标志" src="https://pi.dev/logo-auto.svg" width="128">
-  </a>
-</p>
-<p align="center">
-  <a href="https://discord.com/invite/3cU7Bz4UPx"><img alt="Discord" src="https://img.shields.io/badge/discord-community-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-  <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square" /></a>
-</p>
+# Pi Adaptive Personal Agent
 
-> 新贡献者提交的议题和 PR 默认会自动关闭。维护者每天会审查这些被自动关闭的议题。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+基于 Pi 的本地个人 Agent。你可以分析仓库、在独立工作区修改 Java 代码，也可以让它定时生成 AI / Agent 日报，将 QQ 邮箱里的求职安排同步到 Outlook。跨会话长期记忆和版本化 Harness Profile 让后续任务复用已确认的知识、偏好和执行策略。
 
-# Pi
-
-Pi 是一个精简、可扩展的代理框架，可以按自己的需要定制。
-
-让 Pi 适应你的工作流程。你可以用[扩展](packages/coding-agent/docs/extensions.md)、[技能](packages/coding-agent/docs/skills.md)、[提示词模板](packages/coding-agent/docs/prompt-templates.md)和[主题](packages/coding-agent/docs/themes.md)来定制 Pi，再将它们打包成 [Pi 软件包](packages/coding-agent/docs/packages.md)，通过 npm 或 Git 分享。
-
-Pi 提供功能完善的默认配置。子代理和计划模式等功能可按需添加。你可以让 Pi 帮你实现所需功能，也可以安装符合你工作方式的软件包。
-
-你可以[交互式使用 Pi](packages/coding-agent/docs/usage.md)，通过[打印或 JSON 模式](packages/coding-agent/docs/cli.md)实现自动化，通过 [RPC](packages/coding-agent/docs/rpc.md) 控制 Pi，或使用 [Pi TypeScript SDK](packages/coding-agent/docs/sdk.md) 构建应用。[OpenClaw](https://github.com/OpenClaw/OpenClaw) 是一个实际集成案例。
-
-[Pi Adaptive Personal Agent](apps/personal-agent/README.md) 是本仓库的个人代理应用，提供本地 Web 会话、持久化事件与定时、Java 分析偏好和可回滚的策略进化。实现状态与验收标准见[路线图](apps/personal-agent/ROADMAP.md)。
+应用由 Node.js 和 TypeScript 实现，主要代码在 [`apps/personal-agent`](apps/personal-agent/)。Java 是仓库分析和受控代码编辑的任务场景。项目复用 Pi CLI 执行模型调用和工具循环，在本地用 SQLite 保存任务状态，Pi 会话另存为文件。
 
 ## 快速开始
 
-安装命令行工具：
+需要 Node.js 24 或更新版本、已配置模型的 Pi CLI，以及本仓库的依赖。以下命令从仓库根目录执行，以 PowerShell 为例。
 
-```bash
-curl -fsSL https://pi.dev/install.sh | sh
-```
-
-在 Windows 上：
-
-```shell
-powershell -c "irm https://pi.dev/install.ps1 | iex"
-```
-
-安装器会锁定所有依赖的版本。更新 Pi 时运行 `pi update`。你也可以直接用 npm 安装，此方式不会锁定传递依赖的版本。
-
-```bash
+```powershell
+npm ci --ignore-scripts
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 ```
 
-Pi 需要 Node.js 22.19 或更高版本。macOS、Linux 和 Windows 的安装器可在需要时安装 Node.js。正常通过 npm 安装 Pi 时，无须运行依赖的生命周期脚本。
+已安装 Pi 时可跳过全局安装。若尚未配置模型，先运行 `pi`，在 Pi 中用 `/login` 配置支持的提供方，或按所用提供方配置 API 密钥。退出 Pi 后启动网关。
 
-进入你希望 Pi 工作的目录，再启动 Pi。
-
-```bash
-cd /path/to/project
-pi
+```powershell
+$env:PERSONAL_AGENT_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$piRoot = Join-Path (npm root -g) '@earendil-works/pi-coding-agent'
+$piPackage = Get-Content -Raw (Join-Path $piRoot 'package.json') | ConvertFrom-Json
+$piEntry = Join-Path $piRoot $piPackage.bin.pi
+node apps/personal-agent/src/main.ts --pi-entry $piEntry
 ```
 
-要使用内置支持的 AI 提供方，在 Pi 中运行 `/login` 以关联订阅或配置 API 密钥，然后给 Pi 一个任务。
+打开 [本地 Web 页面](http://127.0.0.1:8795/)，填入当前终端的 `PERSONAL_AGENT_TOKEN`，发送一条普通对话。首次留空会话 ID，之后可用返回的 ID 继续。API 客户端用 `Authorization: Bearer <令牌>` 调用。重启时使用同一数据目录和启动工作目录即可续接。
 
-完整的配置和使用说明见[文档](https://pi.dev/docs/latest)，演示见 [pi.dev](https://pi.dev)。
+要分析本地仓库，启动网关时增加 `--project-repository 'shortlink-main=C:\path\shortlink-main'`，替换为你自己的本地目录。在 Web 选择「通用仓库分析」，填写项目 ID `shortlink-main`，例如问「短链接创建从入口到写库经过哪些方法？请给出源码路径和行号。」同一会话首次使用项目 ID 后会绑定该项目。
 
-## 使用 Nix 运行
+## 当前功能
 
-```bash
-nix run github:earendil-works/pi/stable
+| 能力 | 当前可用的流程 |
+| --- | --- |
+| 会话、事件和定时 | Web 或 HTTP API 对话并续接会话。用 API 提交异步事件、一次性或周期任务，查询结果并确认本地通知。服务重启后可继续处理队列。 |
+| Java 和通用仓库分析 | 在授权目录内搜索、读取源码与 Markdown。Java 研究支持先分析架构、追踪真实调用链、精简代码片段和生成面试总结。启用自适应规划后，子 Agent 按任务依赖执行，发现阻塞或证据缺口时调整后续步骤。干净 Git 仓库的异步研究任务支持断点恢复。 |
+| Repo Coding | 通过异步 API 提交，在独立 Git 工作区内由 Code、Test 和 Review 角色依次实施、选择定向 Maven 测试及审查。审批绑定当前差异，测试后继续执行并按结果调整计划。测试通过后，可用 API 在工作区创建本地提交。编辑范围是 Java 主源码和测试源码。 |
+| 每日 AI / Agent 情报 | 北京时间 09:00 定时运行，也可在 Web 手动触发。GitHub 和 B 站分别最多列出三条。B 站根据视频标题、简介等信息评分，达标项加入当天观看提醒。日报与本地通知按日期去重。 |
+| 求职邮件与日历 | QQ 邮箱以 IMAP IDLE 接收新邮件通知，Pi 分类并提取面试、笔试或测评时间。明确安排写入 Outlook，需核对的邮件进入本地通知。手动创建 Outlook 日程要先批准预览。 |
+| 轨迹与反馈 | 查询 Profile 版本、任务图、动作、观察摘要、用量和质量标注。支持摘要回放和筛选数据，将通过质量门槛的运行导出为 JSONL。 |
+
+B 站需要时可从 Web 打开独立 Chrome 会话手动登录。QQ 邮箱与 Outlook 需要单独配置授权，定时与邮件监听依赖网关持续运行。配置、请求示例和输出见 [应用使用手册](apps/personal-agent/README.md)。
+
+## 五层架构
+
+| 层 | 本仓库当前实现 |
+| --- | --- |
+| 1. 交互接入 | 本地 Web UI 和带 Bearer 令牌的 HTTP API。Web 支持对话、源码分析、日报、长期记忆和日历审批。编码工作流、轨迹导出与进化从 API 操作。 |
+| 2. Always-on Infrastructure | Gateway 接收请求，Session Manager 接续会话。Scheduler 将到期任务写入 Event Inbox，Worker 执行并把通知写入 Outbox。日历与定向测试记录各自的审批状态。 |
+| 3. Adaptive Harness | Memory Engine 管理长期记忆，Context Engine 组织指令与记忆，Planning Engine 和 Workflow Manager 组织任务。Tool Router 限定可用工具，Evaluator 和 Evolution Engine 用反馈与对照结果评估候选策略。 |
+| 4. Pi Agent Runtime | 网关通过 Pi CLI 子进程及工具桥接复用 Pi 的 Agent 循环与模型接口。主会话持久化，子任务和模型对照用独立的临时会话。 |
+| 5. 执行环境与数据 | SQLite 保存事件、审批、记忆、策略和轨迹。Pi 会话与编码工作区保存在本地文件系统。已接入授权仓库只读工具、Java Patch、定向 Maven 测试、B 站 Chrome 搜索和 Outlook。 |
+
+```mermaid
+flowchart LR
+    UI["Web / HTTP API"] --> Gateway
+    Gateway -->|同步消息| Harness["Adaptive Harness"]
+    Gateway -->|异步任务| Inbox["Event Inbox"]
+    Scheduler --> Inbox
+    Inbox --> Worker
+    Worker -->|消息任务| Harness
+    Worker -->|日报| Feeds["GitHub / B 站"]
+    Harness --> Pi["Pi CLI + 授权工具"]
+    Pi -->|同步答复| Gateway
+    Pi -->|异步结果| Worker
+    Worker -->|保存通知| Outbox
+    Harness --> Trace["Trajectory Store"]
+    Trace --> Evolution["Evolution Engine"]
+    Evolution -->|评估通过并批准| Profile["新版 Profile"]
+    Profile -->|后续任务| Harness
 ```
 
-`stable` 指向最新发布版。使用 `nix profile add github:earendil-works/pi/stable` 安装，使用 `nix profile upgrade pi` 更新。要锁定版本，请使用 `github:earendil-works/pi/v1.0.0` 之类的发布标签。要使用 `main` 上尚未发布的改动，请使用 `github:earendil-works/pi`。Nix 会从源码构建 Pi。
+默认数据目录是 `.artifacts/personal-agent/`，可用 `--data-dir` 指定。会话正文落在 `pi-sessions/`，编码任务的差异和本地提交留在 `coding-workspaces/`。
 
-Nix 构建支持 Linux 和 macOS 上的 ARM64 和 x86-64 架构。在本地检出的源码目录中，运行 `nix build .` 即可构建，运行 `nix run .` 即可启动。
+## 记忆与上下文
 
-Nix 采用离线构建，因此随构建产物提供的模型数据来自 `nix/model-catalog.json` 锁定的 pi.dev 模型目录修订版本。运行时，Pi 照常从 pi.dev 读取更新的目录数据并覆盖随附版本。锁定的版本与检出的源码不再匹配时，例如新增提供方或现有提供方支持了新的模型类型，Nix 工作流会更新 `main` 上的锁定版本。手动更新可运行：
+Memory Engine 将长期数据分成用户画像、知识、事件和程序性记忆。仓库任务结束后，模型可从明确偏好、已读源码、已完成结果中提取候选。用户在 Web 核对来源后确认保存。来源引用、摘录和修订历史可用于追查记忆如何形成，任务进行中的状态由检查点管理。
 
-```bash
-npm run update:model-catalog-pin
-```
+每轮开始时，Memory Engine 按项目和任务类型筛选记忆，用 SQLite 全文检索召回，再结合相关性和多样性选取条目。比如分析缓存问题时，可以同时选入缓存过期策略和失效链路，避免相似条目占满预算。Context Engine 将选中的记忆和任务指令组成这轮上下文。Profile 可调记忆条数和估算 Token 预算，默认最多 6 条、3000 Token。
+
+Harness Profile 是一组版本化配置。它按全局、用户、任务、项目、项目与任务组合的顺序合并，具体作用域优先。配置用于证据组织、规划上限、工具名单与调用预算、研究任务并发和回复结构。任务运行时记录实际使用的 Profile，方便解释行为变化。
+
+## Harness Evolution
+
+现有进化通过 API 触发，总体流程是「采集轨迹 → 读取人工反馈 → 生成候选 → 留出评估 → 用户批准后部署」。留出任务是未用于生成策略的独立样本。批准或回滚影响后续任务。
+
+| 路径 | 实际做法 |
+| --- | --- |
+| Java 偏好 | 最近 30 条带反馈的成功运行中，较早 20 条用于统计四项偏好，最近 10 条核对候选是否比当前版本更匹配用户。 |
+| Java 上下文 | 当同项目多次标注缺少证据时，提出优先检索有来源记忆的候选。用固定模型、Git 版本和零工具预算，对比基础上下文、当前记忆和候选策略。 |
+| 仓库研究策略 | 从 Java 或通用仓库研究分别学习。规则结合证据缺失、用户纠正、读取失败和可并行步骤提出候选，用固定源码的独立任务比较回答和工具指标。 |
+
+对照报告记录事实与引用命中、Token、费用和耗时，仓库策略报告还记录工具调用。当前仓库提供评估流程和模拟用例，实际效果需要用本地仓库、人工标注和真实模型跑对照。步骤与接口见 [应用手册的策略进化部分](apps/personal-agent/README.md#java-策略进化)。
 
 ## 软件包
 
-这个单体仓库包含 Pi CLI 及其配套库。
-
-| 软件包 | 说明 |
-|---------|-------------|
-| **[@earendil-works/chord](packages/chord)** | 面向跨进程应用的对象运行时，提供契约、文档、存储、链接、支持热重载的插件、HTTP、worker 以及 Web 和终端客户端 |
-| **[@earendil-works/pi-telemetry](packages/telemetry)** | 与供应商无关的遥测契约、参考适配器、一致性测试和带类型的 schema |
-| **[@earendil-works/pi-ai](packages/ai)** | 统一的多提供方大语言模型 API，支持 OpenAI、Anthropic、Google 等提供方 |
-| **[@earendil-works/pi-durable](packages/durable)** | 支持持久化会话、任务和文档的运行时 |
-| **[@earendil-works/pi-agent-core](packages/agent)** | 支持工具调用和状态管理的代理运行时 |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | 交互式编程代理 CLI |
-| **[@earendil-works/pi-tui](packages/tui)** | 支持差量渲染的终端界面库 |
-
-关于 Slack 和其他聊天工具的自动化与工作流，参见 [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat)。
+| 目录 | 用途 |
+| --- | --- |
+| [`apps/personal-agent`](apps/personal-agent/) | 个人 Agent 应用、网关、Web 页面和应用测试。 |
+| [`packages/coding-agent`](packages/coding-agent/) | Pi CLI、会话存储与扩展接口。应用通过 CLI 调用其运行时。 |
+| [`packages/agent`](packages/agent/) 与 [`packages/ai`](packages/ai/) | Pi 的 Agent 循环、工具调用及多提供方模型接口。 |
+| [`packages/tui`](packages/tui/)、[`packages/durable`](packages/durable/) 与 [`packages/chord`](packages/chord/) | 此单体仓库中的其他 Pi 基础设施，各目录有独立说明。 |
 
 ## 权限与容器化
 
-Pi 没有内置权限系统来限制对文件系统、进程、网络或凭据的访问。默认情况下，Pi 以启动它的用户和进程所拥有的权限运行。
+网关只监听本机回环地址，采用单用户、单进程模式。普通对话禁用工具，仓库研究在绑定的目录内只读，Repo Coding 的 Patch 作用于独立工作区。Maven 测试会在宿主机运行仓库代码，工作区提供源码隔离。源码、选中的长期记忆和待分类邮件正文可能发送给配置的模型，数据目录也包含本地会话记录。
 
-如需更强的隔离，可以在容器或沙箱中运行 Pi。[容器化文档](packages/coding-agent/docs/containerization.md)介绍了三种方式：
-
-- **Gondolin 扩展**。在宿主机保留 `pi` 和提供方认证，将内置工具和 `!` 命令交给本地 Linux 微型虚拟机运行。
-- **Docker**。在本地容器中运行整个 `pi` 进程，提供基本隔离。
-- **OpenShell**。在由策略控制的沙箱中运行整个 `pi` 进程。
+直接运行上游 Pi CLI 时，工具权限与网关不同。有关 Pi CLI 在 Docker、Gondolin 和 OpenShell 下的运行说明，见 [上游容器化文档](packages/coding-agent/docs/containerization.md)。
 
 ## 参与贡献
 
-贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。适用于人与代理的项目规则见 [AGENTS.md](AGENTS.md)。Pi 的长期计划见 [RFC](https://rfc.earendil.com/keyword/pi)。
+先阅读 [AGENTS.md](AGENTS.md) 中的开发和 Git 规则，以及 [CONTRIBUTING.md](CONTRIBUTING.md) 中的上游贡献流程。
 
 ## 开发
 
-```bash
-npm install --ignore-scripts  # 安装所有依赖，跳过生命周期脚本
-npm run build         # 刷新模型数据，再构建所有包
-npm run build:offline # 使用现有模型数据重新构建，无须联网
-npm run check         # 检查代码规范、格式和类型
-./test.sh            # 运行测试，缺少 API 密钥时跳过依赖大语言模型的测试
-./pi-test.sh         # 从源码运行 pi，可从任意目录执行
+在仓库根目录执行。
+
+```powershell
+npm ci --ignore-scripts
+npm run check
+node --test --test-concurrency=1 apps/personal-agent/test/*.test.ts
 ```
 
-### 在单体仓库外使用本地包
+应用测试使用模拟 Pi 子进程或测试适配器。验证真实 B 站、QQ 邮箱和 Outlook 接入需要本地安装、网络和授权。需要从本仓库源码构建 Pi CLI 时，使用 `npm run build`，再将 `--pi-entry` 指向 `packages/coding-agent/dist/bundle/cli.js`。已准备模型数据时也可用 `npm run build:offline`。
 
-将所有公开发布的包打包为同一组本地产物。
+### 使用 Nix 运行 Pi CLI
 
-```bash
-npm run pack:packages -- --out .artifacts/pi-packages
-```
+在支持 Nix 的系统中，可用 `nix run .` 从当前源码启动 Pi CLI。要运行个人 Agent，仍需按快速开始启动应用网关。构建定义见 [flake.nix](flake.nix)。
 
-此命令会在构建 `pi-ai` 之前刷新模型数据。如果模型数据已准备好，可传入 `--offline-model-data`，以免访问网络。
+### 软件供应链与发布工具
 
-接着配置外部项目，使其使用所需的软件包，并从同一组产物中解析所有 Pi 依赖。默认使用 npm。
+依赖以 [package-lock.json](package-lock.json) 为准，安装时使用 `--ignore-scripts`。`npm run check` 包含版本锁定和依赖声明检查。上游的本地包打包和独立二进制构建入口见 [打包脚本](scripts/pack-packages.mjs)与[二进制构建脚本](scripts/build-binaries.sh)。
 
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-durable \
-  --package @earendil-works/pi-agent-core
-cd ../my-project
-npm install --ignore-scripts
-```
+## 路线图
 
-如果外部项目使用 pnpm，请将 `--consumer` 指向该项目的工作区根目录。
-
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-agent-core \
-  --package-manager pnpm
-cd ../my-project
-pnpm install --ignore-scripts
-```
-
-每个直接依赖都要传入一次 `--package`。该命令会更新外部项目的 `package.json`，写入由内容寻址的本地 `file:` 引用。传递依赖的覆盖配置会写入 `package.json`（npm）或 `pnpm-workspace.yaml`（pnpm）。安装或更新外部项目期间，需保留产物目录供项目访问。修改 Pi 源码后，重新运行打包与配置这两条命令。
-
-## 从发布源码构建独立二进制程序
-
-GitHub 发布版包含带版本号的源码归档，其校验值记录于该发布版的 `SHA256SUMS` 文件中。解压后，运行构建官方独立二进制程序所用的脚本。
-
-```bash
-VERSION="<release-version>"
-tar -xzf "pi-${VERSION}-source.tar.gz"
-cd "pi-${VERSION}"
-./scripts/build-binaries.sh --offline-model-data --platform linux-x64 --out "$PWD/out"
-```
-
-归档包含发布版的模型数据和预编译的原生组件。`--offline-model-data` 会使用归档里的模型数据，跳过提供方目录刷新。脚本会安装依赖并构建可执行文件及其运行时资源。如果依赖已准备好，可以传入 `--skip-install`。
-
-## 软件供应链安全
-
-npm 依赖变更按代码变更审查。
-
-- 外部直接依赖锁定到确切版本。内部工作区包继续使用版本范围。
-- `.npmrc` 设置 `save-exact=true` 和 `min-release-age=2`，避免 npm 解析依赖时选用当天发布的版本。
-- 依赖以 `package-lock.json` 为准。除非设置 `PI_ALLOW_LOCKFILE_CHANGE=1`，否则提交前钩子会拦截锁文件提交，防止误提交。
-- `npm run check` 验证直接依赖是否锁定、导入是否兼容原生 TypeScript，以及生成的 coding-agent 安装锁文件是否正确。
-- pi.dev 安装器使用从根锁文件生成的 `packages/coding-agent/install-lock/` 进行安装，以锁定传递依赖的版本。npm 包不锁定传递依赖。
-- 本地对发布产物的冒烟测试和 npm 发布使用同一个 tarball 打包工具。npm 直接发布已经验证的 tarball，无须重新打包工作区目录。
-- 本地安装发布版、按文档通过 npm 安装，以及运行 `pi update --self` 时，只要支持，就使用 `--ignore-scripts`。
-- CI 用 `npm ci --ignore-scripts` 安装依赖。定时运行的 GitHub 工作流执行 `npm audit --omit=dev` 和 `npm audit signatures --omit=dev`。
-- 生成安装锁文件时，会用明确的允许列表控制依赖的生命周期脚本。带有生命周期脚本的新依赖必须先通过审查，才能通过检查。
-
-## 分享你的开源编程代理会话
-
-如果你用 Pi 或其他编程代理参与开源项目，欢迎分享会话。
-
-公开的开源项目会话记录包含实际任务、工具使用、失败与修复过程，可以弥补简化基准测试的局限，帮助改进编程代理。
-
-完整说明见[这篇 X 帖子](https://x.com/badlogicgames/status/2037811643774652911)。
-
-发布会话可使用 [`badlogic/pi-share-hf`](https://github.com/badlogic/pi-share-hf)，配置说明见该项目的 README.md。你只需要一个 Hugging Face 账号、Hugging Face CLI 和 `pi-share-hf`。
-
-还可以观看[这段视频](https://x.com/badlogicgames/status/2041151967695634619)，了解我是如何发布 `pi-mono` 会话的。
-
-我定期在以下位置发布自己使用 `pi-mono` 的工作会话。
-
-- [Hugging Face 上的 badlogicgames/pi-mono](https://huggingface.co/datasets/badlogicgames/pi-mono)
+后续重点包括记忆冲突与过期治理、语义向量检索、整个模型上下文窗口的预算管理，以及真实仓库对照实验。Desktop、Telegram、PostgreSQL、Redis、通用 Terminal / MCP 工具和编码任务策略自动学习也属于后续范围。五层目标及阶段验收见 [设计路线图](apps/personal-agent/ROADMAP.md#阶段和验收)。
 
 ## 许可证
 
-MIT
-
-<p align="center">
-  <a href="https://pi.dev">pi.dev</a> 域名由下方的 exe.dev 捐赠。
-  <br /><br />
-  <a href="https://exe.dev"><img src="packages/coding-agent/docs/images/exy.png" alt="吉祥物 Exy" width="48" /><br />exe.dev</a>
-</p>
+[MIT](LICENSE)。本仓库基于 Pi，保留上游的软件包及许可声明。

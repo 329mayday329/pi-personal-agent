@@ -1300,21 +1300,29 @@ test("replans a repository DAG after a subagent cannot support its finding", asy
 	const calls: string[] = [];
 	const plans: string[] = [];
 	const delegate: DelegateRuntime = async ({ role, message, tools }) => {
-		const input = JSON.parse(message) as { cause?: string; task?: { id: string }; dependencies?: { taskId: string }[]; findings?: unknown[] };
+		const input = JSON.parse(message) as {
+			planning?: { cause: string };
+			currentTask?: { taskId: string; objective: string };
+			dependencies?: { taskId: string }[];
+			completedSteps?: { taskId: string }[];
+			evidenceReferences?: string[];
+		};
 		if (role === "planner") {
 			assert.equal(tools, undefined);
-			assert.ok(input.cause);
-			plans.push(input.cause);
-			return JSON.stringify({ tasks: input.cause === "initial" ? [entry, expired, oldSummary] : [alternative, summary] });
+			assert.ok(input.planning?.cause);
+			plans.push(input.planning.cause);
+			return JSON.stringify({ tasks: input.planning.cause === "initial" ? [entry, expired, oldSummary] : [alternative, summary] });
 		}
 		if (role === "reviewer") {
 			assert.equal(tools, undefined);
-			assert.equal(input.findings?.length, 3);
+			assert.equal(input.completedSteps?.length, 3);
+			assert.ok(input.evidenceReferences?.some((reference) => reference === "Cache.java:2: ttl = 60"));
+			assert.equal(input.evidenceReferences?.some((reference) => reference.includes("ttl = 999")), false);
 			return '{"kind":"accepted"}';
 		}
-		assert.ok(input.task);
+		assert.ok(input.currentTask);
 		assert.ok(tools);
-		const { id } = input.task;
+		const { taskId: id } = input.currentTask;
 		calls.push(id);
 		if (calls.length === 2) started.resolve();
 		if (id === "entry" || id === "wrong-ttl") await release.promise;

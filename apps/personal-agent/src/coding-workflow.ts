@@ -1,12 +1,13 @@
 // Plans and runs repository coding through durable Code, Test and Review steps.
 
 import { createHash } from "node:crypto";
-import type { CodingTaskStore, CodingPlan } from "./coding-task-store.ts";
+import type { CodingTaskStore, CodingPlan, CodingStep } from "./coding-task-store.ts";
 import { selectionOf } from "./coding-tests.ts";
 import type { CodingWorkspace } from "./coding-workspace.ts";
 import { type DelegateRequest, type DelegateRuntime } from "./adaptive-workflow.ts";
 import { TokenBudgetManager, type ContextBudgetPolicy } from "./context-budget.ts";
 import { ContextCompressor, type ContextCompressionPolicy } from "./context-compressor.ts";
+import { createContextSummary, type ContextSummary, type ContextSummaryStep } from "./context-summary.ts";
 import {
 	contextPacketMetadata, deriveContextPacket, renderContextPacket, renderContextRequest,
 	type ContextBlockKind, type ContextPacket,
@@ -53,7 +54,7 @@ type CodingPhaseContext = {
 	phase: "planning" | "execution" | "testing" | "review";
 	taskRevision: number;
 	baseBlockKinds: readonly ContextBlockKind[];
-	state: string;
+	state: ContextSummary;
 	evidence?: string;
 };
 
@@ -110,7 +111,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			taskRevision: phase.taskRevision,
 			baseBlockKinds: phaseAware ? phase.baseBlockKinds : ALL_CONTEXT_BLOCK_KINDS,
 			blocks: [
-				{ kind: "task_state", placement: "system", content: phaseAware ? `${instructions}\n${phase.state}` : instructions },
+				{ kind: "task_state", placement: "system", content: phaseAware ? `${instructions}\n${JSON.stringify(phase.state)}` : instructions },
 				...(phaseAware && phase.evidence !== undefined ? [{ kind: "evidence" as const, format: "code" as const,
 					content: phase.evidence }] : []),
 			],
@@ -137,19 +138,28 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const nextRevision = revision + 1;
 			const parent = input.trace.checkpoint().nextId - 1;
 			const started = Date.now();
-			const plannerState = {
+			const plannerSteps = completed().map(contextStepSummary);
+			const plannerState = createContextSummary({
+				taskGoal: input.goal,
 				phase: "planning",
-				cause,
-				completed: completed().map(({ id, role, objective, result }) => ({ id, role, objective, result })),
-				feedback,
-				executed: [...executed()],
-				remainingBudget: input.policy.maxTasks - executed().size,
-			};
+				completedSteps: plannerSteps,
+				verifiedFindings: plannerSteps.filter(({ verified }) => verified).map(contextFinding),
+				evidenceReferences: plannerSteps.flatMap(({ evidenceReferences }) => evidenceReferences),
+				unresolvedIssues: [
+					...(latest?.steps.filter(({ status }) => status === "blocked")
+						.map(({ id, result }) => `${id}: ${resultReason(result, "需要重新规划。")}`) ?? []),
+					...feedback.map((result) => resultReason(result, "需要重新规划。")),
+				],
+				nextActions: latest?.steps.filter(({ status }) => status === "pending")
+					.map(({ id, role, objective }) => `${id}（${role}）：${objective}`) ?? [],
+				importantConstraints: ["保留已验证步骤，不得重用已经执行的任务 ID。", "新结论必须附带可核验的证据引用。"],
+				planning: { cause, executed: [...executed()], remainingBudget: input.policy.maxTasks - executed().size },
+			});
 			const output = await request("planner", {}, PLAN, parent, {
 				phase: "planning",
 				taskRevision: nextRevision,
 				baseBlockKinds: ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"],
-				state: JSON.stringify(plannerState),
+				state: plannerState,
 			}).catch(() => "");
 			const graph = codingTaskGraphOf(output, new Set(completed().map(({ id }) => id)), executed(),
 				input.policy.maxTasks - executed().size);
@@ -201,14 +211,28 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 			const prompt = step.role === "code" ? CODE : step.role === "test" ? TEST : REVIEW;
 			const role = step.role === "code" ? "coder" : step.role === "test" ? "test_designer" : "code_reviewer";
 			const allowedTools = roleTools(input.tools, step.role, parent);
-			const completedSteps = completed().map(({ id, role, result }) => ({ id, role, result }));
+			const completedSteps = completed().map(contextStepSummary);
 			const phase = step.role === "code" ? "execution" : step.role === "test" ? "testing" : "review";
-			const roleState = {
+			const roleState = createContextSummary({
+				taskGoal: input.goal,
 				phase,
-				task: { id: step.id, objective: step.objective },
-				completed: completedSteps,
+				completedSteps,
+				verifiedFindings: completedSteps.filter(({ verified }) => verified).map(contextFinding),
+				evidenceReferences: [
+					`workspace:${treeRevision}`,
+					...completedSteps.flatMap(({ evidenceReferences }) => evidenceReferences),
+				],
+				unresolvedIssues: plan.steps.filter(({ status }) => status === "blocked")
+					.map(({ id, result }) => `${id}: ${resultReason(result, "尚有步骤未解决。")}`),
+				nextActions: plan.steps.filter(({ status }) => status === "pending" || status === "running")
+					.map(({ id, role, objective }) => `${id}（${role}）：${objective}`),
+				importantConstraints: [
+					"当前补丁和测试结果必须对应同一工作区版本。",
+					"未验证的结果不能标记为已验证。",
+				],
 				workspaceRevision: treeRevision,
-			};
+				taskRevision: plan.revision,
+			});
 			const baseBlockKinds: readonly ContextBlockKind[] = step.role === "code"
 				? ["system_policy", "user_request", "harness_profile", "memories", "evidence", "conversation"]
 				: ["system_policy", "user_request", "harness_profile", "memories", "conversation"];
@@ -221,7 +245,7 @@ export async function runCodingWorkflow(input: CodingWorkflowInput): Promise<Cod
 				phase,
 				taskRevision: plan.revision,
 				baseBlockKinds,
-				state: JSON.stringify(roleState),
+				state: roleState,
 				...(evidence === undefined ? {} : { evidence }),
 			}, allowedTools).catch(() => "");
 			const result = modelObject(output);
@@ -324,6 +348,47 @@ function roleGraphOf(tasks: CodingPlanTask[], completed: CodingPlanTask[]): bool
 		tasks.filter(({ role }) => role === "review").every(({ dependsOn }) => dependsOn.some((id) => roles.get(id) === "test"));
 }
 
+function contextStepSummary(step: CodingStep): ContextSummaryStep {
+	const kind = resultKind(step.result);
+	const testOutcome = stringProperty(step.result, "outcome");
+	const summary = summaryOf(step.result) ?? (testOutcome === undefined ? undefined : "测试结果：" + testOutcome) ??
+		(step.status === "blocked" ? resultReason(step.result) : undefined);
+	const workspaceRevision = stringProperty(step.result, "revision");
+	const digest = resultDigest(step.result);
+	const testId = stringProperty(step.result, "testId");
+	const selection = selectionReference(step.result);
+	const evidenceReferences = [
+		...(step.inputRevision === null ? [] : ["workspace:" + step.inputRevision]),
+		...(workspaceRevision === undefined ? [] : ["workspace:" + workspaceRevision]),
+		...(digest === undefined ? [] : ["test:" + digest]),
+		...(testId === undefined ? [] : ["test-id:" + testId]),
+		...(selection === undefined ? [] : [selection]),
+	];
+	return {
+		taskId: step.id,
+		role: step.role,
+		status: step.status,
+		outcome: testOutcome ?? kind ?? step.status,
+		objective: step.objective,
+		verified: (step.role === "test" && testOutcome === "passed") || (step.role === "review" && kind === "accepted"),
+		...(summary === undefined ? {} : { summary }),
+		evidenceReferences,
+	};
+}
+
+function contextFinding(step: ContextSummaryStep): string {
+	return step.taskId + "（" + step.role + "）：" + (step.summary ?? step.outcome);
+}
+
+function selectionReference(value: unknown): string | undefined {
+	if (value === null || typeof value !== "object" || !("selection" in value)) return undefined;
+	const selection = value.selection;
+	if (selection === null || typeof selection !== "object") return undefined;
+	const module = stringProperty(selection, "module");
+	const test = stringProperty(selection, "test");
+	return module === undefined || test === undefined ? undefined : "test-selection:" + module + ":" + test;
+}
+
 function summaryOf(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, 1_200) : undefined;
 }
@@ -337,9 +402,9 @@ function resultSummary(value: unknown): string {
 		? value.summary : "代码差异和定向测试已完成审查。";
 }
 
-function resultReason(value: Record<string, unknown> | undefined, fallback = "Agent 未返回可执行结果。"): string {
-	return value !== undefined && typeof value.reason === "string" && value.reason.trim() !== ""
-		? value.reason.trim().slice(0, 600) : fallback;
+function resultReason(value: unknown, fallback = "Agent 未返回可执行结果。"): string {
+	return value !== null && typeof value === "object" && "reason" in value && typeof value.reason === "string" &&
+		value.reason.trim() !== "" ? value.reason.trim().slice(0, 600) : fallback;
 }
 
 function resultDigest(value: unknown): string | undefined {

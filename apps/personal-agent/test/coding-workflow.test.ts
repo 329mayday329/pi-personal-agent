@@ -97,7 +97,6 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 			reviewCalls++;
 			assert.ok(tools);
 			assert.equal(tools.names.includes(CODING_PATCH_APPLY), false);
-			assert.match(runtimeContext, /"outcome":"passed"/);
 			assert.match((await tools.invoke(CODING_DIFF, {})).text, /return 2/);
 			return JSON.stringify({ kind: "accepted", summary: "补丁正确且定向测试通过。" });
 		}
@@ -159,6 +158,13 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	assert.match(testContext.message, /return 2/);
 	assert.doesNotMatch(testContext.message, /原始源码/);
 	assert.match(reviewContext.context, /passed/);
+	assert.match(reviewContext.context, /"taskGoal"/);
+	assert.match(reviewContext.context, /"completedSteps"/);
+	assert.match(reviewContext.context, /"verifiedFindings"/);
+	assert.match(reviewContext.context, /"evidenceReferences"/);
+	assert.match(reviewContext.context, /"unresolvedIssues"/);
+	assert.match(reviewContext.context, /"nextActions"/);
+	assert.match(reviewContext.context, /"importantConstraints"/);
 	assert.match(reviewContext.message, /return 2/);
 	assert.notEqual(plannerContext.context, codeContext.context);
 	assert.notEqual(codeContext.context, testContext.context);

@@ -197,7 +197,7 @@ export function contextHashOf(packet: Pick<ContextPacket,
 		hash.update(`${value.length}:${value}`);
 	}
 	for (const block of packet.blocks) {
-		for (const value of [block.kind, block.sourceRef ?? "", block.sourceVersion ?? "", block.contentHash,
+		for (const value of [block.kind, block.format ?? "", block.sourceRef ?? "", block.sourceVersion ?? "", block.contentHash,
 			block.priority.toString(), block.required ? "1" : "0", block.placement]) {
 			hash.update(`${value.length}:${value}`);
 		}

@@ -1,7 +1,9 @@
 // Records workflow steps using summaries that exclude prompt, source and tool contents.
 
 import { createHash } from "node:crypto";
-import type { ContextBlockKind, ContextPacketMetadata, ContextPhase } from "./context-packet.ts";
+import type {
+	ContextBlockFormat, ContextBlockKind, ContextBlockPlacement, ContextPacketMetadata, ContextPhase,
+} from "./context-packet.ts";
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import type { CodingRole } from "./task-graph.ts";
 import type { RetrievalRoute } from "./retrieval-router.ts";
@@ -26,9 +28,13 @@ type PlanEvent =
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 export type ContextBlockVersion = {
 	kind: ContextBlockKind;
+	format?: ContextBlockFormat;
 	sourceRef?: string;
 	sourceVersion?: string;
 	contentHash: string;
+	priority: number;
+	required: boolean;
+	placement: ContextBlockPlacement;
 };
 export type ContextRefreshReport = {
 	disposition: "cold" | "hit" | "partial" | "miss";
@@ -227,18 +233,23 @@ function contextCheckpointOf(
 	memories: readonly MemoryChoice[],
 	previous?: ContextCheckpoint,
 ): ContextCheckpoint {
-	const blocks = packet.blocks.map(({ kind, sourceRef, sourceVersion, contentHash }): ContextBlockVersion => ({
+	const blocks = packet.blocks.map(({ kind, format, sourceRef, sourceVersion, contentHash, priority, required, placement }): ContextBlockVersion => ({
 		kind,
+		...(format === undefined ? {} : { format }),
 		...(sourceRef === undefined ? {} : { sourceRef }),
 		...(sourceVersion === undefined ? {} : { sourceVersion }),
 		contentHash,
+		priority,
+		required,
+		placement,
 	}));
 	const unmatched = [...(previous?.blocks ?? [])];
 	const unchangedBlocks: ContextBlockKind[] = [];
 	const refreshedBlocks: ContextBlockKind[] = [];
 	for (const block of blocks) {
-		const index = unmatched.findIndex((prior) => prior.kind === block.kind && prior.sourceRef === block.sourceRef &&
-			prior.sourceVersion === block.sourceVersion && prior.contentHash === block.contentHash);
+		const index = unmatched.findIndex((prior) => prior.kind === block.kind && prior.format === block.format &&
+			prior.sourceRef === block.sourceRef && prior.sourceVersion === block.sourceVersion && prior.contentHash === block.contentHash &&
+			prior.priority === block.priority && prior.required === block.required && prior.placement === block.placement);
 		if (index === -1) refreshedBlocks.push(block.kind);
 		else {
 			unchangedBlocks.push(block.kind);

@@ -95,6 +95,21 @@ test("derives a phase packet from shared blocks and phase-specific evidence", ()
 	assert.equal(contextPacketMetadata(packet).blocks.some((block) => "content" in block), false);
 });
 
+test("includes block format in the context fingerprint", () => {
+	const text = createContextPacket({
+		sessionId: "session-format-fingerprint",
+		phase: "execution",
+		blocks: [{ kind: "evidence", content: "same evidence" }],
+	});
+	const log = createContextPacket({
+		sessionId: "session-format-fingerprint",
+		phase: "execution",
+		blocks: [{ kind: "evidence", format: "log", content: "same evidence" }],
+	});
+
+	assert.notEqual(text.contextHash, log.contextHash);
+});
+
 test("stores context versions in the run checkpoint and reports block refreshes", () => {
 	const trace = new RunTrace([{ id: "memory-1", version: 2, kind: "semantic", reasons: ["same_project"] }], []);
 	const base = createContextPacket({
@@ -176,4 +191,32 @@ test("stores context versions in the run checkpoint and reports block refreshes"
 	assert.equal(contextStep?.kind, "context");
 	if (contextStep?.kind !== "context") assert.fail();
 	assert.deepEqual(contextStep.checkpoint, refreshed);
+});
+
+test("refresh tracking notices block format and rendering policy changes", () => {
+	const trace = new RunTrace([], []);
+	const base = createContextPacket({
+		sessionId: "session-block-policy-refresh",
+		phase: "execution",
+		blocks: [
+			{ kind: "system_policy", content: "policy" },
+			{ kind: "evidence", format: "code", content: "same evidence", priority: 60, placement: "request" },
+		],
+	});
+	trace.setContextPacket(contextPacketMetadata(base));
+	const changed = createContextPacket({
+		sessionId: "session-block-policy-refresh",
+		phase: "execution",
+		blocks: [
+			{ kind: "system_policy", content: "policy" },
+			{ kind: "evidence", format: "log", content: "same evidence", priority: 61, required: true, placement: "system" },
+		],
+	});
+	trace.setContextPacket(contextPacketMetadata(changed));
+	const refresh = trace.checkpoint().context?.refresh;
+
+	assert.ok(refresh);
+	assert.equal(refresh.disposition, "partial");
+	assert.deepEqual(refresh.refreshedBlocks, ["evidence"]);
+	assert.ok(refresh.unchangedBlocks.includes("system_policy"));
 });

@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { devNull } from "node:os";
 import { join, resolve, sep } from "node:path";
 import {
@@ -13,9 +13,20 @@ import { ToolRouter } from "./tool-router.ts";
 const MAX_SOURCE = 128 * 1024;
 const SOURCE_PATH = /^(?:[A-Za-z0-9_$-][A-Za-z0-9_$.\-]*\/)*src\/(?:main|test)\/java\/(?:[A-Za-z0-9_$-]+\/)*[A-Za-z0-9_$-]+\.java$/;
 const SKIP = new Set([".git", ".idea", ".work", ".artifacts", "node_modules", "target", "dist", "build", "__pycache__", ".venv"]);
+const SENSITIVE_FILE = /^\.env(?:\.|$)|\.(?:pem|key|p12|jks)$/i;
+const CREDENTIAL_PATTERNS = [
+	/-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/,
+	/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
+	/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+	/\bsk-ant-[A-Za-z0-9_-]{20,}\b/,
+];
 const WORKSPACE_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
-export type WorkspaceReference = { id: string; baseline: string; projectId: string; source: "git" | "snapshot" };
+export type WorkspaceReference = { id: string; baseline: string; projectId: string } & (
+	{ source: "git"; sourceRevision?: string } | { source: "snapshot" }
+);
 type Patch = { id: string; path: string; original: string | null; contents: string };
 
 export class CodingWorkspaces {
@@ -44,21 +55,28 @@ export class CodingWorkspaces {
 		await mkdir(staging, { mode: 0o700 });
 		try {
 			const gitBacked = await fileInfo(join(source, ".git")) !== undefined;
+			let sourceRevision: string | undefined;
+			let copied: string[];
 			if (gitBacked) {
-				const revision = (await workspaceGit(source, ["rev-parse", "--verify", "HEAD"])).trim();
-				await workspaceGit(staging, ["clone", "--no-local", "--no-checkout", "--template=", "--", source, tree]);
-				await workspaceGit(tree, ["checkout", "--detach", revision]);
-				await workspaceGit(tree, ["remote", "remove", "origin"]);
+				sourceRevision = (await workspaceGit(source, ["rev-parse", "--verify", "HEAD"])).trim();
+				const sourceTree = join(staging, "source");
+				await workspaceGit(staging, ["clone", "--no-local", "--no-checkout", "--depth=1", "--template=", "--", source, sourceTree]);
+				await workspaceGit(sourceTree, ["checkout", "--detach", sourceRevision]);
+				await mkdir(tree);
+				copied = await copySnapshot(sourceTree, tree);
+				await rm(sourceTree, { recursive: true });
 			} else {
 				await mkdir(tree);
-				const copied = await copySnapshot(source, tree);
-				await workspaceGit(tree, ["init", "--initial-branch=baseline", "--template="]);
-				await workspaceGit(tree, ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
-					copied.map((path) => `:(literal)${path}\0`).join(""));
-				await workspaceGit(tree, ["commit", "--no-gpg-sign", "-m", "保存源代码基线"]);
+				copied = await copySnapshot(source, tree);
 			}
+			await workspaceGit(tree, ["init", "--initial-branch=baseline", "--template="]);
+			await workspaceGit(tree, ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+				copied.map((path) => `:(literal)${path}\0`).join(""));
+			await workspaceGit(tree, ["commit", "--no-gpg-sign", "-m", "保存经过筛选的源代码基线"]);
 			const baseline = (await workspaceGit(tree, ["rev-parse", "--verify", "HEAD"])).trim();
-			const ref: WorkspaceReference = { id, projectId, baseline, source: gitBacked ? "git" : "snapshot" };
+			const ref: WorkspaceReference = sourceRevision === undefined
+				? { id, projectId, baseline, source: "snapshot" }
+				: { id, projectId, baseline, source: "git", sourceRevision };
 			await writeFile(join(staging, "workspace.json"), JSON.stringify(ref), { flag: "wx" });
 			await rename(staging, directory);
 			return new CodingWorkspace(join(directory, "repository"), ref);
@@ -220,7 +238,7 @@ async function copySnapshot(source: string, target: string): Promise<string[]> {
 	while (directories.length > 0) {
 		const directory = directories.pop()!;
 		for (const entry of await readdir(join(source, directory), { withFileTypes: true })) {
-			if (SKIP.has(entry.name) || /^\.env(?:\.|$)|\.(?:pem|key|p12|jks)$/i.test(entry.name)) continue;
+			if (SKIP.has(entry.name) || SENSITIVE_FILE.test(entry.name)) continue;
 			const path = join(directory, entry.name);
 			if (entry.isDirectory()) {
 				await mkdir(join(target, path));
@@ -228,9 +246,15 @@ async function copySnapshot(source: string, target: string): Promise<string[]> {
 			} else if (entry.isFile()) {
 				const info = await lstat(join(source, path));
 				if (!info.isFile()) continue;
-				bytes += info.size;
+				if (files.length === 15_000 || bytes + info.size > 256 * 1024 * 1024) throw new Error("coding_snapshot_limit");
+				const contents = await readFile(join(source, path));
+				const text = contents.includes(0) ? undefined : contents.toString("utf8");
+				if (text !== undefined && CREDENTIAL_PATTERNS.some((pattern) => pattern.test(text))) {
+					throw new Error(`coding_snapshot_secret_detected:${path}`);
+				}
+				bytes += contents.byteLength;
 				if (files.length === 15_000 || bytes > 256 * 1024 * 1024) throw new Error("coding_snapshot_limit");
-				await copyFile(join(source, path), join(target, path));
+				await writeFile(join(target, path), contents);
 				files.push(path.split(sep).join("/"));
 			}
 		}

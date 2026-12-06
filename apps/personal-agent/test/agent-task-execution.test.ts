@@ -49,6 +49,25 @@ test("aggregates execution cost, latency, and tools for each task grouping", asy
 	assert.equal(report.summary.byDifficulty.advanced?.totalTokens, 10);
 });
 
+test("applies the same finite tool-call budget to every baseline attempt", async () => {
+	let rejected = 0;
+	const run: EvaluationRuntime = async (_model, _message, _context, _onUsage, tools) => {
+		assert.ok(tools);
+		for (let call = 0; call < 3; call++) {
+			const result = await tools.invoke(REPO_SEARCH, { query: "cacheTtlSeconds" });
+			if (result.isError === true) rejected++;
+		}
+		return "Cache TTL is 60 seconds [src/config.ts:1].";
+	};
+	const singleCaseSuite: AgentTaskBenchmarkSuite = { ...suite, cases: [cases[0]!] };
+	const report = await runAgentTaskBenchmark(singleCaseSuite,
+		{ provider: "mock", model: "fixture", split: "test", repetitions: 1, maxToolCalls: 1 }, [snapshots[0]!], run);
+
+	assert.equal(rejected, 2);
+	assert.equal(report.summary.toolCalls, 3);
+	assert.equal(report.summary.toolFailures, 2);
+});
+
 function benchmarkCase(
 	id: string,
 	projectId: string,

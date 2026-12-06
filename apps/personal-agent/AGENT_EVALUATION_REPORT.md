@@ -76,7 +76,9 @@ Runner 的 `harnessVariant` 为 `baseline`、`profileVersion` 为 `null`，且�
 
 ## 8. Harness 集成与模块消融
 
-H1–H5 生产 Harness 对照实验：未测量。现有 Repository Runner 不经过 `createWorkflow`。需要独立实现隔离的 Harness 评测接入后，再比较 Memory、Planning、Context 和候选 Profile；不能把现有外部 Runner 结果当作此对照。
+H1–H5 的隔离执行器已实现：H0 复用 Repository Research Runner，H1–H5 调用生产 `createWorkflow`。每个任务和实验组使用独立内存、会话、轨迹与 Profile；每份项目版本的只读源码快照在单次评测中只物化一次，并由各组复用。Mock 集成测试验证了记忆开关、Adaptive Planner / Subagent / Reviewer 调用，以及固定只读工具权限、每题 24 次工具预算和并行度上限。
+
+真实模型 H0–H5 对照结果：未测量。当前工作区缺少真实任务集和两个源码目录。执行器目前仅接受 `repo-research` 任务，不把跨会话记忆类别混入仓库研究对照；后续应使用独立 Memory Evaluation Suite。
 
 ## 9. 异步执行、恢复与安全可靠性
 
@@ -92,7 +94,7 @@ Baseline / Candidate 配对实验：未测量。没有从经人工审核的轨�
 
 ## 12. 验证结果、失败项与限制
 
-- `node --test test/agent-task-execution.test.ts test/agent-task-evaluator.test.ts`：3 项通过，0 项失败；使用 Mock Runtime。
+- `node --test test/agent-task-harness-execution.test.ts test/agent-task-execution.test.ts test/agent-task-evaluator.test.ts`：6 项通过，0 项失败；使用 Mock Runtime。
 - `npm run check`：TypeScript 等前置检查完成；最终 `check:browser-smoke` 因当前环境拒绝访问父目录而失败，日志为 `Cannot read directory "..": Access is denied`，随后无法解析 `scripts/browser-smoke-entry.ts`。
 - 真实任务预检未运行：任务集 JSON 和两份源码目录当前不可用。
 - Pi / Provider Smoke Test、真实 Train / Validation / Test、人工复核、Harness 消融、可靠性与 Evolution 对照均未测量。

@@ -11,11 +11,12 @@ import type { EvaluationModel, EvaluationRuntime } from "./pi-runtime.ts";
 import type { AgentTaskEvaluationReport } from "./agent-task-report.ts";
 import type { AgentTaskAnswerArtifact, AgentTaskPinnedProjectSnapshot } from "./agent-task-suite-runner.ts";
 import { evaluateAgentTaskSuite } from "./agent-task-suite-runner.ts";
-import type { ModelUsage, TurnTools } from "./runtime-tools.ts";
+import { toolError, type ModelUsage, type TurnTools } from "./runtime-tools.ts";
 
 export type AgentTaskExecutionInput = EvaluationModel & {
 	split: BenchmarkSplit;
 	repetitions: number;
+	maxToolCalls?: number | null;
 };
 
 export type AgentTaskExecutionAttempt = {
@@ -119,7 +120,7 @@ export async function runAgentTaskBenchmark(
 				continue;
 			}
 			const toolUsage: ToolUsage = { calls: 0, failures: 0, elapsedMs: 0 };
-			const tools = measuredTools(createAgentTaskBenchmarkTools(benchmark.category, snapshot), toolUsage);
+			const tools = measuredTools(createAgentTaskBenchmarkTools(benchmark.category, snapshot), toolUsage, input.maxToolCalls ?? null);
 			const usage: ModelUsage[] = [];
 			const started = performance.now();
 			try {
@@ -194,12 +195,19 @@ export async function runAgentTaskBenchmark(
 		},
 		attempts,
 		trials,
-		summary: {
-			...summarizeAttempts(attempts),
-			byProject: breakdown(attempts, ({ projectId }) => projectId),
-			byCategory: breakdown(attempts, ({ category }) => category),
-			byDifficulty: breakdown(attempts, ({ difficulty }) => difficulty),
-		},
+		summary: summarizeAgentTaskExecutionAttempts(attempts),
+	};
+}
+
+/** Aggregates execution cost, latency, tools, and task strata for a benchmark run. */
+export function summarizeAgentTaskExecutionAttempts(
+	attempts: readonly AgentTaskExecutionAttempt[],
+): AgentTaskExecutionSummary {
+	return {
+		...summarizeAttempts(attempts),
+		byProject: breakdown(attempts, ({ projectId }) => projectId),
+		byCategory: breakdown(attempts, ({ category }) => category),
+		byDifficulty: breakdown(attempts, ({ difficulty }) => difficulty),
 	};
 }
 
@@ -239,11 +247,17 @@ function breakdown(
 	return aggregates;
 }
 
-function measuredTools(tools: TurnTools, usage: ToolUsage): TurnTools {
+function measuredTools(tools: TurnTools, usage: ToolUsage, maxToolCalls: number | null): TurnTools {
+	let chargedCalls = 0;
 	return {
 		names: tools.names,
 		invoke: async (name, args, traceParent) => {
 			usage.calls++;
+			if (maxToolCalls !== null && chargedCalls >= maxToolCalls) {
+				usage.failures++;
+				return toolError("本轮工具调用预算已用完。");
+			}
+			chargedCalls++;
 			const started = performance.now();
 			try {
 				const result = await tools.invoke(name, args, traceParent);
@@ -259,7 +273,8 @@ function measuredTools(tools: TurnTools, usage: ToolUsage): TurnTools {
 	};
 }
 
-function taskMessage(benchmark: AgentTaskBenchmarkSuite["cases"][number]): string {
+/** Formats one benchmark task with its constraints and evidence requirements. */
+export function taskMessage(benchmark: AgentTaskBenchmarkSuite["cases"][number]): string {
 	return [
 		`任务 ID：${benchmark.id}`,
 		`任务：${benchmark.prompt}`,

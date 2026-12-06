@@ -29,6 +29,7 @@ import { startQqMailWatcher } from "./qq-mail-watcher.ts";
 import { startWorker } from "./worker.ts";
 import { createWorkflow } from "./workflow-manager.ts";
 import { dockerCommand, DockerSandboxRuntime } from "./sandbox-runtime.ts";
+import { SandboxExecutionStore } from "./sandbox-execution-store.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -96,8 +97,11 @@ if ((mavenCache !== undefined || sandboxImage !== undefined) &&
 	throw new Error("Coding sandbox tests require --coding-sandbox-image, --coding-maven-cache and --coding-repository.");
 }
 const snapshotRoot = join(dataDir, "coding-test-snapshots");
-const sandboxRuntime = sandboxImage !== undefined && mavenCache !== undefined
-	? new DockerSandboxRuntime(sandboxImage, await realpath(mavenCache), snapshotRoot, dockerCommand)
+const sandboxExecutionStore = sandboxImage !== undefined && mavenCache !== undefined
+	? new SandboxExecutionStore(join(dataDir, "sandbox-executions.sqlite"))
+	: undefined;
+const sandboxRuntime = sandboxImage !== undefined && mavenCache !== undefined && sandboxExecutionStore !== undefined
+	? new DockerSandboxRuntime(sandboxImage, await realpath(mavenCache), snapshotRoot, dockerCommand, sandboxExecutionStore)
 	: undefined;
 const codingTests = sandboxRuntime === undefined
 	? undefined
@@ -207,7 +211,8 @@ try {
 	} finally {
 		await memoryCapture.drain();
 		evolution.close();
-	codingTests?.close();
+		codingTests?.close();
+		sandboxExecutionStore?.close();
 		trajectories.close();
 		dailyIntelligenceStore.close();
 		scheduler.close();

@@ -562,9 +562,13 @@ test("test approval endpoint resumes the waiting Repo Coding event", async (cont
 	await writeFile(join(source, file), "class Counter { int count() { return 2; } }\n");
 	const inbox = new EventInbox(join(dir, "inbox.sqlite"));
 	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", source]]));
+	let sandboxRunId: string | undefined;
 	const tests = new CodingTests(join(dir, "tests.sqlite"), join(dir, "test-snapshots"), {
 		reconcile: async () => {},
-		run: async () => ({ kind: "passed", count: 1 }),
+		run: async (_workspace, _selection, sandbox) => {
+			sandboxRunId = sandbox.runId;
+			return { kind: "passed", count: 1 };
+		},
 	});
 	let running: Awaited<ReturnType<typeof start>> | undefined;
 	context.after(async () => {
@@ -605,6 +609,7 @@ test("test approval endpoint resumes the waiting Repo Coding event", async (cont
 		`/v1/coding-workspaces/${run.workspaceId}/tests/${receipt.id}/approve`, { digest: receipt.digest });
 	assert.equal(response.status, 200);
 	assert.equal(((await response.json()) as { status: string }).status, "passed");
+	assert.equal(sandboxRunId, run.runId);
 	assert.equal(inbox.get(event.id)?.status, "queued");
 	assert.equal(inbox.codingRuns.get(run.runId)?.status, "queued");
 	assert.equal(inbox.codingTasks.latest(run.runId)?.steps[1]?.status, "completed");

@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DockerSandboxRuntime, type DockerCommand } from "../src/sandbox-runtime.ts";
+import { SandboxExecutionStore } from "../src/sandbox-execution-store.ts";
+import type { SandboxRunContext } from "../src/sandbox-result.ts";
 
 const image = `maven:3.9.9-eclipse-temurin-17@sha256:${"a".repeat(64)}`;
 
 test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (context) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-sandbox-"));
-	context.after(() => rm(root, { recursive: true, force: true }));
 	const snapshots = join(root, "snapshots");
 	const cache = join(root, "maven-repository");
+	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	context.after(async () => {
+		store.close();
+		await rm(root, { recursive: true, force: true });
+	});
 	const testId = "00000000-0000-4000-8000-000000000001";
 	const snapshot = join(snapshots, testId);
 	await mkdir(join(snapshot, "module/src/test/java/example"), { recursive: true });
@@ -39,16 +46,18 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 		if (args[0] === "rm" && args[2]?.startsWith("pi-agent-test-") && cleanupFailed) return dockerResult(1);
 		return dockerResult(0, "container-id\n");
 	};
-	const runtime = new DockerSandboxRuntime(image, cache, snapshots, docker);
+	const runtime = new DockerSandboxRuntime(image, cache, snapshots, docker, store);
 	await runtime.reconcile();
-	const passed = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const firstContext = sandboxContext(testId);
+	const selection = { module: "demo", test: "example.CounterTest#counts" };
+	const passed = await runtime.run(snapshot, selection, firstContext);
 	assert.equal(passed.kind, "passed");
 	assert.equal(passed.count, 2);
 	assert.ok(passed.execution);
 	const { elapsedMs, ...execution } = passed.execution;
 	assert.ok(elapsedMs >= 0);
 	assert.deepEqual(execution, {
-		sandboxId: testId,
+		...firstContext,
 		imageDigest: image,
 		policyVersion: "java-maven-v1",
 		commandProfile: "java-maven-test",
@@ -64,6 +73,11 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 		cleanupStatus: "succeeded",
 		cleanupErrors: [],
 	});
+	assert.equal(store.get(firstContext.attemptId)?.status, "destroyed");
+	assert.equal(store.get(firstContext.attemptId)?.outcome, "passed");
+	assert.deepEqual(store.history(firstContext.attemptId).map(({ status }) => status), [
+		"created", "preparing", "ready", "running", "succeeded", "cleaning", "destroyed",
+	]);
 	const create = calls.find(({ args }) => args[0] === "create");
 	assert.ok(create);
 	for (const setting of [
@@ -83,61 +97,83 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	assert.equal(create.maxBuffer, 1024 * 1024);
 	assert.deepEqual(await readdir(snapshots), [testId]);
 	assert.equal(calls.some(({ args }) => args[0] === "rm" && args[1] === "--force" && args[2] === "a".repeat(64)), true);
-	assert.equal(calls.some(({ args }) => args[0] === "cp" && args[2] === `pi-agent-test-${testId}:/workspace/`), true);
-	assert.equal(calls.some(({ args }) => args[0] === "cp" && args[2] === `pi-agent-test-${testId}:/maven-cache/`), true);
-	assert.equal(calls.some(({ args }) => args[0] === "rm" && args[2] === `pi-agent-test-${testId}`), true);
+	assert.equal(calls.some(({ args }) => args[0] === "cp" && args[2] === `pi-agent-test-${firstContext.sandboxId}:/workspace/`), true);
+	assert.equal(calls.some(({ args }) => args[0] === "cp" && args[2] === `pi-agent-test-${firstContext.sandboxId}:/maven-cache/`), true);
+	assert.equal(calls.some(({ args }) => args[0] === "rm" && args[2] === `pi-agent-test-${firstContext.sandboxId}`), true);
 	testExitCode = 1;
-	const failed = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const failed = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(failed.kind, "failed");
 	assert.equal(failed.count, 2);
 	assert.equal(failed.execution?.exitCode, 1);
 	testExitCode = 0;
 	testFailures = 1;
-	const testFailure = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const testFailure = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(testFailure.kind, "failed");
 	assert.equal(testFailure.execution?.counts.failures, 1);
 	testFailures = 0;
 	testTimedOut = true;
-	const timedOut = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const timedOut = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(timedOut.kind, "failed");
 	assert.equal(timedOut.execution?.timedOut, true);
 	testTimedOut = false;
 	testExitCode = 137;
-	const oomUnknown = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const oomUnknown = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(oomUnknown.execution?.oomKilled, null);
 	testExitCode = 0;
 	cleanupFailed = true;
-	const leaked = await runtime.run(snapshot, { module: "demo", test: "example.CounterTest#counts" }, testId, "approved-digest");
+	const cleanupContext = sandboxContext(testId);
+	const leaked = await runtime.run(snapshot, selection, cleanupContext);
 	assert.equal(leaked.kind, "failed");
 	assert.equal(leaked.execution?.cleanupStatus, "failed");
 	assert.deepEqual(leaked.execution?.cleanupErrors, ["container_cleanup"]);
+	assert.equal(store.get(cleanupContext.attemptId)?.status, "cleaning");
+	assert.equal(store.get(cleanupContext.attemptId)?.outcome, "failed");
+	cleanupFailed = false;
+	await runtime.reconcile();
+	assert.equal(store.get(cleanupContext.attemptId)?.status, "destroyed");
+	assert.equal(store.get(cleanupContext.attemptId)?.outcome, "failed");
 });
 
 test("Docker 沙箱要求镜像使用固定摘要", async (context) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-sandbox-image-"));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	context.after(async () => {
+		store.close();
+		await rm(root, { recursive: true, force: true });
+	});
 	const docker: DockerCommand = async () => dockerResult(0);
-	assert.throws(() => new DockerSandboxRuntime("maven:latest", root, root, docker), /coding_sandbox_image_must_use_sha256_digest/);
+	assert.throws(() => new DockerSandboxRuntime("maven:latest", root, root, docker, store), /coding_sandbox_image_must_use_sha256_digest/);
 });
 
 test("Docker 沙箱不复制包含私钥的 Maven 元数据", async (context) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-sandbox-secret-"));
-	context.after(() => rm(root, { recursive: true, force: true }));
 	const snapshots = join(root, "snapshots");
 	const cache = join(root, "maven-repository");
+	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	context.after(async () => {
+		store.close();
+		await rm(root, { recursive: true, force: true });
+	});
 	const testId = "00000000-0000-4000-8000-000000000002";
 	const snapshot = join(snapshots, testId);
 	await mkdir(snapshot, { recursive: true });
 	await mkdir(cache, { recursive: true });
 	await writeFile(join(cache, "module.pom"), "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n");
-	const runtime = new DockerSandboxRuntime(image, cache, snapshots, async () => dockerResult(0));
-	await assert.rejects(runtime.run(snapshot, { module: "demo", test: "CounterTest" }, testId, "approved-digest"), /coding_maven_cache_secret_detected/);
+	const runtime = new DockerSandboxRuntime(image, cache, snapshots, async () => dockerResult(0), store);
+	await assert.rejects(runtime.run(snapshot, { module: "demo", test: "CounterTest" }, sandboxContext(testId)), /coding_maven_cache_secret_detected/);
 	assert.deepEqual(await readdir(snapshots), [testId]);
 });
 
 test("重启协调先清理遗留容器，再检查镜像", async (context) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-sandbox-reconcile-"));
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	context.after(async () => {
+		store.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const interrupted = sandboxContext("test-before-restart");
+	store.create(interrupted, `pi-agent-test-${interrupted.sandboxId}`, image, "java-maven-v1", 1);
+	store.transition(interrupted.attemptId, "running", 2);
 	const calls: string[][] = [];
 	const docker: DockerCommand = async (args) => {
 		calls.push(args);
@@ -145,11 +181,26 @@ test("重启协调先清理遗留容器，再检查镜像", async (context) => {
 		if (args[0] === "image") return dockerResult(1, "", "image missing");
 		return dockerResult(0);
 	};
-	const runtime = new DockerSandboxRuntime(image, root, join(root, "snapshots"), docker);
+	const runtime = new DockerSandboxRuntime(image, root, join(root, "snapshots"), docker, store);
 	await assert.rejects(runtime.reconcile(), /coding_sandbox_image_inspect_failed/);
 	assert.deepEqual(calls.map(([operation]) => operation), ["ps", "rm", "image"]);
+	assert.equal(store.get(interrupted.attemptId)?.status, "destroyed");
+	assert.equal(store.get(interrupted.attemptId)?.outcome, "interrupted");
 });
 
 function dockerResult(exitCode: number, stdout = "", stderr = ""): Awaited<ReturnType<DockerCommand>> {
 	return { exitCode, stdout, stderr, stdoutTruncated: false, stderrTruncated: false, timedOut: false };
+}
+
+function sandboxContext(testId: string): SandboxRunContext {
+	return {
+		attemptId: randomUUID(),
+		sandboxId: randomUUID(),
+		testId,
+		runId: "run-fixture",
+		workspaceId: "workspace-fixture",
+		baselineCommit: "baseline-fixture",
+		workspaceDigest: "approved-digest",
+		approvedDigest: "approved-digest",
+	};
 }

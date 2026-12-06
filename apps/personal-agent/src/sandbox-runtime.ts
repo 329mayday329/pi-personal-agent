@@ -10,7 +10,10 @@ import {
 	assertPinnedSandboxImage, containsCredentialText, isSensitiveFileName, javaTestCommand, javaTestContainerArgs,
 	JAVA_TEST_POLICY_VERSION,
 } from "./sandbox-policy.ts";
-import { collectMavenTestCounts, collectSandboxOutput, type SandboxExecution } from "./sandbox-result.ts";
+import {
+	collectMavenTestCounts, collectSandboxOutput, type SandboxExecution, type SandboxRunContext,
+} from "./sandbox-result.ts";
+import { SandboxExecutionStore } from "./sandbox-execution-store.ts";
 
 const SANDBOX_LABEL = "com.pi.personal-agent.sandbox";
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -39,14 +42,16 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 	readonly #snapshotRoot: string;
 	readonly #label: string;
 	readonly #docker: DockerCommand;
+	readonly #store: SandboxExecutionStore;
 
-	constructor(image: string, cacheRepository: string, snapshotRoot: string, docker: DockerCommand) {
+	constructor(image: string, cacheRepository: string, snapshotRoot: string, docker: DockerCommand, store: SandboxExecutionStore) {
 		assertPinnedSandboxImage(image);
 		this.#image = image;
 		this.#cacheRepository = resolve(cacheRepository);
 		this.#snapshotRoot = resolve(snapshotRoot);
 		this.#label = `${SANDBOX_LABEL}=${createHash("sha256").update(this.#snapshotRoot).digest("hex").slice(0, 24)}`;
 		this.#docker = docker;
+		this.#store = store;
 	}
 
 	async reconcile(): Promise<void> {
@@ -56,17 +61,36 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 		const ids = containers.stdout.trim().split(/\r?\n/).filter(Boolean);
 		if (ids.some((id) => !/^[a-f0-9]{12,64}$/.test(id))) throw new Error("coding_sandbox_invalid_container_id");
 		if (ids.length > 0) requireDockerSuccess(await this.#docker(["rm", "--force", ...ids], COMMAND_TIMEOUT_MS, 64 * 1024), "container_cleanup");
+		this.#store.reconcile(Date.now());
 		requireDockerSuccess(await this.#docker(["image", "inspect", "--format={{.Id}}", this.#image], COMMAND_TIMEOUT_MS, 64 * 1024), "image_inspect");
 	}
 
-	async run(workspaceRoot: string, selection: MavenSelection, testId: string, approvedDigest: string): Promise<TestResult> {
-		const containerName = `pi-agent-test-${testId}`;
-		const cacheSnapshot = join(this.#snapshotRoot, `${testId}.maven-cache`);
+	async run(workspaceRoot: string, selection: MavenSelection, context: SandboxRunContext): Promise<TestResult> {
+		const containerName = `pi-agent-test-${context.sandboxId}`;
+		const cacheSnapshot = join(this.#snapshotRoot, `${context.attemptId}.maven-cache`);
 		let created = false;
 		let cleanupStatus: SandboxExecution["cleanupStatus"] = "succeeded";
 		const cleanupErrors: SandboxExecution["cleanupErrors"] = [];
-		let testResult: TestResult;
-		let execution: SandboxExecution;
+		let testResult: TestResult = { kind: "failed", count: 0 };
+		let execution: SandboxExecution = {
+			...context,
+			imageDigest: this.#image,
+			policyVersion: JAVA_TEST_POLICY_VERSION,
+			commandProfile: "java-maven-test",
+			exitCode: null,
+			elapsedMs: 0,
+			timedOut: false,
+			oomKilled: null,
+			counts: { count: 0, testsRun: 0, failures: 0, errors: 0, skipped: 0 },
+			stdout: "",
+			stderr: "",
+			stdoutTruncated: false,
+			stderrTruncated: false,
+			cleanupStatus: "succeeded",
+			cleanupErrors: [],
+		};
+		this.#store.create(context, containerName, this.#image, JAVA_TEST_POLICY_VERSION, Date.now());
+		this.#store.transition(context.attemptId, "preparing", Date.now());
 		try {
 			await copyMavenCache(this.#cacheRepository, cacheSnapshot);
 			requireDockerSuccess(await this.#docker(
@@ -80,6 +104,8 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				["exec", "--user=0:0", containerName, "chown", "-R", "10001:10001", "/workspace", "/maven-cache"],
 				COMMAND_TIMEOUT_MS, MAX_OUTPUT_BYTES,
 			), "snapshot_permissions");
+			this.#store.transition(context.attemptId, "ready", Date.now());
+			this.#store.transition(context.attemptId, "running", Date.now());
 			const startedAt = performance.now();
 			const result = await this.#docker(
 				["exec", "--user=10001:10001", containerName, ...javaTestCommand(selection)], TEST_TIMEOUT_MS, MAX_OUTPUT_BYTES,
@@ -91,11 +117,10 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				: counts.count > 0 ? "passed" : "no_tests";
 			testResult = { kind, count: counts.count };
 			execution = {
-				sandboxId: testId,
+				...context,
 				imageDigest: this.#image,
 				policyVersion: JAVA_TEST_POLICY_VERSION,
 				commandProfile: "java-maven-test",
-				workspaceDigest: approvedDigest,
 				exitCode: result.exitCode,
 				elapsedMs: Math.round(performance.now() - startedAt),
 				timedOut: result.timedOut,
@@ -105,6 +130,11 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				cleanupStatus: "succeeded",
 				cleanupErrors: [],
 			};
+			this.#store.transition(context.attemptId, result.timedOut ? "timed_out" : kind === "failed" ? "failed" : "succeeded",
+				Date.now(), kind, execution);
+		} catch (error) {
+			this.#store.transition(context.attemptId, "failed", Date.now(), "failed", execution);
+			throw error;
 		} finally {
 			try {
 				if (created) requireDockerSuccess(await this.#docker(["rm", "--force", containerName], COMMAND_TIMEOUT_MS, 64 * 1024), "container_cleanup");
@@ -118,9 +148,14 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				cleanupStatus = "failed";
 				cleanupErrors.push("cache_snapshot_cleanup");
 			}
+			execution = { ...execution, cleanupStatus, cleanupErrors };
+			if (cleanupStatus === "failed") testResult = { ...testResult, kind: "failed" };
+			this.#store.transition(context.attemptId, "cleaning", Date.now(), testResult.kind, execution);
+			if (cleanupStatus === "succeeded") {
+				this.#store.transition(context.attemptId, "destroyed", Date.now(), testResult.kind, execution);
+			}
 		}
-		if (cleanupStatus === "failed") testResult = { ...testResult, kind: "failed" };
-		return { ...testResult, execution: { ...execution, cleanupStatus, cleanupErrors } };
+		return { ...testResult, execution };
 	}
 }
 

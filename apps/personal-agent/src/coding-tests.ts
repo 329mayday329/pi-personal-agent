@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type CodingWorkspace, workspaceGit } from "./coding-workspace.ts";
 import { CODING_TEST_REQUEST, CODING_TEST_STATUS, type TurnTools, toolError } from "./runtime-tools.ts";
-import type { SandboxExecution } from "./sandbox-result.ts";
+import type { SandboxExecution, SandboxRunContext } from "./sandbox-result.ts";
 
 export type MavenSelection = { module: string; test: string };
 export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number; execution?: SandboxExecution };
 export type CodingTestRuntime = {
 	reconcile(): Promise<void>;
-	run(workspaceRoot: string, selection: MavenSelection, testId: string, approvedDigest: string): Promise<TestResult>;
+	run(workspaceRoot: string, selection: MavenSelection, context: SandboxRunContext): Promise<TestResult>;
 };
 type Receipt = {
 	id: string;
@@ -105,7 +105,7 @@ export class CodingTests {
 		return row && receiptOf(row);
 	}
 
-	async approve(workspace: CodingWorkspace, id: string, digest: string): Promise<
+	async approve(workspace: CodingWorkspace, id: string, digest: string, runId?: string): Promise<
 		{ kind: "receipt"; receipt: Receipt } | { kind: "conflict"; reason: string } | undefined
 	> {
 		const receipt = this.get(workspace, id);
@@ -118,9 +118,18 @@ export class CodingTests {
 		try {
 			await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
 			await workspace.createTestSnapshot(snapshot);
-			result = await digestOf(workspace) === digest
-				? await this.#runtime.run(snapshot, receipt.selection, receipt.id, receipt.digest)
-				: { kind: "failed", count: 0 };
+			if (await digestOf(workspace) === digest) {
+				result = await this.#runtime.run(snapshot, receipt.selection, {
+					attemptId: randomUUID(),
+					sandboxId: randomUUID(),
+					testId: receipt.id,
+					...(runId === undefined ? {} : { runId }),
+					workspaceId: workspace.reference.id,
+					baselineCommit: workspace.reference.baseline,
+					workspaceDigest: receipt.digest,
+					approvedDigest: receipt.digest,
+				});
+			} else result = { kind: "failed", count: 0 };
 		} catch {
 			result = { kind: "failed", count: 0 };
 		} finally {

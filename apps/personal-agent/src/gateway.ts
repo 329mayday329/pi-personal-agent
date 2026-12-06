@@ -376,7 +376,8 @@ async function codingRoute(
 	if (action === "tests" && testId !== undefined && approval !== undefined) {
 		const digest = "digest" in value ? value.digest : undefined;
 		if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return json(response, 400, { error: "invalid_test_digest" });
-		const result = await workspaces.use(workspace, async () => await tests.approve(workspace, testId, digest) ?? null);
+		const runId = inbox.codingTasks.approval(testId)?.runId;
+		const result = await workspaces.use(workspace, async () => await tests.approve(workspace, testId, digest, runId) ?? null);
 		if (result === undefined) return json(response, 409, { error: "coding_workspace_busy" });
 		if (result === null) return json(response, 404, { error: "test_not_found" });
 		if (result.kind === "conflict") {

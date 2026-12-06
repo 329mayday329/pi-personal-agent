@@ -43,6 +43,7 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	const database = join(root, "coding.sqlite");
 	const snapshots = join(root, "snapshots");
 	let invocations = 0;
+	let approvedTestId = "";
 	const initial = new CodingTests(database, snapshots, {
 		reconcile: async () => {},
 		run: async () => ({ kind: "no_tests", count: 0 }),
@@ -53,21 +54,25 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 
 	tests = new CodingTests(database, snapshots, {
 		reconcile: async () => {},
-		run: async (snapshot, target, testId, approvedDigest) => {
+		run: async (snapshot, target, context) => {
 			assert.deepEqual(target, selection);
 			assert.notEqual(snapshot, workspace.root);
 			assert.equal(await readFile(join(snapshot, path), "utf8"), "class Counter { int count() { return 2; } }\n");
 			assert.equal(await workspaceGit(snapshot, ["status", "--porcelain"]), "");
+			assert.equal(context.testId, approvedTestId);
+			assert.equal(context.runId, "run-fixture");
+			assert.equal(context.workspaceId, workspace.reference.id);
+			assert.equal(context.baselineCommit, workspace.reference.baseline);
+			assert.equal(context.approvedDigest, receipt.digest);
 			await writeFile(join(snapshot, path), "test process mutation");
 			invocations++;
 			return {
 				kind: "passed", count: 1,
 				execution: {
-					sandboxId: testId,
+					...context,
 					imageDigest: "maven:test@sha256:fixture",
 					policyVersion: "java-maven-v1",
 					commandProfile: "java-maven-test",
-					workspaceDigest: approvedDigest,
 					exitCode: 0,
 					elapsedMs: 12,
 					timedOut: false,
@@ -94,12 +99,15 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	}
 	assert.deepEqual(await tests.approve(workspace, stale.id, stale.digest), { kind: "conflict", reason: "workspace_changed" });
 	const receipt = await tests.request(workspace, selection);
+	approvedTestId = receipt.id;
 	assert.equal((await tests.request(workspace, selection)).id, receipt.id);
 	assert.deepEqual(await tests.commit(workspace, receipt.id, "修复计数回归"), { kind: "conflict", reason: "passing_test_required" });
-	const approved = await tests.approve(workspace, receipt.id, receipt.digest);
+	const approved = await tests.approve(workspace, receipt.id, receipt.digest, "run-fixture");
 	assert.ok(approved && approved.kind === "receipt");
 	assert.equal(approved.receipt.status, "passed");
-	assert.equal(approved.receipt.execution?.sandboxId, receipt.id);
+	assert.equal(approved.receipt.execution?.testId, receipt.id);
+	assert.equal(approved.receipt.execution?.runId, "run-fixture");
+	assert.ok(approved.receipt.execution?.attemptId);
 	assert.deepEqual(tests.get(workspace, receipt.id), approved.receipt);
 	assert.deepEqual(await tests.approve(workspace, receipt.id, receipt.digest), approved);
 	assert.equal(invocations, 1);

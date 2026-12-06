@@ -9,13 +9,21 @@ const SUREFIRE_RESULT = /Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipp
 
 export type MavenTestCounts = { count: number; testsRun: number; failures: number; errors: number; skipped: number };
 export type SandboxOutput = { stdout: string; stderr: string; stdoutTruncated: boolean; stderrTruncated: boolean };
-export type SandboxExecution = {
+export type SandboxRunContext = {
 	sandboxId: string;
+	attemptId: string;
+	testId: string;
+	runId?: string;
+	workspaceId: string;
+	baselineCommit: string;
+	workspaceDigest: string;
+	approvedDigest: string;
+};
+export type SandboxExecution = SandboxRunContext & {
 	imageDigest: string;
 	policyVersion: string;
 	commandProfile: "java-maven-test";
-	workspaceDigest: string;
-	exitCode: number;
+	exitCode: number | null;
 	elapsedMs: number;
 	timedOut: boolean;
 	oomKilled: boolean | null;

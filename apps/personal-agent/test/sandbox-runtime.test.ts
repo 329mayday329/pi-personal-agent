@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DockerSandboxRuntime, type DockerCommand } from "../src/sandbox-runtime.ts";
 import { SandboxExecutionStore } from "../src/sandbox-execution-store.ts";
+import { MAX_SANDBOX_ARTIFACT_FILE_BYTES, SandboxArtifactStore } from "../src/sandbox-artifact-store.ts";
 import type { SandboxRunContext } from "../src/sandbox-result.ts";
 
 const image = `maven:3.9.9-eclipse-temurin-17@sha256:${"a".repeat(64)}`;
@@ -15,6 +16,7 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	const snapshots = join(root, "snapshots");
 	const cache = join(root, "maven-repository");
 	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	const artifacts = new SandboxArtifactStore(join(root, "artifacts"));
 	context.after(async () => {
 		store.close();
 		await rm(root, { recursive: true, force: true });
@@ -33,6 +35,7 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	let resourceMetricsAvailable = true;
 	let simulateOom = false;
 	let resourceProbeCount = 0;
+	let reportPath = "/workspace/module/target/surefire-reports/TEST-example.CounterTest.xml";
 	const docker: DockerCommand = async (args, timeoutMs, maxBuffer) => {
 		calls.push({ args, timeoutMs, maxBuffer });
 		if (args[0] === "exec" && args.includes("mvn")) {
@@ -45,6 +48,13 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 				timedOut: testTimedOut,
 			};
 		}
+		if (args[0] === "exec" && args.includes("find")) {
+			return dockerResult(0, `${reportPath}\n`);
+		}
+		if (args[0] === "exec" && args.includes("head")) {
+			assert.equal(args[args.indexOf("-c") + 1], String(MAX_SANDBOX_ARTIFACT_FILE_BYTES + 1));
+			return dockerResult(0, "<testsuite>token ghp_abcdefghijklmnopqrstuvwxyz123456</testsuite>\n");
+		}
 		if (args[0] === "exec" && args.some((argument) => argument.includes("/sys/fs/cgroup"))) {
 			if (!resourceMetricsAvailable) return dockerResult(1);
 			resourceProbeCount++;
@@ -56,7 +66,7 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 		if (args[0] === "rm" && args[2]?.startsWith("pi-agent-test-") && cleanupFailed) return dockerResult(1);
 		return dockerResult(0, "container-id\n");
 	};
-	const runtime = new DockerSandboxRuntime(image, cache, snapshots, docker, store);
+	const runtime = new DockerSandboxRuntime(image, cache, snapshots, docker, store, artifacts);
 	await runtime.reconcile();
 	const firstContext = sandboxContext(testId);
 	const selection = { module: "demo", test: "example.CounterTest#counts" };
@@ -81,11 +91,19 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 		stderr: "test stderr",
 		stdoutTruncated: false,
 		stderrTruncated: false,
+		artifactReferences: passed.execution.artifactReferences,
+		artifactCollectionWarning: null,
 		cleanupStatus: "succeeded",
 		cleanupErrors: [],
 	});
 	assert.equal(store.get(firstContext.attemptId)?.status, "destroyed");
 	assert.equal(store.get(firstContext.attemptId)?.outcome, "passed");
+	assert.equal(store.get(firstContext.attemptId)?.artifactReferences.length, 1);
+	const reportReference = passed.execution.artifactReferences[0];
+	assert.ok(reportReference);
+	const savedReport = await readFile(join(root, "artifacts", reportReference), "utf8");
+	assert.match(savedReport, /\[REDACTED\]/);
+	assert.doesNotMatch(savedReport, /ghp_/);
 	assert.deepEqual(store.history(firstContext.attemptId).map(({ status }) => status), [
 		"created", "preparing", "ready", "running", "succeeded", "cleaning", "destroyed",
 	]);
@@ -122,6 +140,12 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	assert.equal(testFailure.kind, "failed");
 	assert.equal(testFailure.execution?.counts.failures, 1);
 	testFailures = 0;
+	reportPath = "/workspace/../../outside/target/surefire-reports/TEST-example.CounterTest.xml";
+	const rejectedReport = await runtime.run(snapshot, selection, sandboxContext(testId));
+	assert.equal(rejectedReport.kind, "passed");
+	assert.deepEqual(rejectedReport.execution?.artifactReferences, []);
+	assert.equal(rejectedReport.execution?.artifactCollectionWarning, "report_path_rejected");
+	reportPath = "/workspace/module/target/surefire-reports/TEST-example.CounterTest.xml";
 	testTimedOut = true;
 	const timedOut = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(timedOut.kind, "failed");
@@ -162,7 +186,8 @@ test("Docker 沙箱要求镜像使用固定摘要", async (context) => {
 		await rm(root, { recursive: true, force: true });
 	});
 	const docker: DockerCommand = async () => dockerResult(0);
-	assert.throws(() => new DockerSandboxRuntime("maven:latest", root, root, docker, store), /coding_sandbox_image_must_use_sha256_digest/);
+	const artifacts = new SandboxArtifactStore(join(root, "artifacts"));
+	assert.throws(() => new DockerSandboxRuntime("maven:latest", root, root, docker, store, artifacts), /coding_sandbox_image_must_use_sha256_digest/);
 });
 
 test("Docker 沙箱不复制包含私钥的 Maven 元数据", async (context) => {
@@ -170,6 +195,7 @@ test("Docker 沙箱不复制包含私钥的 Maven 元数据", async (context) =>
 	const snapshots = join(root, "snapshots");
 	const cache = join(root, "maven-repository");
 	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	const artifacts = new SandboxArtifactStore(join(root, "artifacts"));
 	context.after(async () => {
 		store.close();
 		await rm(root, { recursive: true, force: true });
@@ -179,7 +205,7 @@ test("Docker 沙箱不复制包含私钥的 Maven 元数据", async (context) =>
 	await mkdir(snapshot, { recursive: true });
 	await mkdir(cache, { recursive: true });
 	await writeFile(join(cache, "module.pom"), "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n");
-	const runtime = new DockerSandboxRuntime(image, cache, snapshots, async () => dockerResult(0), store);
+	const runtime = new DockerSandboxRuntime(image, cache, snapshots, async () => dockerResult(0), store, artifacts);
 	await assert.rejects(runtime.run(snapshot, { module: "demo", test: "CounterTest" }, sandboxContext(testId)), /coding_maven_cache_secret_detected/);
 	assert.deepEqual(await readdir(snapshots), [testId]);
 });
@@ -187,6 +213,7 @@ test("Docker 沙箱不复制包含私钥的 Maven 元数据", async (context) =>
 test("重启协调先清理遗留容器，再检查镜像", async (context) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-sandbox-reconcile-"));
 	const store = new SandboxExecutionStore(join(root, "sandbox.sqlite"));
+	const artifacts = new SandboxArtifactStore(join(root, "artifacts"));
 	context.after(async () => {
 		store.close();
 		await rm(root, { recursive: true, force: true });
@@ -201,7 +228,7 @@ test("重启协调先清理遗留容器，再检查镜像", async (context) => {
 		if (args[0] === "image") return dockerResult(1, "", "image missing");
 		return dockerResult(0);
 	};
-	const runtime = new DockerSandboxRuntime(image, root, join(root, "snapshots"), docker, store);
+	const runtime = new DockerSandboxRuntime(image, root, join(root, "snapshots"), docker, store, artifacts);
 	await assert.rejects(runtime.reconcile(), /coding_sandbox_image_inspect_failed/);
 	assert.deepEqual(calls.map(([operation]) => operation), ["ps", "rm", "image"]);
 	assert.equal(store.get(interrupted.attemptId)?.status, "destroyed");

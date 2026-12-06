@@ -30,6 +30,7 @@ import { startWorker } from "./worker.ts";
 import { createWorkflow } from "./workflow-manager.ts";
 import { dockerCommand, DockerSandboxRuntime } from "./sandbox-runtime.ts";
 import { SandboxExecutionStore } from "./sandbox-execution-store.ts";
+import { SandboxArtifactStore } from "./sandbox-artifact-store.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -100,8 +101,12 @@ const snapshotRoot = join(dataDir, "coding-test-snapshots");
 const sandboxExecutionStore = sandboxImage !== undefined && mavenCache !== undefined
 	? new SandboxExecutionStore(join(dataDir, "sandbox-executions.sqlite"))
 	: undefined;
+const sandboxArtifactStore = sandboxImage !== undefined && mavenCache !== undefined
+	? new SandboxArtifactStore(join(dataDir, "sandbox-artifacts"))
+	: undefined;
 const sandboxRuntime = sandboxImage !== undefined && mavenCache !== undefined && sandboxExecutionStore !== undefined
-	? new DockerSandboxRuntime(sandboxImage, await realpath(mavenCache), snapshotRoot, dockerCommand, sandboxExecutionStore)
+	&& sandboxArtifactStore !== undefined
+	? new DockerSandboxRuntime(sandboxImage, await realpath(mavenCache), snapshotRoot, dockerCommand, sandboxExecutionStore, sandboxArtifactStore)
 	: undefined;
 const codingTests = sandboxRuntime === undefined
 	? undefined

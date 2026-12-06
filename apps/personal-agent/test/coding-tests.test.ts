@@ -85,6 +85,8 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 					stderr: "",
 					stdoutTruncated: false,
 					stderrTruncated: false,
+					artifactReferences: [],
+					artifactCollectionWarning: null,
 					cleanupStatus: "succeeded",
 					cleanupErrors: [],
 				},

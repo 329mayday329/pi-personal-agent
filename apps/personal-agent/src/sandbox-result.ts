@@ -34,6 +34,8 @@ export type SandboxExecution = SandboxRunContext & {
 	stderr: string;
 	stdoutTruncated: boolean;
 	stderrTruncated: boolean;
+	artifactReferences: string[];
+	artifactCollectionWarning: string | null;
 	cleanupStatus: "succeeded" | "failed";
 	cleanupErrors: ("container_cleanup" | "cache_snapshot_cleanup")[];
 };

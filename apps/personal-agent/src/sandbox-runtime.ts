@@ -15,6 +15,7 @@ import {
 	type SandboxExecution, type SandboxResourceUsage, type SandboxRunContext,
 } from "./sandbox-result.ts";
 import { SandboxExecutionStore } from "./sandbox-execution-store.ts";
+import { MAX_SANDBOX_ARTIFACT_FILE_BYTES, SandboxArtifactStore } from "./sandbox-artifact-store.ts";
 
 const SANDBOX_LABEL = "com.pi.personal-agent.sandbox";
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -23,6 +24,7 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 const MAX_CACHE_FILE_BYTES = 128 * 1024 * 1024;
 const MAX_CACHE_BYTES = 1024 * 1024 * 1024;
 const MAX_CACHE_FILES = 100_000;
+const MAX_REPORT_FILES = 20;
 const CACHE_SKIP = new Set([".git", ".env", "settings.xml", "settings-security.xml", ".npmrc"]);
 
 export type DockerCommandResult = {
@@ -44,8 +46,12 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 	readonly #label: string;
 	readonly #docker: DockerCommand;
 	readonly #store: SandboxExecutionStore;
+	readonly #artifacts: SandboxArtifactStore;
 
-	constructor(image: string, cacheRepository: string, snapshotRoot: string, docker: DockerCommand, store: SandboxExecutionStore) {
+	constructor(
+		image: string, cacheRepository: string, snapshotRoot: string, docker: DockerCommand,
+		store: SandboxExecutionStore, artifacts: SandboxArtifactStore,
+	) {
 		assertPinnedSandboxImage(image);
 		this.#image = image;
 		this.#cacheRepository = resolve(cacheRepository);
@@ -53,6 +59,7 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 		this.#label = `${SANDBOX_LABEL}=${createHash("sha256").update(this.#snapshotRoot).digest("hex").slice(0, 24)}`;
 		this.#docker = docker;
 		this.#store = store;
+		this.#artifacts = artifacts;
 	}
 
 	async reconcile(): Promise<void> {
@@ -88,6 +95,8 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			stderr: "",
 			stdoutTruncated: false,
 			stderrTruncated: false,
+			artifactReferences: [],
+			artifactCollectionWarning: null,
 			cleanupStatus: "succeeded",
 			cleanupErrors: [],
 		};
@@ -118,6 +127,7 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			const resourceUsage = sandboxResourceUsageSince(resourcesBefore, resourcesAfter);
 			const counts = collectMavenTestCounts(result.stdout, selection);
 			const output = collectSandboxOutput(result.stdout, result.stderr, result.stdoutTruncated, result.stderrTruncated);
+			const artifacts = await this.#collectArtifacts(containerName, selection, context.attemptId);
 			const oomKilled = resourceUsage.oomKillCount === null ? null : resourceUsage.oomKillCount > 0;
 			const kind = result.timedOut || result.exitCode !== 0 || oomKilled === true || counts.failures > 0 || counts.errors > 0
 				? "failed"
@@ -135,6 +145,8 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				resourceUsage,
 				counts,
 				...output,
+				artifactReferences: artifacts.references,
+				artifactCollectionWarning: artifacts.warning,
 				cleanupStatus: "succeeded",
 				cleanupErrors: [],
 			};
@@ -166,6 +178,43 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 		return { ...testResult, execution };
 	}
 
+	async #collectArtifacts(
+		containerName: string, selection: MavenSelection, attemptId: string,
+	): Promise<{ references: string[]; warning: string | null }> {
+		try {
+			const testClass = selection.test.split("#", 1)[0]!;
+			const discovery = await this.#docker([
+				"exec", "--user=10001:10001", containerName, "find", "/workspace", "-type", "f", "-path",
+				`*/target/surefire-reports/TEST-${testClass}.xml`, "-print",
+			], COMMAND_TIMEOUT_MS, 64 * 1024);
+			if (discovery.exitCode !== 0 || discovery.timedOut || discovery.stdoutTruncated) {
+				return { references: [], warning: "report_discovery_failed" };
+			}
+			const paths = discovery.stdout.split(/\r?\n/).filter(Boolean);
+			if (paths.some((path) => !isSelectedSurefireReport(path, testClass))) {
+				return { references: [], warning: "report_path_rejected" };
+			}
+			if (paths.length > MAX_REPORT_FILES) return { references: [], warning: "report_limit_exceeded" };
+			const reports: { name: string; content: string }[] = [];
+			for (const [index, path] of paths.entries()) {
+				const report = await this.#docker(
+					["exec", "--user=10001:10001", containerName, "head", "-c", String(MAX_SANDBOX_ARTIFACT_FILE_BYTES + 1), "--", path],
+					COMMAND_TIMEOUT_MS, MAX_SANDBOX_ARTIFACT_FILE_BYTES + 1,
+				);
+				if (report.exitCode !== 0 || report.timedOut) {
+					return { references: [], warning: "report_read_failed" };
+				}
+				if (report.stdoutTruncated || Buffer.byteLength(report.stdout) > MAX_SANDBOX_ARTIFACT_FILE_BYTES) {
+					return { references: [], warning: "report_size_limit_exceeded" };
+				}
+				reports.push({ name: `report-${index}.xml`, content: report.stdout });
+			}
+			return { references: await this.#artifacts.save(attemptId, reports), warning: null };
+		} catch {
+			return { references: [], warning: "report_collection_failed" };
+		}
+	}
+
 	async #resourceUsage(containerName: string): Promise<SandboxResourceUsage | undefined> {
 		try {
 			const result = await this.#docker([
@@ -178,6 +227,15 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			return undefined;
 		}
 	}
+}
+
+function isSelectedSurefireReport(path: string, testClass: string): boolean {
+	const prefix = "/workspace/";
+	const suffix = `/target/surefire-reports/TEST-${testClass}.xml`;
+	if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false;
+	const modulePath = path.slice(prefix.length, path.length - suffix.length);
+	return modulePath === "" || modulePath.split("/").every((segment) =>
+		segment !== "" && segment !== "." && segment !== ".." && /^[A-Za-z0-9_.-]+$/.test(segment));
 }
 
 /** Runs the Docker CLI without a shell and bounds captured output. */

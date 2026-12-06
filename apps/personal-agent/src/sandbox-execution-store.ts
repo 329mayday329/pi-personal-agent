@@ -72,8 +72,10 @@ export class SandboxExecutionStore {
 		try {
 			this.#db.prepare(`
 				UPDATE sandbox_attempts SET status = ?, outcome = COALESCE(?, outcome),
-					execution = COALESCE(?, execution), updated_at = ? WHERE attempt_id = ?
-			`).run(status, outcome ?? null, execution === undefined ? null : JSON.stringify(execution), now, attemptId);
+				execution = COALESCE(?, execution), artifact_references = COALESCE(?, artifact_references),
+					updated_at = ? WHERE attempt_id = ?
+			`).run(status, outcome ?? null, execution === undefined ? null : JSON.stringify(execution),
+				execution === undefined ? null : JSON.stringify(execution.artifactReferences), now, attemptId);
 			this.#db.prepare("INSERT INTO sandbox_attempt_events (attempt_id, status, occurred_at) VALUES (?, ?, ?)")
 				.run(attemptId, status, now);
 			this.#db.exec("COMMIT");

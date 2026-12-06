@@ -222,7 +222,7 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 `npm run benchmark:tasks --workspace=@pi/personal-agent -- <answers.json>` 会按固定版本的任务集评分答案文件并输出 JSON 报告。当前内置 6 个模拟任务，覆盖单文件分析、跨模块调用链、架构分析、多步骤定位、跨会话记忆和断点恢复；训练、验证、测试各 2 题。源码快照和任务均为模拟数据，不来自真实的 shortlink-main 或 AfterSaleFlow-Agent，也不能据此报告 Agent 的实测能力或统计显著性。
 
-答案文件需包含 `suiteId`、`suiteVersion`、`split`、`runId`、`provider`、`model`、`profileVersion` 和 `answers`。`split` 必须为 `train`、`validation` 或 `test`，单个答案文件只能包含该拆分中的题目。`answers` 中每项包含 `caseId`、`answer`，以及可选的 `humanScores`（`reasoningQuality` 和 `instructionFollowing` 均为 0～100）。遗漏的题目会标记为 `not_run`；人工评分未提供时保留自动指标，但不计算总分和任务成功率。`evidenceAccuracy` 是事实证据覆盖率与引用精确率的平均值；报告也分别列出这两项。引用格式为 `[相对路径:行号]`，同一事实和引用必须出现在同一行，伪造路径或行号会让该题无法通过成功门槛。`benchmark:tasks` 只离线评估已提供的答案，不会调用模型。
+答案文件需包含 `suiteId`、`suiteVersion`、`split`、`runId`、`provider`、`model`、`profileVersion` 和 `answers`。`split` 必须为 `train`、`validation` 或 `test`，单个答案文件只能包含该拆分中的题目。`answers` 中每项包含 `caseId`、`answer`，以及可选的 `humanScores`（`reasoningQuality` 和 `instructionFollowing` 均为 0～100）。遗漏的题目会标记为 `not_run`；人工评分未提供时保留自动指标，但不计算总分和任务成功率。基准事实可配置多个 `acceptedPhrases`，匹配其中任一短语即可命中；引用仍需与匹配事实出现在同一行，并指向固定快照中的有效证据。`evidenceAccuracy` 是事实证据覆盖率与引用精确率的平均值；报告也分别列出这两项。引用格式为 `[相对路径:行号]`，伪造路径或行号会让该题无法通过成功门槛。`benchmark:tasks` 只离线评估已提供的答案，不会调用模型。
 
 要让 Pi 实际执行一个拆分，可运行：
 
@@ -246,7 +246,7 @@ npm run benchmark:tasks:run --workspace=@pi/personal-agent -- `
 ```json
 {
   "suiteId": "agent-task-simulated",
-  "suiteVersion": "1.0.0",
+  "suiteVersion": "1.1.0",
   "split": "test",
   "runId": "manual-run-001",
   "provider": "manual",

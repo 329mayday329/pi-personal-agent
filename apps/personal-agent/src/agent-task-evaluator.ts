@@ -5,7 +5,7 @@ import type { TaskKind } from "./context-engine.ts";
 type NonEmpty<T> = readonly [T, ...T[]];
 
 export type TaskEvidence = { path: string; line: number; sourceText: string };
-export type TaskFact = { id: string; answerText: string; evidence: NonEmpty<TaskEvidence> };
+export type TaskFact = { id: string; acceptedPhrases: NonEmpty<string>; evidence: NonEmpty<TaskEvidence> };
 export type TaskRequirement = { id: string; acceptedPhrases: NonEmpty<string> };
 export type TaskCategory =
 	| "single-file-analysis"
@@ -100,7 +100,8 @@ export function evaluateAgentTask(
 	let factsMatched = 0;
 	let factsWithEvidence = 0;
 	for (const fact of benchmark.expectedFacts) {
-		const matchingAnswerLines = answerLines.flatMap((line, index) => containsPhrase(line, fact.answerText) ? [index] : []);
+		const matchingAnswerLines = answerLines.flatMap((line, index) =>
+			fact.acceptedPhrases.some((phrase) => containsPhrase(line, phrase)) ? [index] : []);
 		if (matchingAnswerLines.length === 0) continue;
 		factsMatched++;
 		if (fact.evidence.some(({ path, line }) => matchingAnswerLines.some((answerLine) =>

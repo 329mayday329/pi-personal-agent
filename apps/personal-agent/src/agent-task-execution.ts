@@ -20,7 +20,9 @@ export type AgentTaskExecutionInput = EvaluationModel & {
 
 export type AgentTaskExecutionAttempt = {
 	caseId: string;
+	projectId: string;
 	category: AgentTaskBenchmarkSuite["cases"][number]["category"];
+	difficulty: AgentTaskBenchmarkSuite["cases"][number]["difficulty"];
 	split: BenchmarkSplit;
 	repetition: number;
 	status: "completed" | "failed" | "invalid_benchmark";
@@ -32,6 +34,25 @@ export type AgentTaskExecutionAttempt = {
 	toolCalls: number;
 	toolFailures: number;
 	toolElapsedMs: number;
+};
+export type AgentTaskExecutionAggregate = {
+	attempts: number;
+	completed: number;
+	failed: number;
+	invalidBenchmarks: number;
+	meanLatencyMs: number | null;
+	p50LatencyMs: number | null;
+	p95LatencyMs: number | null;
+	totalTokens: number | null;
+	totalCostUsd: number | null;
+	toolCalls: number;
+	toolFailures: number;
+	totalToolElapsedMs: number;
+};
+export type AgentTaskExecutionSummary = AgentTaskExecutionAggregate & {
+	byProject: Record<string, AgentTaskExecutionAggregate>;
+	byCategory: Record<string, AgentTaskExecutionAggregate>;
+	byDifficulty: Record<string, AgentTaskExecutionAggregate>;
 };
 
 export type AgentTaskExecutionReport = {
@@ -54,20 +75,7 @@ export type AgentTaskExecutionReport = {
 		answerArtifact: AgentTaskAnswerArtifact;
 		evaluation: AgentTaskEvaluationReport;
 	}[];
-	summary: {
-		attempts: number;
-		completed: number;
-		failed: number;
-		invalidBenchmarks: number;
-		meanLatencyMs: number | null;
-		p50LatencyMs: number | null;
-		p95LatencyMs: number | null;
-		totalTokens: number | null;
-		totalCostUsd: number | null;
-		toolCalls: number;
-		toolFailures: number;
-		totalToolElapsedMs: number;
-	};
+	summary: AgentTaskExecutionSummary;
 };
 
 type ToolUsage = { calls: number; failures: number; elapsedMs: number };
@@ -91,7 +99,9 @@ export async function runAgentTaskBenchmark(
 			if (snapshot === undefined) {
 				attempts.push({
 					caseId: benchmark.id,
+					projectId: benchmark.projectId,
 					category: benchmark.category,
+					difficulty: benchmark.difficulty,
 					split: benchmark.split,
 					repetition,
 					status: "invalid_benchmark",
@@ -116,7 +126,9 @@ export async function runAgentTaskBenchmark(
 				const answer = await run(input, taskMessage(benchmark), taskContext(suite, benchmark), (sample) => usage.push(sample), tools);
 				attempts.push({
 					caseId: benchmark.id,
+					projectId: benchmark.projectId,
 					category: benchmark.category,
+					difficulty: benchmark.difficulty,
 					split: benchmark.split,
 					repetition,
 					status: "completed",
@@ -133,7 +145,9 @@ export async function runAgentTaskBenchmark(
 			} catch {
 				attempts.push({
 					caseId: benchmark.id,
+					projectId: benchmark.projectId,
 					category: benchmark.category,
+					difficulty: benchmark.difficulty,
 					split: benchmark.split,
 					repetition,
 					status: "failed",
@@ -164,12 +178,6 @@ export async function runAgentTaskBenchmark(
 			evaluation: evaluateAgentTaskSuite(suite, answerArtifact, snapshots),
 		});
 	}
-	const selectedAttempts = attempts;
-	const completedAttempts = selectedAttempts.filter(({ status }) => status === "completed");
-	const modelAttempts = selectedAttempts.filter(({ status }) => status !== "invalid_benchmark");
-	const latencies = modelAttempts.map(({ elapsedMs }) => elapsedMs).sort((left, right) => left - right);
-	const aggregatedTokens = nullableTotal(modelAttempts.map(({ tokens }) => tokens));
-	const unroundedTotalCost = nullableTotal(modelAttempts.map(({ costUsd }) => costUsd));
 	return {
 		metadata: {
 			suiteId: suite.id,
@@ -187,20 +195,48 @@ export async function runAgentTaskBenchmark(
 		attempts,
 		trials,
 		summary: {
-			attempts: selectedAttempts.length,
-			completed: completedAttempts.length,
-			failed: selectedAttempts.filter(({ status }) => status === "failed").length,
-			invalidBenchmarks: selectedAttempts.filter(({ status }) => status === "invalid_benchmark").length,
-			meanLatencyMs: mean(latencies),
-			p50LatencyMs: percentile(latencies, 50),
-			p95LatencyMs: percentile(latencies, 95),
-			totalTokens: aggregatedTokens,
-			totalCostUsd: unroundedTotalCost === null ? null : roundCost(unroundedTotalCost),
-			toolCalls: sum(selectedAttempts.map(({ toolCalls }) => toolCalls)),
-			toolFailures: sum(selectedAttempts.map(({ toolFailures }) => toolFailures)),
-			totalToolElapsedMs: sum(selectedAttempts.map(({ toolElapsedMs }) => toolElapsedMs)),
+			...summarizeAttempts(attempts),
+			byProject: breakdown(attempts, ({ projectId }) => projectId),
+			byCategory: breakdown(attempts, ({ category }) => category),
+			byDifficulty: breakdown(attempts, ({ difficulty }) => difficulty),
 		},
 	};
+}
+
+function summarizeAttempts(attempts: readonly AgentTaskExecutionAttempt[]): AgentTaskExecutionAggregate {
+	const modelAttempts = attempts.filter(({ status }) => status !== "invalid_benchmark");
+	const latencies = modelAttempts.map(({ elapsedMs }) => elapsedMs).sort((left, right) => left - right);
+	const totalCost = nullableTotal(modelAttempts.map(({ costUsd }) => costUsd));
+	return {
+		attempts: attempts.length,
+		completed: attempts.filter(({ status }) => status === "completed").length,
+		failed: attempts.filter(({ status }) => status === "failed").length,
+		invalidBenchmarks: attempts.filter(({ status }) => status === "invalid_benchmark").length,
+		meanLatencyMs: mean(latencies),
+		p50LatencyMs: percentile(latencies, 50),
+		p95LatencyMs: percentile(latencies, 95),
+		totalTokens: nullableTotal(modelAttempts.map(({ tokens }) => tokens)),
+		totalCostUsd: totalCost === null ? null : roundCost(totalCost),
+		toolCalls: sum(attempts.map(({ toolCalls }) => toolCalls)),
+		toolFailures: sum(attempts.map(({ toolFailures }) => toolFailures)),
+		totalToolElapsedMs: sum(attempts.map(({ toolElapsedMs }) => toolElapsedMs)),
+	};
+}
+
+function breakdown(
+	attempts: readonly AgentTaskExecutionAttempt[],
+	keyOf: (attempt: AgentTaskExecutionAttempt) => string,
+): Record<string, AgentTaskExecutionAggregate> {
+	const groups = new Map<string, AgentTaskExecutionAttempt[]>();
+	for (const attempt of attempts) {
+		const key = keyOf(attempt);
+		const group = groups.get(key);
+		if (group === undefined) groups.set(key, [attempt]);
+		else group.push(attempt);
+	}
+	const aggregates: Record<string, AgentTaskExecutionAggregate> = {};
+	for (const [key, group] of groups) aggregates[key] = summarizeAttempts(group);
+	return aggregates;
 }
 
 function measuredTools(tools: TurnTools, usage: ToolUsage): TurnTools {

@@ -218,6 +218,33 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 可运行 `npm run benchmark:context --workspace=@pi/personal-agent -- 1 50`，对比固定 Context 与按 Planning、Execution、Testing、Review、Final 阶段构建的 Context，并评估激进、默认、保守三种压缩阈值。报告包括组装 P50/P95、压缩前后及最终 Token 估算、保留和裁剪 Block 数、复用 Block 数、压缩及超预算比例，并记录运行环境。参数依次为合成上下文规模（1～10）、样本数（3～1,000）和可选最大输入 Token 预算（默认 15,000）。此基准不调用模型，`qualityEvaluation` 标为 `labeled_block_relevance`，并报告相关块 Precision/Recall 和无关块数量；该指标只评价块级选择，不衡量块内证据保留率，也不评价生成答案质量或代表真实任务成功率、事实命中率和证据准确率。真实回答质量对照仍需准备固定模型、固定代码版本和人工验收的任务集。
 
+### Agent Task Benchmark（模拟版）
+
+`npm run benchmark:tasks --workspace=@pi/personal-agent -- <answers.json>` 会按固定版本的任务集评分答案文件并输出 JSON 报告。当前内置 6 个模拟任务，覆盖单文件分析、跨模块调用链、架构分析、多步骤定位、跨会话记忆和断点恢复；训练、验证、测试各 2 题。源码快照和任务均为模拟数据，不来自真实的 shortlink-main 或 AfterSaleFlow-Agent，也不能据此报告 Agent 的实测能力或统计显著性。
+
+答案文件需包含 `suiteId`、`suiteVersion`、`split`、`runId`、`provider`、`model`、`profileVersion` 和 `answers`。`split` 必须为 `train`、`validation` 或 `test`，单个答案文件只能包含该拆分中的题目。`answers` 中每项包含 `caseId`、`answer`，以及可选的 `humanScores`（`reasoningQuality` 和 `instructionFollowing` 均为 0～100）。遗漏的题目会标记为 `not_run`；人工评分未提供时保留自动指标，但不计算总分和任务成功率。`evidenceAccuracy` 是事实证据覆盖率与引用精确率的平均值；报告也分别列出这两项。引用格式为 `[相对路径:行号]`，同一事实和引用必须出现在同一行，伪造路径或行号会让该题无法通过成功门槛。这个入口只评估已提供的答案，不会调用模型或运行 Agent。真实仓库任务、自动执行与基线对照会在后续步骤接入。
+
+答案文件格式示例（仅说明字段，不代表评测结果）：
+
+```json
+{
+  "suiteId": "agent-task-simulated",
+  "suiteVersion": "1.0.0",
+  "split": "test",
+  "runId": "manual-run-001",
+  "provider": "manual",
+  "model": "human-reviewed",
+  "profileVersion": null,
+  "answers": [
+    {
+      "caseId": "sim-005-cross-session-memory",
+      "answer": "项目 simulated-shortlink-main 的创建链路是 LinkController、LinkService、LinkMapper [docs/project-memory.md:2]。创建事件使用 link-created Topic [docs/project-memory.md:3]。",
+      "humanScores": {"reasoningQuality": 90, "instructionFollowing": 100}
+    }
+  ]
+}
+```
+
 升级四层分类时，旧偏好映射为用户画像，旧项目事实映射为知识记忆，旧任务进度和交付结果映射为事件记忆；程序性记忆需后续经验证后创建。旧任务进度的迁移数据是历史兼容项，之后不再自动提取新的任务进度记忆。
 
 API 使用 `GET /v1/memories` 查看，`POST /v1/memories` 新建，`PUT /v1/memories/<id>` 带当前 `version` 更新，`DELETE /v1/memories/<id>` 删除。用 `GET /v1/memory-candidates` 查看待确认候选，用 `PUT /v1/memory-candidates/<id>` 提交 `{"decision":"approve"}` 或 `{"decision":"reject"}`。

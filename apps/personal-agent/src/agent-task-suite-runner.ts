@@ -122,6 +122,7 @@ export function evaluateAgentTaskSuite(
 			projectId: benchmark.projectId,
 			revision: benchmark.revision,
 			category: benchmark.category,
+			difficulty: benchmark.difficulty,
 			split: benchmark.split,
 			evaluation,
 		};

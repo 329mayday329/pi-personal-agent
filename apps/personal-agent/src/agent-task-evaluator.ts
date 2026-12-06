@@ -51,6 +51,8 @@ export type TaskEvaluationMetrics = {
 	evidenceCoverage: number;
 	citationPrecision: number;
 	taskCoverage: number;
+	objectiveScore: number;
+	objectiveSuccess: boolean;
 	reasoningQuality: number | null;
 	instructionFollowing: number | null;
 	totalScore: number | null;
@@ -72,6 +74,7 @@ export type TaskEvaluation =
 type Citation = { path: string; line: number; answerLine: number };
 
 const SCORE_WEIGHTS = { factAccuracy: 35, evidenceAccuracy: 25, taskCoverage: 20, reasoningQuality: 10, instructionFollowing: 10 } as const;
+const OBJECTIVE_SCORE_WEIGHT = SCORE_WEIGHTS.factAccuracy + SCORE_WEIGHTS.evidenceAccuracy + SCORE_WEIGHTS.taskCoverage;
 const CITATION = /\[([^\]\r\n]+):(\d+)\]/g;
 
 /** Scores a final answer against a benchmark case and its exact repository revision. */
@@ -126,6 +129,11 @@ export function evaluateAgentTask(
 	const citationPrecision = totalCitations === 0 ? 0 : percentage(supportedCitations, totalCitations);
 	const evidenceAccuracy = rounded((evidenceCoverage + citationPrecision) / 2);
 	const taskCoverage = percentage(requirementsCovered, benchmark.requiredElements.length);
+	const objectiveScore = rounded(
+		(SCORE_WEIGHTS.factAccuracy * factAccuracy + SCORE_WEIGHTS.evidenceAccuracy * evidenceAccuracy +
+			SCORE_WEIGHTS.taskCoverage * taskCoverage) / OBJECTIVE_SCORE_WEIGHT,
+	);
+	const objectiveSuccess = objectiveScore >= benchmark.successThreshold && fabricatedCitations === 0;
 	const reasoningQuality = humanScores?.reasoningQuality ?? null;
 	const instructionFollowing = humanScores?.instructionFollowing ?? null;
 	const hasHumanScores = reasoningQuality !== null && instructionFollowing !== null;
@@ -135,7 +143,7 @@ export function evaluateAgentTask(
 			SCORE_WEIGHTS.instructionFollowing * instructionFollowing) / 100,
 	) : null;
 	const metrics: TaskEvaluationMetrics = {
-		factAccuracy, evidenceAccuracy, evidenceCoverage, citationPrecision, taskCoverage,
+		factAccuracy, evidenceAccuracy, evidenceCoverage, citationPrecision, taskCoverage, objectiveScore, objectiveSuccess,
 		reasoningQuality, instructionFollowing, totalScore,
 		taskSuccess: totalScore === null ? null : totalScore >= benchmark.successThreshold && fabricatedCitations === 0,
 		factsExpected: benchmark.expectedFacts.length, factsMatched, factsWithEvidence,

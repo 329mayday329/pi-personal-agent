@@ -78,7 +78,7 @@ export const SIMULATED_AGENT_TASK_BENCHMARK: AgentTaskBenchmarkSuite = {
 			],
 		),
 		benchmarkCase(
-			"sim-006-checkpoint-recovery", "repo-coding", "long-horizon-recovery", "advanced", "test",
+			"sim-006-checkpoint-recovery", "repo-research", "long-horizon-recovery", "advanced", "test",
 			"任务服务重启后如何避免重做已完成步骤，并继续未完成步骤？",
 			["区分检查点读取、跳过已完成步骤和持久化完成状态。"],
 			[

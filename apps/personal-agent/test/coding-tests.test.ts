@@ -79,6 +79,7 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 					elapsedMs: 12,
 					timedOut: false,
 					oomKilled: false,
+					resourceUsage: { cpuUsageMicros: 100, memoryPeakBytes: 2048, oomKillCount: 0 },
 					counts: { count: 1, testsRun: 1, failures: 0, errors: 0, skipped: 0 },
 					stdout: "Tests run: 1",
 					stderr: "",

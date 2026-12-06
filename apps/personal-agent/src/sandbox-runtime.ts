@@ -11,7 +11,8 @@ import {
 	JAVA_TEST_POLICY_VERSION,
 } from "./sandbox-policy.ts";
 import {
-	collectMavenTestCounts, collectSandboxOutput, type SandboxExecution, type SandboxRunContext,
+	collectMavenTestCounts, collectSandboxOutput, parseSandboxResourceUsage, sandboxResourceUsageSince,
+	type SandboxExecution, type SandboxResourceUsage, type SandboxRunContext,
 } from "./sandbox-result.ts";
 import { SandboxExecutionStore } from "./sandbox-execution-store.ts";
 
@@ -81,6 +82,7 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			elapsedMs: 0,
 			timedOut: false,
 			oomKilled: null,
+			resourceUsage: { cpuUsageMicros: null, memoryPeakBytes: null, oomKillCount: null },
 			counts: { count: 0, testsRun: 0, failures: 0, errors: 0, skipped: 0 },
 			stdout: "",
 			stderr: "",
@@ -106,13 +108,18 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			), "snapshot_permissions");
 			this.#store.transition(context.attemptId, "ready", Date.now());
 			this.#store.transition(context.attemptId, "running", Date.now());
+			const resourcesBefore = await this.#resourceUsage(containerName);
 			const startedAt = performance.now();
 			const result = await this.#docker(
 				["exec", "--user=10001:10001", containerName, ...javaTestCommand(selection)], TEST_TIMEOUT_MS, MAX_OUTPUT_BYTES,
 			);
+			const elapsedMs = Math.round(performance.now() - startedAt);
+			const resourcesAfter = await this.#resourceUsage(containerName);
+			const resourceUsage = sandboxResourceUsageSince(resourcesBefore, resourcesAfter);
 			const counts = collectMavenTestCounts(result.stdout, selection);
 			const output = collectSandboxOutput(result.stdout, result.stderr, result.stdoutTruncated, result.stderrTruncated);
-			const kind = result.timedOut || result.exitCode !== 0 || counts.failures > 0 || counts.errors > 0
+			const oomKilled = resourceUsage.oomKillCount === null ? null : resourceUsage.oomKillCount > 0;
+			const kind = result.timedOut || result.exitCode !== 0 || oomKilled === true || counts.failures > 0 || counts.errors > 0
 				? "failed"
 				: counts.count > 0 ? "passed" : "no_tests";
 			testResult = { kind, count: counts.count };
@@ -122,9 +129,10 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				policyVersion: JAVA_TEST_POLICY_VERSION,
 				commandProfile: "java-maven-test",
 				exitCode: result.exitCode,
-				elapsedMs: Math.round(performance.now() - startedAt),
+				elapsedMs,
 				timedOut: result.timedOut,
-				oomKilled: result.exitCode === 137 ? null : false,
+				oomKilled,
+				resourceUsage,
 				counts,
 				...output,
 				cleanupStatus: "succeeded",
@@ -156,6 +164,19 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 			}
 		}
 		return { ...testResult, execution };
+	}
+
+	async #resourceUsage(containerName: string): Promise<SandboxResourceUsage | undefined> {
+		try {
+			const result = await this.#docker([
+				"exec", "--user=0:0", containerName, "/bin/sh", "-c",
+				"echo cpu.stat; /bin/cat /sys/fs/cgroup/cpu.stat; echo memory.peak; /bin/cat /sys/fs/cgroup/memory.peak; " +
+					"echo memory.events; /bin/cat /sys/fs/cgroup/memory.events",
+			], COMMAND_TIMEOUT_MS, 64 * 1024);
+			return result.timedOut || result.stdoutTruncated ? undefined : parseSandboxResourceUsage(result.stdout);
+		} catch {
+			return undefined;
+		}
 	}
 }
 

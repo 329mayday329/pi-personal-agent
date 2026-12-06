@@ -9,6 +9,7 @@ const SUREFIRE_RESULT = /Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipp
 
 export type MavenTestCounts = { count: number; testsRun: number; failures: number; errors: number; skipped: number };
 export type SandboxOutput = { stdout: string; stderr: string; stdoutTruncated: boolean; stderrTruncated: boolean };
+export type SandboxResourceUsage = { cpuUsageMicros: number | null; memoryPeakBytes: number | null; oomKillCount: number | null };
 export type SandboxRunContext = {
 	sandboxId: string;
 	attemptId: string;
@@ -27,6 +28,7 @@ export type SandboxExecution = SandboxRunContext & {
 	elapsedMs: number;
 	timedOut: boolean;
 	oomKilled: boolean | null;
+	resourceUsage: SandboxResourceUsage;
 	counts: MavenTestCounts;
 	stdout: string;
 	stderr: string;
@@ -67,6 +69,36 @@ export function collectMavenTestCounts(stdout: string, selection: MavenSelection
 	return counts;
 }
 
+/** Parses bounded cgroup-v2 counters returned by the fixed sandbox probe. */
+export function parseSandboxResourceUsage(output: string): SandboxResourceUsage {
+	let section: "cpu" | "memory" | "events" | undefined;
+	let cpuUsageMicros: number | null = null;
+	let memoryPeakBytes: number | null = null;
+	let oomKillCount: number | null = null;
+	for (const line of output.split(/\r?\n/)) {
+		switch (line) {
+			case "cpu.stat": section = "cpu"; continue;
+			case "memory.peak": section = "memory"; continue;
+			case "memory.events": section = "events"; continue;
+		}
+		if (section === "cpu" && line.startsWith("usage_usec ")) cpuUsageMicros = nonNegativeInteger(line.slice(11));
+		if (section === "memory" && line !== "") memoryPeakBytes = nonNegativeInteger(line);
+		if (section === "events" && line.startsWith("oom_kill ")) oomKillCount = nonNegativeInteger(line.slice(9));
+	}
+	return { cpuUsageMicros, memoryPeakBytes, oomKillCount };
+}
+
+/** Computes per-run deltas while preserving the container's memory high-water mark. */
+export function sandboxResourceUsageSince(
+	before: SandboxResourceUsage | undefined, after: SandboxResourceUsage | undefined,
+): SandboxResourceUsage {
+	return {
+		cpuUsageMicros: counterDelta(before?.cpuUsageMicros, after?.cpuUsageMicros),
+		memoryPeakBytes: after?.memoryPeakBytes ?? null,
+		oomKillCount: counterDelta(before?.oomKillCount, after?.oomKillCount),
+	};
+}
+
 function outputExcerpt(output: string, sourceTruncated: boolean): { text: string; truncated: boolean } {
 	const redacted = redactCredentialText(output.replace(ANSI_CONTROL, ""));
 	const bytes = Buffer.from(redacted);
@@ -75,4 +107,16 @@ function outputExcerpt(output: string, sourceTruncated: boolean): { text: string
 		text: Buffer.byteLength(excerpt) > MAX_OBSERVATION_BYTES ? excerpt.slice(0, -1) : excerpt,
 		truncated: sourceTruncated || bytes.byteLength > MAX_OBSERVATION_BYTES,
 	};
+}
+
+function nonNegativeInteger(value: string): number | null {
+	if (!/^\d+$/.test(value)) return null;
+	const number = Number(value);
+	return Number.isSafeInteger(number) ? number : null;
+}
+
+function counterDelta(before: number | null | undefined, after: number | null | undefined): number | null {
+	if (after === null || after === undefined) return null;
+	if (before === null || before === undefined) return after;
+	return after >= before ? after - before : null;
 }

@@ -30,6 +30,9 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	let testTimedOut = false;
 	let testFailures = 0;
 	let cleanupFailed = false;
+	let resourceMetricsAvailable = true;
+	let simulateOom = false;
+	let resourceProbeCount = 0;
 	const docker: DockerCommand = async (args, timeoutMs, maxBuffer) => {
 		calls.push({ args, timeoutMs, maxBuffer });
 		if (args[0] === "exec" && args.includes("mvn")) {
@@ -41,6 +44,13 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 				stderrTruncated: false,
 				timedOut: testTimedOut,
 			};
+		}
+		if (args[0] === "exec" && args.some((argument) => argument.includes("/sys/fs/cgroup"))) {
+			if (!resourceMetricsAvailable) return dockerResult(1);
+			resourceProbeCount++;
+			const after = resourceProbeCount % 2 === 0;
+			return dockerResult(0, `cpu.stat\nusage_usec ${after ? 350 : 100}\nmemory.peak\n${after ? 8000 : 4000}\n` +
+				`memory.events\noom_kill ${after && simulateOom ? 1 : 0}\n`);
 		}
 		if (args[0] === "ps") return dockerResult(0, `${"a".repeat(64)}\n`);
 		if (args[0] === "rm" && args[2]?.startsWith("pi-agent-test-") && cleanupFailed) return dockerResult(1);
@@ -65,6 +75,7 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 		exitCode: 0,
 		timedOut: false,
 		oomKilled: false,
+		resourceUsage: { cpuUsageMicros: 250, memoryPeakBytes: 8000, oomKillCount: 0 },
 		counts: { count: 2, testsRun: 2, failures: 0, errors: 0, skipped: 0 },
 		stdout: `Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.02 s -- in example.CounterTest\nToken [REDACTED]\n`,
 		stderr: "test stderr",
@@ -117,8 +128,17 @@ test("Docker 沙箱限制权限并只执行获批的 Maven 测试", async (conte
 	assert.equal(timedOut.execution?.timedOut, true);
 	testTimedOut = false;
 	testExitCode = 137;
+	resourceMetricsAvailable = false;
 	const oomUnknown = await runtime.run(snapshot, selection, sandboxContext(testId));
 	assert.equal(oomUnknown.execution?.oomKilled, null);
+	assert.deepEqual(oomUnknown.execution?.resourceUsage, { cpuUsageMicros: null, memoryPeakBytes: null, oomKillCount: null });
+	resourceMetricsAvailable = true;
+	simulateOom = true;
+	const oomKilled = await runtime.run(snapshot, selection, sandboxContext(testId));
+	assert.equal(oomKilled.kind, "failed");
+	assert.equal(oomKilled.execution?.oomKilled, true);
+	assert.equal(oomKilled.execution?.resourceUsage.oomKillCount, 1);
+	simulateOom = false;
 	testExitCode = 0;
 	cleanupFailed = true;
 	const cleanupContext = sandboxContext(testId);

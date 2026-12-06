@@ -1,0 +1,146 @@
+// Scores task answers against facts, required elements, and a pinned source snapshot.
+
+import type { TaskKind } from "./context-engine.ts";
+
+type NonEmpty<T> = readonly [T, ...T[]];
+
+export type TaskEvidence = { path: string; line: number; sourceText: string };
+export type TaskFact = { id: string; answerText: string; evidence: NonEmpty<TaskEvidence> };
+export type TaskRequirement = { id: string; acceptedPhrases: NonEmpty<string> };
+
+export type AgentTaskBenchmarkCase = {
+	id: string;
+	projectId: string;
+	taskKind: TaskKind;
+	revision: string;
+	prompt: string;
+	expectedFacts: NonEmpty<TaskFact>;
+	requiredElements: NonEmpty<TaskRequirement>;
+	/** Minimum weighted score from 0 to 100 required for task success. */
+	successThreshold: number;
+};
+
+export type PinnedSourceSnapshot = { revision: string; files: ReadonlyMap<string, string> };
+/** Human rubric scores use the same 0 to 100 scale as the automatic metrics. */
+export type HumanTaskScores = { reasoningQuality: number; instructionFollowing: number };
+
+export type TaskEvaluationMetrics = {
+	factAccuracy: number;
+	evidenceAccuracy: number;
+	taskCoverage: number;
+	reasoningQuality: number | null;
+	instructionFollowing: number | null;
+	totalScore: number | null;
+	taskSuccess: boolean | null;
+	factsExpected: number;
+	factsMatched: number;
+	factsWithEvidence: number;
+	requirementsExpected: number;
+	requirementsCovered: number;
+	citations: { total: number; supported: number; unsupported: number; fabricated: number };
+};
+
+export type TaskEvaluation =
+	| { kind: "invalid_benchmark"; reason: "revision_mismatch" | "expected_evidence_missing" }
+	| { kind: "awaiting_review"; metrics: TaskEvaluationMetrics }
+	| { kind: "complete"; metrics: TaskEvaluationMetrics };
+
+type Citation = { path: string; line: number };
+
+const SCORE_WEIGHTS = { factAccuracy: 35, evidenceAccuracy: 25, taskCoverage: 20, reasoningQuality: 10, instructionFollowing: 10 } as const;
+const CITATION = /\[([^\]\r\n]+):(\d+)\]/g;
+
+/** Scores a final answer against a benchmark case and its exact repository revision. */
+export function evaluateAgentTask(
+	benchmark: AgentTaskBenchmarkCase,
+	answer: string,
+	snapshot: PinnedSourceSnapshot,
+	humanScores?: HumanTaskScores,
+): TaskEvaluation {
+	if (snapshot.revision !== benchmark.revision) return { kind: "invalid_benchmark", reason: "revision_mismatch" };
+	const sourceLines = new Map([...snapshot.files].map(([path, source]) => [path, source.split(/\r?\n/)]));
+	for (const fact of benchmark.expectedFacts) {
+		for (const evidence of fact.evidence) {
+			const source = sourceLines.get(evidence.path)?.[evidence.line - 1];
+			if (source === undefined || !source.includes(evidence.sourceText)) {
+				return { kind: "invalid_benchmark", reason: "expected_evidence_missing" };
+			}
+		}
+	}
+
+	const citations = citationsOf(answer);
+	const citationLocations = new Map<string, Set<number>>();
+	for (const citation of citations) addLocation(citationLocations, citation.path, citation.line);
+	const supportedLocations = new Map<string, Set<number>>();
+	let factsMatched = 0;
+	let factsWithEvidence = 0;
+	for (const fact of benchmark.expectedFacts) {
+		if (!containsPhrase(answer, fact.answerText)) continue;
+		factsMatched++;
+		if (fact.evidence.some(({ path, line }) => hasLocation(citationLocations, path, line))) factsWithEvidence++;
+		for (const evidence of fact.evidence) addLocation(supportedLocations, evidence.path, evidence.line);
+	}
+	const requirementsCovered = benchmark.requiredElements.filter(({ acceptedPhrases }) =>
+		acceptedPhrases.some((phrase) => containsPhrase(answer, phrase))).length;
+	let supportedCitations = 0;
+	let unsupportedCitations = 0;
+	let fabricatedCitations = 0;
+	for (const { path, line } of citations) {
+		if (!Number.isSafeInteger(line) || sourceLines.get(path)?.[line - 1] === undefined) fabricatedCitations++;
+		else if (hasLocation(supportedLocations, path, line)) supportedCitations++;
+		else unsupportedCitations++;
+	}
+	const totalCitations = citations.length;
+	const factAccuracy = percentage(factsMatched, benchmark.expectedFacts.length);
+	const evidenceAccuracy = totalCitations === 0 ? 0 : percentage(supportedCitations, totalCitations);
+	const taskCoverage = percentage(requirementsCovered, benchmark.requiredElements.length);
+	const reasoningQuality = humanScores?.reasoningQuality ?? null;
+	const instructionFollowing = humanScores?.instructionFollowing ?? null;
+	const hasHumanScores = reasoningQuality !== null && instructionFollowing !== null;
+	const totalScore = hasHumanScores ? rounded(
+		(SCORE_WEIGHTS.factAccuracy * factAccuracy + SCORE_WEIGHTS.evidenceAccuracy * evidenceAccuracy +
+			SCORE_WEIGHTS.taskCoverage * taskCoverage + SCORE_WEIGHTS.reasoningQuality * reasoningQuality +
+			SCORE_WEIGHTS.instructionFollowing * instructionFollowing) / 100,
+	) : null;
+	const metrics: TaskEvaluationMetrics = {
+		factAccuracy, evidenceAccuracy, taskCoverage, reasoningQuality, instructionFollowing, totalScore,
+		taskSuccess: totalScore === null ? null : totalScore >= benchmark.successThreshold && fabricatedCitations === 0,
+		factsExpected: benchmark.expectedFacts.length, factsMatched, factsWithEvidence,
+		requirementsExpected: benchmark.requiredElements.length, requirementsCovered,
+		citations: { total: totalCitations, supported: supportedCitations, unsupported: unsupportedCitations, fabricated: fabricatedCitations },
+	};
+	return hasHumanScores ? { kind: "complete", metrics } : { kind: "awaiting_review", metrics };
+}
+
+function citationsOf(answer: string): Citation[] {
+	return [...answer.matchAll(CITATION)].map((match) => ({ path: match[1]!, line: Number(match[2]) }));
+}
+
+function addLocation(locations: Map<string, Set<number>>, path: string, line: number): void {
+	let lines = locations.get(path);
+	if (lines === undefined) {
+		lines = new Set<number>();
+		locations.set(path, lines);
+	}
+	lines.add(line);
+}
+
+function hasLocation(locations: ReadonlyMap<string, ReadonlySet<number>>, path: string, line: number): boolean {
+	return locations.get(path)?.has(line) ?? false;
+}
+
+function containsPhrase(text: string, phrase: string): boolean {
+	return normalize(text).includes(normalize(phrase));
+}
+
+function normalize(text: string): string {
+	return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function percentage(part: number, whole: number): number {
+	return rounded((part / whole) * 100);
+}
+
+function rounded(score: number): number {
+	return Number(score.toFixed(1));
+}

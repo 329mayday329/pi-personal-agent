@@ -227,10 +227,15 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 要让 Pi 实际执行一个拆分，可运行：
 
 ```powershell
+$piEntry = "C:\path\to\pi"
+$provider = "your-provider-id"
+$model = "your-model-id"
 npm run benchmark:tasks:run --workspace=@pi/personal-agent -- `
-  --pi-entry $piEntry --provider <provider> --model <model> `
+  --pi-entry $piEntry --provider $provider --model $model `
   --split train --output .artifacts/evaluations/train.json --repetitions 1
 ```
+
+将前三个变量替换成 Pi 可执行入口路径，以及当前 Pi 配置中使用的 provider 和 model ID。
 
 该命令通过 Pi 的无会话执行器逐题运行，给仓库题开放模拟快照上的只读搜索和读取工具，给跨会话记忆题开放模拟记忆搜索和读取工具。每次重复使用独立临时会话和相同基线提示，不加载已部署 Profile。生成参数沿用 Pi provider 当前配置，报告将此标为 `pi_provider_defaults`；对照运行应保持 Pi 配置不变。输出文件包含模型回答、Token/费用、延迟、工具调用统计和自动评分；人工推理质量、指令遵循仍待复核。输出路径已存在时命令会失败，不覆盖旧报告。运行需要 Pi 已配置对应 provider 的凭据；执行会调用所选模型并可能产生费用。
 

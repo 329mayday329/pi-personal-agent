@@ -31,9 +31,12 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const database = join(root, "inbox.sqlite");
 	const testsDatabase = join(root, "tests.sqlite");
 	let inbox = new EventInbox(database);
-	let codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), async (_workspace, selection) => {
-		assert.deepEqual(selection, { module: "demo", test: "CounterTest" });
-		return { kind: "passed", count: 1 };
+	let codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), {
+		reconcile: async () => {},
+		run: async (_workspace, selection) => {
+			assert.deepEqual(selection, { module: "demo", test: "CounterTest" });
+			return { kind: "passed", count: 1 };
+		},
 	});
 	const turn = { taskKind: "repo-coding" as const, projectId: "shortlink", message: "让计数返回 2", sourcePaths: [] };
 	const event = inbox.enqueue("coding-workflow-run", "session", turn, 100);
@@ -123,7 +126,10 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	inbox.close();
 
 	inbox = new EventInbox(database);
-	codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), async () => ({ kind: "passed", count: 1 }));
+	codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), {
+		reconcile: async () => {},
+		run: async () => ({ kind: "passed", count: 1 }),
+	});
 	const recoveredWorkspace = await new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]))
 		.checkout("shortlink", run.workspaceId);
 	assert.ok(recoveredWorkspace);

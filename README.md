@@ -33,7 +33,7 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry
 | --- | --- |
 | 会话、事件和定时 | Web 或 HTTP API 对话并续接会话。用 API 提交异步事件、一次性或周期任务，查询结果并确认本地通知。服务重启后可继续处理队列。 |
 | Java 和通用仓库分析 | 在授权目录内搜索、读取源码与 Markdown。Java 研究支持先分析架构、追踪真实调用链、精简代码片段和生成面试总结。启用自适应规划后，子 Agent 按任务依赖执行，发现阻塞或证据缺口时调整后续步骤。干净 Git 仓库的异步研究任务支持断点恢复。 |
-| Repo Coding | 通过异步 API 提交，在独立 Git 工作区内由 Code、Test 和 Review 角色依次实施、选择定向 Maven 测试及审查。审批绑定当前差异，测试后继续执行并按结果调整计划。测试通过后，可用 API 在工作区创建本地提交。编辑范围是 Java 主源码和测试源码。 |
+| Repo Coding | 通过异步 API 提交，在独立 Git 工作区内由 Code、Test 和 Review 角色协作。测试审批绑定差异摘要，定向 Maven 测试在隔离 Docker 容器中执行。测试后继续执行并按结果调整计划；通过后可用 API 在工作区创建本地提交。编辑范围是 Java 主源码和测试源码。 |
 | 每日 AI / Agent 情报 | 北京时间 09:00 定时运行，也可在 Web 手动触发。GitHub 和 B 站分别最多列出三条。B 站根据视频标题、简介等信息评分，达标项加入当天观看提醒。日报与本地通知按日期去重。 |
 | 求职邮件与日历 | QQ 邮箱以 IMAP IDLE 接收新邮件通知，Pi 分类并提取面试、笔试或测评时间。明确安排写入 Outlook，需核对的邮件进入本地通知。手动创建 Outlook 日程要先批准预览。 |
 | 轨迹与反馈 | 查询 Profile 版本、任务图、动作、观察摘要、用量和质量标注。支持摘要回放和筛选数据，将通过质量门槛的运行导出为 JSONL。 |
@@ -48,7 +48,7 @@ B 站需要时可从 Web 打开独立 Chrome 会话手动登录。QQ 邮箱与 O
 | 2. Always-on Infrastructure | Gateway 接收请求，Session Manager 接续会话。Scheduler 将到期任务写入 Event Inbox，Worker 执行并把通知写入 Outbox。日历与定向测试记录各自的审批状态。 |
 | 3. Adaptive Harness | Memory Engine 管理长期记忆，Context Engine 组织指令与记忆，Planning Engine 和 Workflow Manager 组织任务。Tool Router 限定可用工具，Evaluator 和 Evolution Engine 用反馈与对照结果评估候选策略。 |
 | 4. Pi Agent Runtime | 网关通过 Pi CLI 子进程及工具桥接复用 Pi 的 Agent 循环与模型接口。主会话持久化，子任务和模型对照用独立的临时会话。 |
-| 5. 执行环境与数据 | SQLite 保存事件、审批、记忆、策略和轨迹。Pi 会话与编码工作区保存在本地文件系统。已接入授权仓库只读工具、Java Patch、定向 Maven 测试、B 站 Chrome 搜索和 Outlook。 |
+| 5. 执行环境与数据 | SQLite 保存事件、审批、记忆、策略和轨迹。Pi 会话与编码工作区保存在本地文件系统。已接入授权仓库只读工具、Java Patch、Docker Maven 测试沙箱、B 站 Chrome 搜索和 Outlook。 |
 
 ```mermaid
 flowchart LR
@@ -102,7 +102,7 @@ Harness Profile 是一组版本化配置。它按全局、用户、任务、项�
 
 ## 权限与容器化
 
-网关只监听本机回环地址，采用单用户、单进程模式。普通对话禁用工具，仓库研究在绑定的目录内只读，Repo Coding 的 Patch 作用于独立工作区。Maven 测试会在宿主机运行仓库代码，工作区提供源码隔离。源码、选中的长期记忆和待分类邮件正文可能发送给配置的模型，数据目录也包含本地会话记录。
+网关只监听本机回环地址，采用单用户、单进程模式。普通对话禁用工具，仓库研究在绑定的目录内只读，Repo Coding 的 Patch 作用于独立工作区。获批 Maven 测试使用独立快照，在无网络、受资源限制的 Docker 容器中执行；容器不挂载宿主机目录，进程退出或服务重启后清理容器和临时快照。源码、选中的长期记忆和待分类邮件正文可能发送给配置的模型，数据目录也包含本地会话记录。
 
 直接运行上游 Pi CLI 时，工具权限与网关不同。有关 Pi CLI 在 Docker、Gondolin 和 OpenShell 下的运行说明，见 [上游容器化文档](packages/coding-agent/docs/containerization.md)。
 

@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { CodingTests, mavenRunner } from "./coding-tests.ts";
+import { CodingTests } from "./coding-tests.ts";
 import { CodingWorkspaces } from "./coding-workspace.ts";
 import { EventInbox } from "./event-inbox.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
@@ -28,6 +28,7 @@ import { createRecruitingEmailClassifier } from "./recruiting-email.ts";
 import { startQqMailWatcher } from "./qq-mail-watcher.ts";
 import { startWorker } from "./worker.ts";
 import { createWorkflow } from "./workflow-manager.ts";
+import { dockerCommand, DockerSandboxRuntime } from "./sandbox-runtime.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -37,9 +38,8 @@ const { values } = parseArgs({
 		repository: { type: "string" },
 		"project-repository": { type: "string", multiple: true, default: [] },
 		"coding-repository": { type: "string", multiple: true, default: [] },
-		"coding-maven-home": { type: "string" },
 		"coding-maven-cache": { type: "string" },
-		"coding-java": { type: "string" },
+		"coding-sandbox-image": { type: "string" },
 	},
 });
 
@@ -89,17 +89,19 @@ for (const mapping of values["coding-repository"]) {
 }
 const codingWorkspaces = new CodingWorkspaces(join(dataDir, "coding-workspaces"), writableRepositories);
 await mkdir(sessionDir, { recursive: true, mode: 0o700 });
-const mavenHome = values["coding-maven-home"];
 const mavenCache = values["coding-maven-cache"];
-const java = values["coding-java"];
-if ((mavenHome !== undefined || mavenCache !== undefined || java !== undefined) &&
-	(mavenHome === undefined || mavenCache === undefined || java === undefined || writableRepositories.size === 0)) {
-	throw new Error("Coding tests require --coding-maven-home, --coding-maven-cache, --coding-java and --coding-repository.");
+const sandboxImage = values["coding-sandbox-image"];
+if ((mavenCache !== undefined || sandboxImage !== undefined) &&
+	(mavenCache === undefined || sandboxImage === undefined || writableRepositories.size === 0)) {
+	throw new Error("Coding sandbox tests require --coding-sandbox-image, --coding-maven-cache and --coding-repository.");
 }
-const codingTests = mavenHome !== undefined && mavenCache !== undefined && java !== undefined
-	? new CodingTests(join(dataDir, "coding-tests.sqlite"), join(dataDir, "coding-test-snapshots"),
-		await mavenRunner(await realpath(java), await realpath(mavenHome), await realpath(mavenCache)))
+const snapshotRoot = join(dataDir, "coding-test-snapshots");
+const sandboxRuntime = sandboxImage !== undefined && mavenCache !== undefined
+	? new DockerSandboxRuntime(sandboxImage, await realpath(mavenCache), snapshotRoot, dockerCommand)
 	: undefined;
+const codingTests = sandboxRuntime === undefined
+	? undefined
+	: new CodingTests(join(dataDir, "coding-tests.sqlite"), snapshotRoot, sandboxRuntime);
 await codingTests?.reconcile();
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),

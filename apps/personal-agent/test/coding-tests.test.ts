@@ -11,7 +11,10 @@ test("启动协调会清理上次运行留下的测试快照", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-coding-reconcile-"));
 	const snapshots = join(root, "snapshots");
 	await mkdir(join(snapshots, "orphaned-test"), { recursive: true });
-	const tests = new CodingTests(join(root, "coding.sqlite"), snapshots, async () => ({ kind: "no_tests", count: 0 }));
+	const tests = new CodingTests(join(root, "coding.sqlite"), snapshots, {
+		reconcile: async () => {},
+		run: async () => ({ kind: "no_tests", count: 0 }),
+	});
 	t.after(async () => {
 		tests.close();
 		await rm(root, { recursive: true, force: true });
@@ -40,19 +43,25 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	const database = join(root, "coding.sqlite");
 	const snapshots = join(root, "snapshots");
 	let invocations = 0;
-	const initial = new CodingTests(database, snapshots, async () => ({ kind: "no_tests", count: 0 }));
+	const initial = new CodingTests(database, snapshots, {
+		reconcile: async () => {},
+		run: async () => ({ kind: "no_tests", count: 0 }),
+	});
 	const selection = { module: "module", test: "example.CounterTest#counts" };
 	const stale = await initial.request(workspace, selection);
 	initial.close();
 
-	tests = new CodingTests(database, snapshots, async (snapshot, target) => {
-		assert.deepEqual(target, selection);
-		assert.notEqual(snapshot, workspace.root);
-		assert.equal(await readFile(join(snapshot, path), "utf8"), "class Counter { int count() { return 2; } }\n");
-		assert.equal(await workspaceGit(snapshot, ["status", "--porcelain"]), "");
-		await writeFile(join(snapshot, path), "test process mutation");
-		invocations++;
-		return { kind: "passed", count: 1 };
+	tests = new CodingTests(database, snapshots, {
+		reconcile: async () => {},
+		run: async (snapshot, target) => {
+			assert.deepEqual(target, selection);
+			assert.notEqual(snapshot, workspace.root);
+			assert.equal(await readFile(join(snapshot, path), "utf8"), "class Counter { int count() { return 2; } }\n");
+			assert.equal(await workspaceGit(snapshot, ["status", "--porcelain"]), "");
+			await writeFile(join(snapshot, path), "test process mutation");
+			invocations++;
+			return { kind: "passed", count: 1 };
+		},
 	});
 	const tools = workspace.tools();
 	for (const change of [

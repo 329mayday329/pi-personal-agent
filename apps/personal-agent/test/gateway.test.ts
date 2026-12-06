@@ -384,7 +384,10 @@ test("coding tools prepare an approved test and publish a workspace commit throu
 		}]);
 	});
 	let called = 0;
-	const tests = new CodingTests(":memory:", join(dir, "test-snapshots"), async () => { called++; return { kind: "passed", count: 1 }; });
+	const tests = new CodingTests(":memory:", join(dir, "test-snapshots"), {
+		reconcile: async () => {},
+		run: async () => { called++; return { kind: "passed", count: 1 }; },
+	});
 	const sessions = new SessionManager(":memory:", async (_id, _message, _context, tools) => {
 		assert.ok(tools);
 		const preview = await tools.invoke(CODING_PATCH_PREVIEW, { path: file, before: "return 1", after: "return 2" });
@@ -559,7 +562,10 @@ test("test approval endpoint resumes the waiting Repo Coding event", async (cont
 	await writeFile(join(source, file), "class Counter { int count() { return 2; } }\n");
 	const inbox = new EventInbox(join(dir, "inbox.sqlite"));
 	const workspaces = new CodingWorkspaces(join(dir, "workspaces"), new Map([["shortlink", source]]));
-	const tests = new CodingTests(join(dir, "tests.sqlite"), join(dir, "test-snapshots"), async () => ({ kind: "passed", count: 1 }));
+	const tests = new CodingTests(join(dir, "tests.sqlite"), join(dir, "test-snapshots"), {
+		reconcile: async () => {},
+		run: async () => ({ kind: "passed", count: 1 }),
+	});
 	let running: Awaited<ReturnType<typeof start>> | undefined;
 	context.after(async () => {
 		tests.close();

@@ -16,11 +16,13 @@ test("版本化源码快照支持续接且隔离其他工作区和原目录", as
 	await mkdir(dirname(join(source, sourcePath)), { recursive: true });
 	await writeFile(join(source, sourcePath), original);
 	await writeFile(join(source, ".env"), "TEST_FIXTURE=ignored");
+	await writeFile(join(source, ".npmrc"), "//registry.npmjs.org/:_authToken=npm_test_fixture");
 	const workspaces = new CodingWorkspaces(join(root, "workspaces"), new Map([["shortlink", source], ["other", source]]));
 	const workspace = await workspaces.checkout("shortlink");
 	assert.ok(workspace);
 	assert.equal(workspace.reference.source, "snapshot");
 	await assert.rejects(readFile(join(workspace.root, ".env")), { code: "ENOENT" });
+	await assert.rejects(readFile(join(workspace.root, ".npmrc")), { code: "ENOENT" });
 
 	const tools = workspace.tools();
 	const preview = await tools.invoke(CODING_PATCH_PREVIEW, { path: sourcePath, before: "return 1", after: "return 2" });
@@ -110,4 +112,16 @@ test("Git 与普通目录均拒绝包含私钥内容的快照", async (t) => {
 			assert.deepEqual(await readdir(workspaceRoot), []);
 		});
 	}
+});
+
+test("普通目录快照拒绝常见 API Token 格式", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-api-token-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const source = join(root, "source");
+	await mkdir(dirname(join(source, sourcePath)), { recursive: true });
+	await writeFile(join(source, sourcePath), `class Credentials { String key = "sk-${"a".repeat(32)}"; }\n`);
+	const workspaceRoot = join(root, "workspaces");
+	const workspaces = new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]));
+	await assert.rejects(workspaces.checkout("shortlink"), /coding_snapshot_secret_detected:/);
+	assert.deepEqual(await readdir(workspaceRoot), []);
 });

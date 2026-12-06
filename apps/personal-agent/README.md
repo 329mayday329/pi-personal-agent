@@ -41,7 +41,23 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 
 工作区位于数据目录的 `coding-workspaces`。有 Git 历史时从已提交的 HEAD 建立基线，源码副本则创建独立的快照提交。可以读取源码、查看 Git 差异，并对 `src/main/java` 和 `src/test/java` 下的 Java 文件应用预览过的精确替换。Patch 预览只在当轮有效，已应用的源码保留在工作区。任务轨迹记录操作类别和基线。
 
-多角色编码流程需要定向 Maven 单测能力。启动时再指定 `--coding-java <java可执行文件>`、`--coding-maven-home <Maven安装目录>` 和 `--coding-maven-cache <已准备的本地依赖目录>`。Maven 离线运行，测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。测试在本机进程中执行，工作区隔离源码修改。批准前应核对测试申请和差异。
+多角色编码流程需要 Docker Desktop 的 Linux 容器引擎、Docker CLI，以及预先准备的 Maven 本地依赖仓库。选择一个包含项目所需 JDK 和 Maven 的镜像，先拉取并取得其 digest，再传入 `--coding-sandbox-image`。镜像必须使用 `名称@sha256:<64位摘要>`，运行时使用 `--pull=never`，不会自动拉取浮动标签。`--coding-maven-cache` 必须指向 Maven 的 `repository` 目录，不要指向包含 `settings.xml` 的整个 `.m2` 目录。
+
+例如，以下命令取得 Maven 3.9.9、Temurin 17 镜像的仓库摘要；项目需要其他 Java 版本时，应换成匹配的镜像。
+
+```powershell
+$imageTag = "maven:3.9.9-eclipse-temurin-17"
+docker pull $imageTag
+$sandboxImage = docker image inspect --format='{{index .RepoDigests 0}}' $imageTag
+node apps/personal-agent/src/main.ts --pi-entry $piEntry `
+  --coding-repository "shortlink-main=C:\path\shortlink-main" `
+  --coding-sandbox-image $sandboxImage `
+  --coding-maven-cache "$env:USERPROFILE\.m2\repository"
+```
+
+审批时先按差异摘要建立独立测试快照，扫描凭证文件和常见密钥格式，再通过 Docker CLI 复制进容器临时文件系统；容器不挂载宿主机目录。每次运行使用隔离的 Maven 缓存副本。固定策略包括无网络、只读根文件系统、非 root 用户、移除全部 Linux capabilities、禁止提权、128 个进程、2 GiB 内存、2 核 CPU、2 GiB 工作区、1 GiB 依赖缓存、512 MiB 临时目录和 180 秒超时。测试完成后删除容器和临时文件；服务启动时会清理上次中断遗留的沙箱。
+
+测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。批准前应核对测试申请和差异。自动化测试使用模拟 Docker 命令；首次运行真实容器前，需要在已安装 Docker Desktop 的机器上准备固定摘要镜像和离线依赖仓库。
 
 | 操作 | 接口和请求 |
 | --- | --- |

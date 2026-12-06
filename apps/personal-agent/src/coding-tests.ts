@@ -1,15 +1,18 @@
 // Binds a directed Maven test and Git delivery to one reviewed workspace diff.
 
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type CodingWorkspace, workspaceGit } from "./coding-workspace.ts";
 import { CODING_TEST_REQUEST, CODING_TEST_STATUS, type TurnTools, toolError } from "./runtime-tools.ts";
 
-type MavenSelection = { module: string; test: string };
-type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number };
+export type MavenSelection = { module: string; test: string };
+export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number };
+export type CodingTestRuntime = {
+	reconcile(): Promise<void>;
+	run(workspaceRoot: string, selection: MavenSelection, testId: string): Promise<TestResult>;
+};
 type Receipt = {
 	id: string;
 	workspaceId: string;
@@ -18,14 +21,13 @@ type Receipt = {
 	status: "pending" | "running" | "interrupted" | TestResult["kind"];
 	count: number;
 };
-type TestRunner = (workspaceRoot: string, selection: MavenSelection) => Promise<TestResult>;
 
 export class CodingTests {
 	readonly #db: DatabaseSync;
 	readonly #snapshotRoot: string;
-	readonly #run: TestRunner;
+	readonly #runtime: CodingTestRuntime;
 
-	constructor(database: string, snapshotRoot: string, run: TestRunner) {
+	constructor(database: string, snapshotRoot: string, runtime: CodingTestRuntime) {
 		this.#db = new DatabaseSync(database);
 		this.#snapshotRoot = snapshotRoot;
 		this.#db.exec(`
@@ -35,10 +37,11 @@ export class CodingTests {
 			);
 			UPDATE coding_test_requests SET status = 'interrupted' WHERE status = 'running';
 		`);
-		this.#run = run;
+		this.#runtime = runtime;
 	}
 
 	async reconcile(): Promise<void> {
+		await this.#runtime.reconcile();
 		await rm(this.#snapshotRoot, { recursive: true, force: true });
 		await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
 	}
@@ -107,7 +110,7 @@ export class CodingTests {
 			await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
 			await workspace.createTestSnapshot(snapshot);
 			result = await digestOf(workspace) === digest
-				? await this.#run(snapshot, receipt.selection)
+				? await this.#runtime.run(snapshot, receipt.selection, receipt.id)
 				: { kind: "failed", count: 0 };
 		} catch {
 			result = { kind: "failed", count: 0 };
@@ -144,33 +147,6 @@ export function selectionOf(value: unknown): MavenSelection | undefined {
 		return undefined;
 	}
 	return { module, test };
-}
-
-export async function mavenRunner(java: string, mavenHome: string, cache: string): Promise<TestRunner> {
-	const boot = (await readdir(join(mavenHome, "boot"))).find((entry) => /^plexus-classworlds-.+\.jar$/.test(entry));
-	if (boot === undefined) throw new Error("Maven classworlds launcher is missing.");
-	const env = {
-		PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
-	};
-	return (workspaceRoot, selection) => new Promise((resolve) => {
-		const selected = selection.test.split("#", 1)[0]!.split(".").at(-1)!;
-		execFile(java, [
-			"-classpath", join(mavenHome, "boot", boot),
-			`-Dclassworlds.conf=${join(mavenHome, "bin", "m2.conf")}`,
-			`-Dmaven.home=${mavenHome}`, `-Dmaven.multiModuleProjectDirectory=${workspaceRoot}`,
-			`-Duser.home=${join(workspaceRoot, "..")}`, "org.codehaus.plexus.classworlds.launcher.Launcher",
-			"-B", "-o", "-ntp", "-Dstyle.color=never", `-Dmaven.repo.local=${cache}`, "-pl", `:${selection.module}`, "-am",
-			`-Dtest=${selection.test}`, "-Dsurefire.failIfNoSpecifiedTests=false", "test",
-		], {
-			cwd: workspaceRoot, env, windowsHide: true, timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
-		}, (error, stdout) => {
-			let count = 0;
-			for (const match of stdout.matchAll(/Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+), Time elapsed: .* -- in ([\w.$]+)/g)) {
-				if (match[3]?.split(".").at(-1) === selected) count += Number(match[1]) - Number(match[2]);
-			}
-			resolve({ kind: error ? "failed" : count > 0 ? "passed" : "no_tests", count });
-		});
-	});
 }
 
 async function digestOf(workspace: CodingWorkspace): Promise<string> {

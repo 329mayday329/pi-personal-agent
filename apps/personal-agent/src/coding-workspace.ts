@@ -8,20 +8,12 @@ import { join, resolve, sep } from "node:path";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, type ToolOutput, type TurnTools, toolError,
 } from "./runtime-tools.ts";
+import { containsCredentialText, isSensitiveFileName } from "./sandbox-policy.ts";
 import { ToolRouter } from "./tool-router.ts";
 
 const MAX_SOURCE = 128 * 1024;
 const SOURCE_PATH = /^(?:[A-Za-z0-9_$-][A-Za-z0-9_$.\-]*\/)*src\/(?:main|test)\/java\/(?:[A-Za-z0-9_$-]+\/)*[A-Za-z0-9_$-]+\.java$/;
 const SKIP = new Set([".git", ".idea", ".work", ".artifacts", "node_modules", "target", "dist", "build", "__pycache__", ".venv"]);
-const SENSITIVE_FILE = /^\.env(?:\.|$)|\.(?:pem|key|p12|jks)$/i;
-const CREDENTIAL_PATTERNS = [
-	/-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/,
-	/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
-	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
-	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
-	/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-	/\bsk-ant-[A-Za-z0-9_-]{20,}\b/,
-];
 const WORKSPACE_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export type WorkspaceReference = { id: string; baseline: string; projectId: string } & (
@@ -247,7 +239,7 @@ async function copySnapshot(source: string, target: string): Promise<string[]> {
 	while (directories.length > 0) {
 		const directory = directories.pop()!;
 		for (const entry of await readdir(join(source, directory), { withFileTypes: true })) {
-			if (SKIP.has(entry.name) || SENSITIVE_FILE.test(entry.name)) continue;
+			if (SKIP.has(entry.name) || isSensitiveFileName(entry.name)) continue;
 			const path = join(directory, entry.name);
 			if (entry.isDirectory()) {
 				await mkdir(join(target, path));
@@ -257,8 +249,7 @@ async function copySnapshot(source: string, target: string): Promise<string[]> {
 				if (!info.isFile()) continue;
 				if (files.length === 15_000 || bytes + info.size > 256 * 1024 * 1024) throw new Error("coding_snapshot_limit");
 				const contents = await readFile(join(source, path));
-				const text = contents.includes(0) ? undefined : contents.toString("utf8");
-				if (text !== undefined && CREDENTIAL_PATTERNS.some((pattern) => pattern.test(text))) {
+				if (containsCredentialText(contents)) {
 					throw new Error(`coding_snapshot_secret_detected:${path}`);
 				}
 				bytes += contents.byteLength;

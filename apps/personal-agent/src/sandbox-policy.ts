@@ -4,15 +4,18 @@ import type { MavenSelection } from "./coding-tests.ts";
 
 const PINNED_IMAGE = /^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/;
 const SENSITIVE_FILE = /^(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|settings(?:-security)?\.xml)$|\.(?:pem|key|p12|jks)$/i;
-const CREDENTIAL_PATTERNS = [
-	/-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/,
-	/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
-	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
-	/\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
-	/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-	/\bnpm_[A-Za-z0-9]{36}\b/,
-	/\bsk-(?:ant-)?[A-Za-z0-9_-]{30,}\b/,
-];
+const CREDENTIAL_PATTERN_SOURCES = [
+	"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----",
+	"\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+	"\\bgh[pousr]_[A-Za-z0-9]{30,}\\b",
+	"\\bgithub_pat_[A-Za-z0-9_]{30,}\\b",
+	"\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b",
+	"\\bnpm_[A-Za-z0-9]{36}\\b",
+	"\\bsk-(?:ant-)?[A-Za-z0-9_-]{30,}\\b",
+] as const;
+const CREDENTIAL_PATTERNS = CREDENTIAL_PATTERN_SOURCES.map((source) => new RegExp(source));
+const CREDENTIAL_REDACTIONS = CREDENTIAL_PATTERN_SOURCES.map((source) => new RegExp(source, "g"));
+export const JAVA_TEST_POLICY_VERSION = "java-maven-v1";
 
 /** Matches credential file names excluded from source and cache snapshots. */
 export function isSensitiveFileName(name: string): boolean {
@@ -23,6 +26,13 @@ export function isSensitiveFileName(name: string): boolean {
 export function containsCredentialText(contents: Buffer): boolean {
 	const text = contents.includes(0) ? undefined : contents.toString("utf8");
 	return text !== undefined && CREDENTIAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/** Redacts high-confidence credentials before sandbox output reaches an Agent or receipt. */
+export function redactCredentialText(text: string): string {
+	let redacted = text;
+	for (const pattern of CREDENTIAL_REDACTIONS) redacted = redacted.replace(pattern, "[REDACTED]");
+	return redacted;
 }
 
 /** Rejects Java test images that are not pinned to a content digest. */

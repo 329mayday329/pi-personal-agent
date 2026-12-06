@@ -1,0 +1,70 @@
+// Collects bounded, redacted observations from Maven test execution.
+
+import { redactCredentialText } from "./sandbox-policy.ts";
+import type { MavenSelection } from "./coding-tests.ts";
+
+const MAX_OBSERVATION_BYTES = 16 * 1024;
+const ANSI_CONTROL = /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))/g;
+const SUREFIRE_RESULT = /Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+), Time elapsed: .* -- in ([\w.$]+)/g;
+
+export type MavenTestCounts = { count: number; testsRun: number; failures: number; errors: number; skipped: number };
+export type SandboxOutput = { stdout: string; stderr: string; stdoutTruncated: boolean; stderrTruncated: boolean };
+export type SandboxExecution = {
+	sandboxId: string;
+	imageDigest: string;
+	policyVersion: string;
+	commandProfile: "java-maven-test";
+	workspaceDigest: string;
+	exitCode: number;
+	elapsedMs: number;
+	timedOut: boolean;
+	oomKilled: boolean | null;
+	counts: MavenTestCounts;
+	stdout: string;
+	stderr: string;
+	stdoutTruncated: boolean;
+	stderrTruncated: boolean;
+	cleanupStatus: "succeeded" | "failed";
+	cleanupErrors: ("container_cleanup" | "cache_snapshot_cleanup")[];
+};
+
+/** Sanitizes and limits the observations saved with a coding test receipt. */
+export function collectSandboxOutput(stdout: string, stderr: string, stdoutTruncated: boolean, stderrTruncated: boolean): SandboxOutput {
+	const safeStdout = outputExcerpt(stdout, stdoutTruncated);
+	const safeStderr = outputExcerpt(stderr, stderrTruncated);
+	return {
+		stdout: safeStdout.text,
+		stderr: safeStderr.text,
+		stdoutTruncated: safeStdout.truncated,
+		stderrTruncated: safeStderr.truncated,
+	};
+}
+
+/** Extracts counts for the selected test class from Maven Surefire summary lines. */
+export function collectMavenTestCounts(stdout: string, selection: MavenSelection): MavenTestCounts {
+	const selected = selection.test.split("#", 1)[0]!;
+	const counts: MavenTestCounts = { count: 0, testsRun: 0, failures: 0, errors: 0, skipped: 0 };
+	for (const match of stdout.matchAll(SUREFIRE_RESULT)) {
+		if (selected.includes(".") ? match[5] !== selected : match[5]?.split(".").at(-1) !== selected) continue;
+		const testsRun = Number(match[1]);
+		const failures = Number(match[2]);
+		const errors = Number(match[3]);
+		const skipped = Number(match[4]);
+		counts.testsRun += testsRun;
+		counts.failures += failures;
+		counts.errors += errors;
+		counts.skipped += skipped;
+		counts.count += testsRun - skipped;
+	}
+	return counts;
+}
+
+function outputExcerpt(output: string, sourceTruncated: boolean): { text: string; truncated: boolean } {
+	const redacted = redactCredentialText(output.replace(ANSI_CONTROL, ""));
+	const bytes = Buffer.from(redacted);
+	const excerpt = bytes.subarray(0, MAX_OBSERVATION_BYTES).toString("utf8");
+	return {
+		text: Buffer.byteLength(excerpt) > MAX_OBSERVATION_BYTES ? excerpt.slice(0, -1) : excerpt,
+		truncated: sourceTruncated || bytes.byteLength > MAX_OBSERVATION_BYTES,
+	};
+}

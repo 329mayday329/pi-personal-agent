@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type CodingWorkspace, workspaceGit } from "./coding-workspace.ts";
 import { CODING_TEST_REQUEST, CODING_TEST_STATUS, type TurnTools, toolError } from "./runtime-tools.ts";
+import type { SandboxExecution } from "./sandbox-result.ts";
 
 export type MavenSelection = { module: string; test: string };
-export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number };
+export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number; execution?: SandboxExecution };
 export type CodingTestRuntime = {
 	reconcile(): Promise<void>;
-	run(workspaceRoot: string, selection: MavenSelection, testId: string): Promise<TestResult>;
+	run(workspaceRoot: string, selection: MavenSelection, testId: string, approvedDigest: string): Promise<TestResult>;
 };
 type Receipt = {
 	id: string;
@@ -20,6 +21,7 @@ type Receipt = {
 	selection: MavenSelection;
 	status: "pending" | "running" | "interrupted" | TestResult["kind"];
 	count: number;
+	execution?: SandboxExecution;
 };
 
 export class CodingTests {
@@ -34,6 +36,9 @@ export class CodingTests {
 			CREATE TABLE IF NOT EXISTS coding_test_requests (
 				id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, digest TEXT NOT NULL,
 				module TEXT NOT NULL, test TEXT NOT NULL, status TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0
+			);
+			CREATE TABLE IF NOT EXISTS coding_test_execution_results (
+				test_id TEXT PRIMARY KEY REFERENCES coding_test_requests(id), execution TEXT NOT NULL
 			);
 			UPDATE coding_test_requests SET status = 'interrupted' WHERE status = 'running';
 		`);
@@ -91,7 +96,11 @@ export class CodingTests {
 	}
 
 	get(workspace: CodingWorkspace, id: string): Receipt | undefined {
-		const row = this.#db.prepare("SELECT * FROM coding_test_requests WHERE id = ? AND workspace_id = ?")
+		const row = this.#db.prepare(`
+			SELECT request.*, result.execution FROM coding_test_requests AS request
+			LEFT JOIN coding_test_execution_results AS result ON result.test_id = request.id
+			WHERE request.id = ? AND request.workspace_id = ?
+		`)
 			.get(id, workspace.reference.id) as ReceiptRow | undefined;
 		return row && receiptOf(row);
 	}
@@ -110,16 +119,35 @@ export class CodingTests {
 			await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
 			await workspace.createTestSnapshot(snapshot);
 			result = await digestOf(workspace) === digest
-				? await this.#runtime.run(snapshot, receipt.selection, receipt.id)
+				? await this.#runtime.run(snapshot, receipt.selection, receipt.id, receipt.digest)
 				: { kind: "failed", count: 0 };
 		} catch {
 			result = { kind: "failed", count: 0 };
 		} finally {
 			await rm(snapshot, { recursive: true, force: true });
 		}
-		if (await digestOf(workspace) !== digest) result = { kind: "failed", count: result.count };
-		this.#db.prepare("UPDATE coding_test_requests SET status = ?, count = ? WHERE id = ?").run(result.kind, result.count, id);
-		return { kind: "receipt", receipt: { ...receipt, status: result.kind, count: result.count } };
+		if (await digestOf(workspace) !== digest) result = { ...result, kind: "failed" };
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			this.#db.prepare("UPDATE coding_test_requests SET status = ?, count = ? WHERE id = ?").run(result.kind, result.count, id);
+			if (result.execution !== undefined) {
+				this.#db.prepare(`
+					INSERT INTO coding_test_execution_results (test_id, execution) VALUES (?, ?)
+					ON CONFLICT(test_id) DO UPDATE SET execution = excluded.execution
+				`).run(id, JSON.stringify(result.execution));
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+		return {
+			kind: "receipt",
+			receipt: {
+				...receipt, status: result.kind, count: result.count,
+				...(result.execution === undefined ? {} : { execution: result.execution }),
+			},
+		};
 	}
 
 	async commit(workspace: CodingWorkspace, id: string, message: string): Promise<
@@ -161,6 +189,7 @@ type ReceiptRow = {
 	test: string;
 	status: Receipt["status"];
 	count: number;
+	execution?: string | null;
 };
 
 function receiptOf(row: ReceiptRow): Receipt {
@@ -171,5 +200,6 @@ function receiptOf(row: ReceiptRow): Receipt {
 		selection: { module: row.module, test: row.test },
 		status: row.status,
 		count: row.count,
+		...(row.execution === null || row.execution === undefined ? {} : { execution: JSON.parse(row.execution) as SandboxExecution }),
 	};
 }

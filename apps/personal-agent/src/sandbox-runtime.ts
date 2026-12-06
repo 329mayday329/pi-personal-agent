@@ -1,13 +1,16 @@
 // Runs approved Maven tests in disposable, resource-limited Docker containers.
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, lstat, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
+import { performance } from "node:perf_hooks";
 import type { CodingTestRuntime, MavenSelection, TestResult } from "./coding-tests.ts";
 import {
 	assertPinnedSandboxImage, containsCredentialText, isSensitiveFileName, javaTestCommand, javaTestContainerArgs,
+	JAVA_TEST_POLICY_VERSION,
 } from "./sandbox-policy.ts";
+import { collectMavenTestCounts, collectSandboxOutput, type SandboxExecution } from "./sandbox-result.ts";
 
 const SANDBOX_LABEL = "com.pi.personal-agent.sandbox";
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -18,8 +21,16 @@ const MAX_CACHE_BYTES = 1024 * 1024 * 1024;
 const MAX_CACHE_FILES = 100_000;
 const CACHE_SKIP = new Set([".git", ".env", "settings.xml", "settings-security.xml", ".npmrc"]);
 
-export type DockerCommandResult = { exitCode: number; stdout: string; stderr: string };
+export type DockerCommandResult = {
+	exitCode: number;
+	stdout: string;
+	stderr: string;
+	stdoutTruncated: boolean;
+	stderrTruncated: boolean;
+	timedOut: boolean;
+};
 export type DockerCommand = (args: string[], timeoutMs: number, maxBuffer: number) => Promise<DockerCommandResult>;
+type CapturedOutput = { chunks: Buffer[]; bytes: number; truncated: boolean };
 
 /** Provides fixed Docker execution and restart cleanup for approved Maven tests. */
 export class DockerSandboxRuntime implements CodingTestRuntime {
@@ -41,16 +52,21 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 	async reconcile(): Promise<void> {
 		const containers = await this.#docker(["ps", "--all", "--quiet", "--filter", `label=${this.#label}`], COMMAND_TIMEOUT_MS, 64 * 1024);
 		requireDockerSuccess(containers, "container_list");
+		if (containers.stdoutTruncated) throw new Error("coding_sandbox_container_list_truncated");
 		const ids = containers.stdout.trim().split(/\r?\n/).filter(Boolean);
 		if (ids.some((id) => !/^[a-f0-9]{12,64}$/.test(id))) throw new Error("coding_sandbox_invalid_container_id");
 		if (ids.length > 0) requireDockerSuccess(await this.#docker(["rm", "--force", ...ids], COMMAND_TIMEOUT_MS, 64 * 1024), "container_cleanup");
 		requireDockerSuccess(await this.#docker(["image", "inspect", "--format={{.Id}}", this.#image], COMMAND_TIMEOUT_MS, 64 * 1024), "image_inspect");
 	}
 
-	async run(workspaceRoot: string, selection: MavenSelection, testId: string): Promise<TestResult> {
+	async run(workspaceRoot: string, selection: MavenSelection, testId: string, approvedDigest: string): Promise<TestResult> {
 		const containerName = `pi-agent-test-${testId}`;
 		const cacheSnapshot = join(this.#snapshotRoot, `${testId}.maven-cache`);
 		let created = false;
+		let cleanupStatus: SandboxExecution["cleanupStatus"] = "succeeded";
+		const cleanupErrors: SandboxExecution["cleanupErrors"] = [];
+		let testResult: TestResult;
+		let execution: SandboxExecution;
 		try {
 			await copyMavenCache(this.#cacheRepository, cacheSnapshot);
 			requireDockerSuccess(await this.#docker(
@@ -64,34 +80,91 @@ export class DockerSandboxRuntime implements CodingTestRuntime {
 				["exec", "--user=0:0", containerName, "chown", "-R", "10001:10001", "/workspace", "/maven-cache"],
 				COMMAND_TIMEOUT_MS, MAX_OUTPUT_BYTES,
 			), "snapshot_permissions");
+			const startedAt = performance.now();
 			const result = await this.#docker(
 				["exec", "--user=10001:10001", containerName, ...javaTestCommand(selection)], TEST_TIMEOUT_MS, MAX_OUTPUT_BYTES,
 			);
-			let count = 0;
-			const selected = selection.test.split("#", 1)[0]!.split(".").at(-1)!;
-			for (const match of result.stdout.matchAll(/Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+), Time elapsed: .* -- in ([\w.$]+)/g)) {
-				if (match[3]?.split(".").at(-1) === selected) count += Number(match[1]) - Number(match[2]);
-			}
-			return { kind: result.exitCode !== 0 ? "failed" : count > 0 ? "passed" : "no_tests", count };
+			const counts = collectMavenTestCounts(result.stdout, selection);
+			const output = collectSandboxOutput(result.stdout, result.stderr, result.stdoutTruncated, result.stderrTruncated);
+			const kind = result.timedOut || result.exitCode !== 0 || counts.failures > 0 || counts.errors > 0
+				? "failed"
+				: counts.count > 0 ? "passed" : "no_tests";
+			testResult = { kind, count: counts.count };
+			execution = {
+				sandboxId: testId,
+				imageDigest: this.#image,
+				policyVersion: JAVA_TEST_POLICY_VERSION,
+				commandProfile: "java-maven-test",
+				workspaceDigest: approvedDigest,
+				exitCode: result.exitCode,
+				elapsedMs: Math.round(performance.now() - startedAt),
+				timedOut: result.timedOut,
+				oomKilled: result.exitCode === 137 ? null : false,
+				counts,
+				...output,
+				cleanupStatus: "succeeded",
+				cleanupErrors: [],
+			};
 		} finally {
 			try {
 				if (created) requireDockerSuccess(await this.#docker(["rm", "--force", containerName], COMMAND_TIMEOUT_MS, 64 * 1024), "container_cleanup");
-			} finally {
+			} catch {
+				cleanupStatus = "failed";
+				cleanupErrors.push("container_cleanup");
+			}
+			try {
 				await rm(cacheSnapshot, { recursive: true, force: true });
+			} catch {
+				cleanupStatus = "failed";
+				cleanupErrors.push("cache_snapshot_cleanup");
 			}
 		}
+		if (cleanupStatus === "failed") testResult = { ...testResult, kind: "failed" };
+		return { ...testResult, execution: { ...execution, cleanupStatus, cleanupErrors } };
 	}
 }
 
 /** Runs the Docker CLI without a shell and bounds captured output. */
 export function dockerCommand(args: string[], timeoutMs: number, maxBuffer: number): Promise<DockerCommandResult> {
 	return new Promise((resolveOutput, reject) => {
-		execFile("docker", args, { env: process.env, windowsHide: true, timeout: timeoutMs, maxBuffer }, (error, stdout, stderr) => {
-			if (error === null) resolveOutput({ exitCode: 0, stdout, stderr });
-			else if (typeof error.code === "number") resolveOutput({ exitCode: error.code, stdout, stderr });
-			else reject(error);
+		const child = spawn("docker", args, { env: process.env, windowsHide: true });
+		const stdout: CapturedOutput = { chunks: [], bytes: 0, truncated: false };
+		const stderr: CapturedOutput = { chunks: [], bytes: 0, truncated: false };
+		let timedOut = false;
+		const timer = setTimeout(() => {
+			timedOut = true;
+			child.kill();
+		}, timeoutMs);
+		child.stdout.on("data", (chunk: Buffer) => captureChunk(stdout, chunk, maxBuffer));
+		child.stderr.on("data", (chunk: Buffer) => captureChunk(stderr, chunk, maxBuffer));
+		child.once("error", (error) => {
+			clearTimeout(timer);
+			reject(error);
+		});
+		child.once("close", (exitCode) => {
+			clearTimeout(timer);
+			resolveOutput({
+				exitCode: timedOut ? 124 : exitCode ?? 1,
+				stdout: Buffer.concat(stdout.chunks, stdout.bytes).toString("utf8"),
+				stderr: Buffer.concat(stderr.chunks, stderr.bytes).toString("utf8"),
+				stdoutTruncated: stdout.truncated,
+				stderrTruncated: stderr.truncated,
+				timedOut,
+			});
 		});
 	});
+}
+
+function captureChunk(output: CapturedOutput, chunk: Buffer, maxBuffer: number): void {
+	const remaining = maxBuffer - output.bytes;
+	if (remaining === 0) {
+		output.truncated = true;
+		return;
+	}
+	const captured = chunk.subarray(0, remaining);
+	output.chunks.push(captured);
+	output.bytes += captured.byteLength;
+	if (captured.byteLength < chunk.byteLength) output.truncated = true;
 }
 
 function requireDockerSuccess(result: DockerCommandResult, operation: string): void {

@@ -59,6 +59,8 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry `
 
 测试选择器接收模块的 artifactId 和测试类名，可加 `#方法名`。批准前应核对测试申请和差异。自动化测试使用模拟 Docker 命令；首次运行真实容器前，需要在已安装 Docker Desktop 的机器上准备固定摘要镜像和离线依赖仓库。
 
+测试回执持久化镜像摘要、策略版本、获批代码摘要、Maven 命令模板、退出码、耗时、超时状态、Surefire 用例统计和清理状态。状态接口只返回经过常见凭证脱敏、去除终端控制码、每路最多 16 KiB 的 stdout/stderr 摘要。若进程以 137 退出，OOM 状态记录为未知，避免把强制终止误报为内存超限。
+
 | 操作 | 接口和请求 |
 | --- | --- |
 | 查看差异 | `GET /v1/coding-workspaces/<id>` |

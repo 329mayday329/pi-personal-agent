@@ -53,14 +53,34 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 
 	tests = new CodingTests(database, snapshots, {
 		reconcile: async () => {},
-		run: async (snapshot, target) => {
+		run: async (snapshot, target, testId, approvedDigest) => {
 			assert.deepEqual(target, selection);
 			assert.notEqual(snapshot, workspace.root);
 			assert.equal(await readFile(join(snapshot, path), "utf8"), "class Counter { int count() { return 2; } }\n");
 			assert.equal(await workspaceGit(snapshot, ["status", "--porcelain"]), "");
 			await writeFile(join(snapshot, path), "test process mutation");
 			invocations++;
-			return { kind: "passed", count: 1 };
+			return {
+				kind: "passed", count: 1,
+				execution: {
+					sandboxId: testId,
+					imageDigest: "maven:test@sha256:fixture",
+					policyVersion: "java-maven-v1",
+					commandProfile: "java-maven-test",
+					workspaceDigest: approvedDigest,
+					exitCode: 0,
+					elapsedMs: 12,
+					timedOut: false,
+					oomKilled: false,
+					counts: { count: 1, testsRun: 1, failures: 0, errors: 0, skipped: 0 },
+					stdout: "Tests run: 1",
+					stderr: "",
+					stdoutTruncated: false,
+					stderrTruncated: false,
+					cleanupStatus: "succeeded",
+					cleanupErrors: [],
+				},
+			};
 		},
 	});
 	const tools = workspace.tools();
@@ -77,11 +97,20 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	assert.equal((await tests.request(workspace, selection)).id, receipt.id);
 	assert.deepEqual(await tests.commit(workspace, receipt.id, "修复计数回归"), { kind: "conflict", reason: "passing_test_required" });
 	const approved = await tests.approve(workspace, receipt.id, receipt.digest);
-	assert.deepEqual(approved, { kind: "receipt", receipt: { ...receipt, status: "passed", count: 1 } });
+	assert.ok(approved && approved.kind === "receipt");
+	assert.equal(approved.receipt.status, "passed");
+	assert.equal(approved.receipt.execution?.sandboxId, receipt.id);
+	assert.deepEqual(tests.get(workspace, receipt.id), approved.receipt);
 	assert.deepEqual(await tests.approve(workspace, receipt.id, receipt.digest), approved);
 	assert.equal(invocations, 1);
 	assert.equal(await readFile(join(workspace.root, path), "utf8"), "class Counter { int count() { return 2; } }\n");
 	assert.deepEqual(await readdir(snapshots), []);
+	tests.close();
+	tests = new CodingTests(database, snapshots, {
+		reconcile: async () => {},
+		run: async () => ({ kind: "failed", count: 0 }),
+	});
+	assert.deepEqual(tests.get(workspace, receipt.id), approved.receipt);
 	const committed = await tests.commit(workspace, receipt.id, "修复计数回归");
 	assert.equal(committed.kind, "committed", JSON.stringify(committed));
 	assert.equal(await workspaceGit(workspace.root, ["status", "--porcelain"]), "");

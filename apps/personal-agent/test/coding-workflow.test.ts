@@ -31,7 +31,7 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	const database = join(root, "inbox.sqlite");
 	const testsDatabase = join(root, "tests.sqlite");
 	let inbox = new EventInbox(database);
-	let codingTests = new CodingTests(testsDatabase, async (_workspace, selection) => {
+	let codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), async (_workspace, selection) => {
 		assert.deepEqual(selection, { module: "demo", test: "CounterTest" });
 		return { kind: "passed", count: 1 };
 	});
@@ -123,7 +123,7 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	inbox.close();
 
 	inbox = new EventInbox(database);
-	codingTests = new CodingTests(testsDatabase, async () => ({ kind: "passed", count: 1 }));
+	codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), async () => ({ kind: "passed", count: 1 }));
 	const recoveredWorkspace = await new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]))
 		.checkout("shortlink", run.workspaceId);
 	assert.ok(recoveredWorkspace);

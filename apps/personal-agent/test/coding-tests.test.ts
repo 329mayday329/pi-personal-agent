@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { CodingTests, selectionOf } from "../src/coding-tests.ts";
 import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
 import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
+
+test("启动协调会清理上次运行留下的测试快照", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-coding-reconcile-"));
+	const snapshots = join(root, "snapshots");
+	await mkdir(join(snapshots, "orphaned-test"), { recursive: true });
+	const tests = new CodingTests(join(root, "coding.sqlite"), snapshots, async () => ({ kind: "no_tests", count: 0 }));
+	t.after(async () => {
+		tests.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	await tests.reconcile();
+	assert.deepEqual(await readdir(snapshots), []);
+});
 
 test("审批只执行已审核差异，真实通过的定向测试允许提交工作区", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-coding-git-"));
@@ -25,14 +38,19 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	const workspace = await workspaces.checkout("shortlink");
 	assert.ok(workspace);
 	const database = join(root, "coding.sqlite");
+	const snapshots = join(root, "snapshots");
 	let invocations = 0;
-	const initial = new CodingTests(database, async () => ({ kind: "no_tests", count: 0 }));
+	const initial = new CodingTests(database, snapshots, async () => ({ kind: "no_tests", count: 0 }));
 	const selection = { module: "module", test: "example.CounterTest#counts" };
 	const stale = await initial.request(workspace, selection);
 	initial.close();
 
-	tests = new CodingTests(database, async (_workspace, target) => {
+	tests = new CodingTests(database, snapshots, async (snapshot, target) => {
 		assert.deepEqual(target, selection);
+		assert.notEqual(snapshot, workspace.root);
+		assert.equal(await readFile(join(snapshot, path), "utf8"), "class Counter { int count() { return 2; } }\n");
+		assert.equal(await workspaceGit(snapshot, ["status", "--porcelain"]), "");
+		await writeFile(join(snapshot, path), "test process mutation");
 		invocations++;
 		return { kind: "passed", count: 1 };
 	});
@@ -53,6 +71,8 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	assert.deepEqual(approved, { kind: "receipt", receipt: { ...receipt, status: "passed", count: 1 } });
 	assert.deepEqual(await tests.approve(workspace, receipt.id, receipt.digest), approved);
 	assert.equal(invocations, 1);
+	assert.equal(await readFile(join(workspace.root, path), "utf8"), "class Counter { int count() { return 2; } }\n");
+	assert.deepEqual(await readdir(snapshots), []);
 	const committed = await tests.commit(workspace, receipt.id, "修复计数回归");
 	assert.equal(committed.kind, "committed", JSON.stringify(committed));
 	assert.equal(await workspaceGit(workspace.root, ["status", "--porcelain"]), "");

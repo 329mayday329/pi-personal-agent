@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type CodingWorkspace, workspaceGit } from "./coding-workspace.ts";
@@ -18,14 +18,16 @@ type Receipt = {
 	status: "pending" | "running" | "interrupted" | TestResult["kind"];
 	count: number;
 };
-type TestRunner = (workspace: CodingWorkspace, selection: MavenSelection) => Promise<TestResult>;
+type TestRunner = (workspaceRoot: string, selection: MavenSelection) => Promise<TestResult>;
 
 export class CodingTests {
 	readonly #db: DatabaseSync;
+	readonly #snapshotRoot: string;
 	readonly #run: TestRunner;
 
-	constructor(database: string, run: TestRunner) {
+	constructor(database: string, snapshotRoot: string, run: TestRunner) {
 		this.#db = new DatabaseSync(database);
+		this.#snapshotRoot = snapshotRoot;
 		this.#db.exec(`
 			CREATE TABLE IF NOT EXISTS coding_test_requests (
 				id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, digest TEXT NOT NULL,
@@ -34,6 +36,11 @@ export class CodingTests {
 			UPDATE coding_test_requests SET status = 'interrupted' WHERE status = 'running';
 		`);
 		this.#run = run;
+	}
+
+	async reconcile(): Promise<void> {
+		await rm(this.#snapshotRoot, { recursive: true, force: true });
+		await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
 	}
 
 	close(): void {
@@ -95,10 +102,17 @@ export class CodingTests {
 		if (receipt.status !== "pending") return { kind: "receipt", receipt };
 		this.#db.prepare("UPDATE coding_test_requests SET status = 'running' WHERE id = ?").run(id);
 		let result: TestResult;
+		const snapshot = join(this.#snapshotRoot, receipt.id);
 		try {
-			result = await this.#run(workspace, receipt.selection);
+			await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
+			await workspace.createTestSnapshot(snapshot);
+			result = await digestOf(workspace) === digest
+				? await this.#run(snapshot, receipt.selection)
+				: { kind: "failed", count: 0 };
 		} catch {
 			result = { kind: "failed", count: 0 };
+		} finally {
+			await rm(snapshot, { recursive: true, force: true });
 		}
 		if (await digestOf(workspace) !== digest) result = { kind: "failed", count: result.count };
 		this.#db.prepare("UPDATE coding_test_requests SET status = ?, count = ? WHERE id = ?").run(result.kind, result.count, id);
@@ -138,17 +152,17 @@ export async function mavenRunner(java: string, mavenHome: string, cache: string
 	const env = {
 		PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
 	};
-	return (workspace, selection) => new Promise((resolve) => {
+	return (workspaceRoot, selection) => new Promise((resolve) => {
 		const selected = selection.test.split("#", 1)[0]!.split(".").at(-1)!;
 		execFile(java, [
 			"-classpath", join(mavenHome, "boot", boot),
 			`-Dclassworlds.conf=${join(mavenHome, "bin", "m2.conf")}`,
-			`-Dmaven.home=${mavenHome}`, `-Dmaven.multiModuleProjectDirectory=${workspace.root}`,
-			`-Duser.home=${join(workspace.root, "..")}`, "org.codehaus.plexus.classworlds.launcher.Launcher",
+			`-Dmaven.home=${mavenHome}`, `-Dmaven.multiModuleProjectDirectory=${workspaceRoot}`,
+			`-Duser.home=${join(workspaceRoot, "..")}`, "org.codehaus.plexus.classworlds.launcher.Launcher",
 			"-B", "-o", "-ntp", "-Dstyle.color=never", `-Dmaven.repo.local=${cache}`, "-pl", `:${selection.module}`, "-am",
 			`-Dtest=${selection.test}`, "-Dsurefire.failIfNoSpecifiedTests=false", "test",
 		], {
-			cwd: workspace.root, env, windowsHide: true, timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
+			cwd: workspaceRoot, env, windowsHide: true, timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
 		}, (error, stdout) => {
 			let count = 0;
 			for (const match of stdout.matchAll(/Tests run: (\d+), Failures: \d+, Errors: \d+, Skipped: (\d+), Time elapsed: .* -- in ([\w.$]+)/g)) {

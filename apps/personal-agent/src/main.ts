@@ -97,8 +97,10 @@ if ((mavenHome !== undefined || mavenCache !== undefined || java !== undefined) 
 	throw new Error("Coding tests require --coding-maven-home, --coding-maven-cache, --coding-java and --coding-repository.");
 }
 const codingTests = mavenHome !== undefined && mavenCache !== undefined && java !== undefined
-	? new CodingTests(join(dataDir, "coding-tests.sqlite"), await mavenRunner(await realpath(java), await realpath(mavenHome), await realpath(mavenCache)))
+	? new CodingTests(join(dataDir, "coding-tests.sqlite"), join(dataDir, "coding-test-snapshots"),
+		await mavenRunner(await realpath(java), await realpath(mavenHome), await realpath(mavenCache)))
 	: undefined;
+await codingTests?.reconcile();
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
 	createPiRuntime(piEntry, sessionDir, process.cwd()),

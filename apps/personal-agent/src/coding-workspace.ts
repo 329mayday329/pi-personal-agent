@@ -144,6 +144,15 @@ export class CodingWorkspace {
 		return createHash("sha256").update(this.reference.baseline).update(await this.diff(["--binary"])).digest("hex");
 	}
 
+	async createTestSnapshot(target: string): Promise<void> {
+		await mkdir(target, { mode: 0o700 });
+		const files = await copySnapshot(this.root, target);
+		await workspaceGit(target, ["init", "--initial-branch=approved-test", "--template="]);
+		await workspaceGit(target, ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+			files.map((path) => `:(literal)${path}\0`).join(""));
+		await workspaceGit(target, ["commit", "--no-gpg-sign", "-m", "保存获批测试快照"]);
+	}
+
 	isSource(path: string): boolean {
 		return path.length <= 300 && SOURCE_PATH.test(path);
 	}

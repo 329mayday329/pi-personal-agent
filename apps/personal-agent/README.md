@@ -218,6 +218,23 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 可运行 `npm run benchmark:context --workspace=@pi/personal-agent -- 1 50`，对比固定 Context 与按 Planning、Execution、Testing、Review、Final 阶段构建的 Context，并评估激进、默认、保守三种压缩阈值。报告包括组装 P50/P95、压缩前后及最终 Token 估算、保留和裁剪 Block 数、复用 Block 数、压缩及超预算比例，并记录运行环境。参数依次为合成上下文规模（1～10）、样本数（3～1,000）和可选最大输入 Token 预算（默认 15,000）。此基准不调用模型，`qualityEvaluation` 标为 `labeled_block_relevance`，并报告相关块 Precision/Recall 和无关块数量；该指标只评价块级选择，不衡量块内证据保留率，也不评价生成答案质量或代表真实任务成功率、事实命中率和证据准确率。真实回答质量对照仍需准备固定模型、固定代码版本和人工验收的任务集。
 
+### Agent Task Benchmark（真实仓库校验）
+
+真实仓库任务集采用版本化 JSON，记录两个项目的 Git 提交和源码 SHA-256 指纹。当前 v1 契约要求总计 100 题，两个项目各 50 题；每个项目 Train / Validation / Test 为 30 / 10 / 10；总计 295 条事实、817 条事实级证据，涵盖五类仓库分析与恢复任务。指纹按 Git 跟踪文件的相对路径排序后，对路径和工作区原始字节计算；`.git` 元数据不参与。校验命令只读本地仓库，不会启动 Pi 或调用模型；它会检查任务数量与拆分、源码是否处于指定干净提交、源码指纹，以及每条黄金证据的路径、行号和原文片段。
+
+任务集文件与两个源码目录准备完成后，可在 PowerShell 中运行：
+
+```powershell
+$shortlink = "C:\work\shortlink-main"
+$aftersale = "C:\work\AfterSaleFlow-Agent-main"
+npm run benchmark:tasks:validate --workspace=@pi/personal-agent -- `
+  --suite benchmarks/agent-task-repository-suite.v1.json `
+  --source "shortlink-main=$shortlink" `
+  --source "aftersale-flow-agent=$aftersale"
+```
+
+有效结果会输出任务拆分、事实/证据标注数和源码指纹。若源码目录缺失、提交不匹配、工作区有改动、黄金证据指向的文件不是 UTF-8 文本，或证据与源码不一致，命令返回非零状态并列出问题。指纹不匹配时，报告也会显示实际提交和实际指纹，方便审查任务集版本。校验器和命令已就绪；当前仓库尚未包含 `benchmarks/agent-task-repository-suite.v1.json`，也未配置这两个本地源码目录，因此尚未进行真实任务集校验。
+
 ### Agent Task Benchmark（模拟版）
 
 `npm run benchmark:tasks --workspace=@pi/personal-agent -- <answers.json>` 会按固定版本的任务集评分答案文件并输出 JSON 报告。当前内置 6 个模拟任务，覆盖单文件分析、跨模块调用链、架构分析、多步骤定位、跨会话记忆和断点恢复；训练、验证、测试各 2 题。源码快照和任务均为模拟数据，不来自真实的 shortlink-main 或 AfterSaleFlow-Agent，也不能据此报告 Agent 的实测能力或统计显著性。

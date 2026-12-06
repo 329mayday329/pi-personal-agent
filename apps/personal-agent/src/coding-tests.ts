@@ -6,11 +6,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type CodingWorkspace, type CodingWorkspaces, workspaceGit } from "./coding-workspace.ts";
 import { CODING_TEST_REQUEST, CODING_TEST_STATUS, type TurnTools, toolError } from "./runtime-tools.ts";
-import type { SandboxExecution, SandboxRunContext } from "./sandbox-result.ts";
+import {
+	sandboxExecutionSummary, sandboxExecutionSummaryOf,
+	type SandboxExecution, type SandboxExecutionSummary, type SandboxRunContext,
+} from "./sandbox-result.ts";
 
 export type MavenSelection = { module: string; test: string };
 export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number; execution?: SandboxExecution };
-export type CodingTestRecovery = { testId: string; workspaceId: string; outcome: TestResult["kind"] };
+export type CodingTestRecovery = { testId: string; workspaceId: string; outcome: TestResult["kind"]; sandbox?: SandboxExecutionSummary };
 export type CodingTestRuntime = {
 	reconcile(): Promise<void>;
 	run(workspaceRoot: string, selection: MavenSelection, context: SandboxRunContext): Promise<TestResult>;
@@ -56,12 +59,15 @@ export class CodingTests {
 		workspaces: CodingWorkspaces, runIdForTest: (testId: string) => string | undefined,
 	): Promise<CodingTestRecovery[]> {
 		const requests = this.#db.prepare(`
-			SELECT id, workspace_id, digest, status FROM coding_test_requests
-			WHERE status IN ('interrupted', 'passed', 'failed', 'no_tests') ORDER BY rowid
+			SELECT request.id, request.workspace_id, request.digest, request.status, result.execution
+			FROM coding_test_requests AS request
+			LEFT JOIN coding_test_execution_results AS result ON result.test_id = request.id
+			WHERE request.status IN ('interrupted', 'passed', 'failed', 'no_tests') ORDER BY request.rowid
 		`).all() as RecoveryRequestRow[];
 		const recovered: CodingTestRecovery[] = [];
 		for (const request of requests) {
 			let outcome: TestResult["kind"];
+			let sandbox: SandboxExecutionSummary | undefined;
 			if (request.status === "interrupted") {
 				const workspace = await workspaces.get(request.workspace_id);
 				if (workspace === undefined || await digestOf(workspace) !== request.digest) {
@@ -76,6 +82,9 @@ export class CodingTests {
 							case "failed":
 							case "no_tests":
 								outcome = resumed.receipt.status;
+								if (resumed.receipt.execution !== undefined) {
+									sandbox = sandboxExecutionSummary(resumed.receipt.execution);
+								}
 								break;
 							default:
 								this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
@@ -94,9 +103,15 @@ export class CodingTests {
 					this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
 						.run(request.id);
 					outcome = "failed";
-				} else outcome = "passed";
-			} else outcome = request.status;
-			recovered.push({ testId: request.id, workspaceId: request.workspace_id, outcome });
+				} else {
+					outcome = "passed";
+					sandbox = storedSandboxSummary(request.execution);
+				}
+			} else {
+				outcome = request.status;
+				sandbox = storedSandboxSummary(request.execution);
+			}
+			recovered.push({ testId: request.id, workspaceId: request.workspace_id, outcome, ...(sandbox === undefined ? {} : { sandbox }) });
 		}
 		return recovered;
 	}
@@ -256,7 +271,13 @@ type RecoveryRequestRow = {
 	workspace_id: string;
 	digest: string;
 	status: CodingTestRecovery["outcome"] | "interrupted";
+	execution: string | null;
 };
+
+function storedSandboxSummary(execution: string | null): SandboxExecutionSummary | undefined {
+	if (execution === null) return undefined;
+	return sandboxExecutionSummaryOf(JSON.parse(execution) as unknown);
+}
 
 function receiptOf(row: ReceiptRow): Receipt {
 	return {

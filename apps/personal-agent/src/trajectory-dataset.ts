@@ -3,11 +3,12 @@
 import { createHash } from "node:crypto";
 import type { ContextBlockMetadata, ContextPacketMetadata } from "./context-packet.ts";
 import { replayRun, type RunStep } from "./run-trace.ts";
+import { sandboxExecutionSummaryOf, type SandboxExecutionSummary } from "./sandbox-result.ts";
 import type { TrajectoryStore } from "./trajectory-store.ts";
 
 type ExportedRun = ReturnType<TrajectoryStore["exportRuns"]>[number];
 type Issue = "missing_trace" | "invalid_dependencies" | "missing_baseline" | "missing_profile" | "missing_tool_fingerprints" |
-	"too_few_tool_steps" | "missing_review" | "review_rejected" | "missing_coding_steps";
+	"too_few_tool_steps" | "missing_review" | "review_rejected" | "missing_coding_steps" | "missing_sandbox_metrics";
 
 export function assessTrajectoryDataset(runs: ExportedRun[]) {
 	const issues: Partial<Record<Issue, number>> = {};
@@ -29,9 +30,14 @@ export function assessTrajectoryDataset(runs: ExportedRun[]) {
 		}
 		if ((replay?.toolSteps ?? 0) < 2) found.push("too_few_tool_steps");
 		if (run.taskKind === "repo-coding") {
-			const actions = new Set(trace?.steps.filter((step) => step.kind === "coding_action").map(({ action, outcome }) => `${action}:${outcome}`));
+			const codingActions = trace?.steps.filter((step) => step.kind === "coding_action") ?? [];
+			const actions = new Set(codingActions.map(({ action, outcome }) => `${action}:${outcome}`));
 			if (!(actions.has("implement:completed") && actions.has("select_test:approval_required") &&
 				actions.has("execute_test:passed") && actions.has("review:accepted"))) found.push("missing_coding_steps");
+			const passingTest = codingActions.find(({ action, outcome }) => action === "execute_test" && outcome === "passed");
+			if (passingTest !== undefined && sandboxExecutionSummaryOf(passingTest.sandbox) === undefined) {
+				found.push("missing_sandbox_metrics");
+			}
 		}
 		if (run.feedback === null) found.push("missing_review");
 		else if (run.feedback.outcome !== "accepted" || run.feedback.missingEvidence || run.feedback.corrections !== 0 ||
@@ -58,7 +64,7 @@ export function trajectoryJsonl(runs: ExportedRun[]): string {
 			}
 		}
 		rows.push(JSON.stringify({
-			schemaVersion: 4,
+			schemaVersion: 5,
 			runId: run.runId,
 			taskKind: run.taskKind,
 			projectHash: run.projectId === null ? null : createHash("sha256").update(run.projectId).digest("hex"),
@@ -95,13 +101,36 @@ function datasetStep(step: RunStep, taskNumbers: ReadonlyMap<string, number>) {
 		case "finding":
 			return { ...base, revision: step.revision, task: taskNumbers.get(step.taskId), outcome: step.outcome, evidenceCount: step.evidenceCount };
 		case "coding_action":
+			const sandbox = sandboxExecutionSummaryOf(step.sandbox);
 			return { ...base, revision: step.revision, task: taskNumbers.get(step.taskId), role: step.role,
 				action: step.action, inputDigest: step.inputDigest, outcome: step.outcome,
-				resultDigest: step.resultDigest, resultLength: step.resultLength };
+				resultDigest: step.resultDigest, resultLength: step.resultLength,
+				...(sandbox === undefined ? {} : { sandbox: datasetSandboxSummary(sandbox) }) };
 		case "quality":
 		case "finish":
 			return { ...base, outcome: step.outcome };
 	}
+}
+
+function datasetSandboxSummary(sandbox: SandboxExecutionSummary) {
+	return {
+		attemptId: sandbox.attemptId,
+		workspaceDigest: sandbox.workspaceDigest,
+		approvedDigest: sandbox.approvedDigest,
+		imageDigest: sandbox.imageDigest,
+		policyVersion: sandbox.policyVersion,
+		commandProfile: sandbox.commandProfile,
+		exitCode: sandbox.exitCode,
+		elapsedMs: sandbox.elapsedMs,
+		timedOut: sandbox.timedOut,
+		oomKilled: sandbox.oomKilled,
+		resourceUsage: sandbox.resourceUsage,
+		counts: sandbox.counts,
+		artifactCount: sandbox.artifactReferences.length,
+		artifactCollectionWarning: sandbox.artifactCollectionWarning,
+		cleanupStatus: sandbox.cleanupStatus,
+		cleanupErrors: sandbox.cleanupErrors,
+	};
 }
 
 function contextPacketSummary(packet: ContextPacketMetadata | undefined) {

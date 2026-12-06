@@ -18,6 +18,8 @@ type DatasetStep = {
 	nodes?: { task: number | undefined; dependsOn: (number | undefined)[] }[];
 	action?: string;
 	observation?: { digest?: string };
+	sandbox?: { attemptId: string; resourceUsage: { cpuUsageMicros: number | null; memoryPeakBytes: number | null;
+		oomKillCount: number | null }; counts: { testsRun: number; failures: number }; artifactCount: number; cleanupStatus: string };
 };
 type DatasetRow = {
 	schemaVersion: number;
@@ -92,7 +94,7 @@ test("筛选通过验收的多步轨迹，输出脱敏 JSONL 并保留可复核�
 	assert.equal(rows.length, 2);
 	const row = rows[0];
 	assert.ok(row);
-	assert.equal(row.schemaVersion, 4);
+	assert.equal(row.schemaVersion, 5);
 	assert.deepEqual(row.profileVersions, [5]);
 	assert.equal(row.repositoryRevision, revision);
 	assert.equal(row.reward, 0.92);
@@ -127,7 +129,7 @@ test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) 
 	t.after(() => store.close());
 	const revision = "a".repeat(40);
 	const workspaceDigest = "b".repeat(64);
-	const createRun = (elapsedMs: number) => {
+	const createRun = (elapsedMs: number, includeSandbox = true) => {
 		const trace = new RunTrace([], []);
 		const plan = trace.planning({ kind: "plan", revision: 1, cause: "initial", tasks: [
 			{ id: "implement-fix", role: "code", dependsOn: [] },
@@ -138,17 +140,41 @@ test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) 
 		trace.startTool(REPO_SEARCH, { query: "PRIVATE_QUERY" }, delegated)({ text: "PRIVATE_SEARCH_RESULT" }, 8);
 		trace.startTool(REPO_READ, { path: "PrivateSource.java", startLine: 1, endLine: 1 }, delegated)(
 			{ text: "PrivateSource.java\n1: PRIVATE_SOURCE_LINE" }, 3);
+		const sandbox = {
+			attemptId: "attempt-1",
+			sandboxId: "sandbox-1",
+			testId: "test-1",
+			workspaceId: "workspace-1",
+			baselineCommit: revision,
+			workspaceDigest,
+			approvedDigest: workspaceDigest,
+			imageDigest: "sha256:image-digest",
+			policyVersion: "java-test-v1",
+			commandProfile: "java-maven-test" as const,
+			exitCode: 0,
+			elapsedMs: 15,
+			stdout: "PRIVATE_SANDBOX_OUTPUT",
+			timedOut: false,
+			oomKilled: false,
+			resourceUsage: { cpuUsageMicros: 100, memoryPeakBytes: 1024, oomKillCount: 0 },
+			counts: { count: 1, testsRun: 1, failures: 0, errors: 0, skipped: 0 },
+			artifactReferences: [`attempt-1/${"d".repeat(64)}-report-1.xml`],
+			artifactCollectionWarning: null,
+			cleanupStatus: "succeeded" as const,
+			cleanupErrors: [],
+		};
 		for (const action of [
 			{ taskId: "implement-fix", role: "code" as const, action: "implement" as const, outcome: "completed" as const },
 			{ taskId: "select-test", role: "test" as const, action: "select_test" as const, outcome: "approval_required" as const },
 			{ taskId: "select-test", role: "test" as const, action: "execute_test" as const, outcome: "passed" as const },
 			{ taskId: "review-change", role: "review" as const, action: "review" as const, outcome: "accepted" as const },
 		]) trace.planning({ kind: "coding_action", revision: 1, ...action,
-			inputDigest: workspaceDigest, resultDigest: "c".repeat(64), resultLength: 42 }, [delegated]);
+			inputDigest: workspaceDigest, resultDigest: "c".repeat(64), resultLength: 42,
+			...(includeSandbox && action.action === "execute_test" ? { sandbox } : {}) }, [delegated]);
 		return trace.finish(null, "completed", elapsedMs);
 	};
-	const traceInput = (run: ReturnType<typeof createRun>) => ({
-		sessionId: "private-session", eventId: "coding-event", taskKind: "repo-coding" as const,
+	const traceInput = (run: ReturnType<typeof createRun>, eventId = "coding-event") => ({
+		sessionId: "private-session", eventId, taskKind: "repo-coding" as const,
 		preferences: null, sourceCount: 0, startedAt: 10, elapsedMs: 90, outcome: "completed", run,
 		profileSnapshot: { capturedAt: 10, taskKind: "repo-coding" as const, projectId: "private-project", config: {},
 			profileVersions: [{ profileId: "task:repo-coding", version: 7, scope: { kind: "task" as const, taskKind: "repo-coding" as const } }] },
@@ -164,8 +190,23 @@ test("合并 Repo Coding 重试轨迹并导出角色 Action、Observation", (t) 
 	assert.equal(assessTrajectoryDataset(runs).ready, 1);
 	const jsonl = trajectoryJsonl(runs);
 	assert.doesNotMatch(jsonl, /PRIVATE_QUERY|PRIVATE_SEARCH_RESULT|PrivateSource|PRIVATE_SOURCE_LINE|private-project|private-session/);
-	const row = JSON.parse(jsonl.trim()) as { schemaVersion: number; steps: { kind: string; action?: string }[] };
-	assert.equal(row.schemaVersion, 4);
+	const row = JSON.parse(jsonl.trim()) as { schemaVersion: number; steps: DatasetStep[] };
+	assert.equal(row.schemaVersion, 5);
 	assert.deepEqual(row.steps.filter(({ kind }) => kind === "coding_action").map(({ action }) => action),
 		["implement", "select_test", "execute_test", "review"]);
+	const executedTest = row.steps.find(({ kind, action }) => kind === "coding_action" && action === "execute_test");
+	assert.ok(executedTest?.sandbox);
+	assert.equal(executedTest.sandbox.attemptId, "attempt-1");
+	assert.equal(executedTest.sandbox.resourceUsage.memoryPeakBytes, 1024);
+	assert.equal(executedTest.sandbox.counts.testsRun, 1);
+	assert.equal(executedTest.sandbox.artifactCount, 1);
+	assert.equal(executedTest.sandbox.cleanupStatus, "succeeded");
+	assert.doesNotMatch(jsonl, /stdout|stderr|PRIVATE_SANDBOX_OUTPUT|d{64}-report/);
+
+	const legacyId = store.record(traceInput(createRun(110, false), "legacy-coding-event"));
+	assert.equal(store.review(legacyId, { outcome: "accepted", missingEvidence: false, corrections: 0, reward: 0.95 }), true);
+	const legacyRun = store.exportRuns({ taskKind: "repo-coding", reviewedOnly: true, limit: 10, offset: 0 })
+		.find(({ runId }) => runId === legacyId);
+	assert.ok(legacyRun);
+	assert.ok(assessTrajectoryDataset([legacyRun]).assessments[0]?.issues.includes("missing_sandbox_metrics"));
 });

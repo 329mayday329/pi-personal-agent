@@ -2,6 +2,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import type { RunTraceCheckpoint } from "./run-trace.ts";
+import type { SandboxExecutionSummary } from "./sandbox-result.ts";
 import type { CodingPlanTask, CodingRole } from "./task-graph.ts";
 
 export type CodingStepStatus = "pending" | "running" | "waiting_approval" | "completed" | "blocked" | "superseded";
@@ -235,7 +236,7 @@ export class CodingTaskStore {
 	}
 
 	finishApproval(
-		approval: CodingTestApproval, outcome: CodingTestOutcome, now: number,
+		approval: CodingTestApproval, outcome: CodingTestOutcome, now: number, sandbox?: SandboxExecutionSummary,
 	): void {
 		const status = outcome === "passed" ? "completed" : "blocked";
 		const previous = this.#db.prepare(`
@@ -247,7 +248,8 @@ export class CodingTaskStore {
 		const result = this.#db.prepare(`
 			UPDATE coding_steps SET status = ?, result = ?, updated_at = ?
 			WHERE run_id = ? AND plan_revision = ? AND step_id = ? AND status = 'waiting_approval'
-		`).run(status, JSON.stringify({ kind: "test_result", outcome, testId: approval.testId, digest: approval.digest, selection }), now,
+		`).run(status, JSON.stringify({ kind: "test_result", outcome, testId: approval.testId, digest: approval.digest, selection,
+			...(sandbox === undefined ? {} : { sandbox }) }), now,
 			approval.runId, approval.planRevision, approval.stepId);
 		if (result.changes !== 1) throw new Error("coding_test_step_not_waiting");
 		this.#db.prepare("UPDATE coding_test_approvals SET status = ? WHERE test_id = ?")

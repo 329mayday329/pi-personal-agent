@@ -6,6 +6,7 @@ import { AdaptiveCheckpoints } from "./adaptive-checkpoints.ts";
 import { ApprovalStore } from "./approval-store.ts";
 import { CodingRunStore, type CodingRunStatus } from "./coding-run-store.ts";
 import { CodingTaskStore, type CodingTestOutcome } from "./coding-task-store.ts";
+import type { SandboxExecutionSummary } from "./sandbox-result.ts";
 import { NotificationOutbox } from "./notification-outbox.ts";
 import type { TurnInput } from "./workflow-manager.ts";
 
@@ -201,7 +202,9 @@ export class EventInbox {
 		}
 	}
 
-	resumeCodingTest(workspaceId: string, testId: string, outcome: CodingTestOutcome, now: number): boolean {
+	resumeCodingTest(
+		workspaceId: string, testId: string, outcome: CodingTestOutcome, now: number, sandbox?: SandboxExecutionSummary,
+	): boolean {
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
 			const approval = this.codingTasks.approval(testId);
@@ -217,7 +220,7 @@ export class EventInbox {
 				this.#db.exec("COMMIT");
 				return false;
 			}
-			this.codingTasks.finishApproval(approval, outcome, now);
+			this.codingTasks.finishApproval(approval, outcome, now, sandbox);
 			this.codingRuns.setStatus(approval.eventId, "queued", now);
 			const notice = `${approval.eventId}:coding-test-result:${testId}`;
 			this.notifications.enqueue(notice, outcome === "passed" ? "定向测试通过，编码任务已续跑。" :

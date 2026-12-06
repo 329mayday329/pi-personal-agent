@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { CodingTests, selectionOf } from "../src/coding-tests.ts";
 import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
 import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
-import type { SandboxRunContext } from "../src/sandbox-result.ts";
+import type { SandboxExecution, SandboxRunContext } from "../src/sandbox-result.ts";
 
 test("启动协调会清理上次运行留下的测试快照", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-coding-reconcile-"));
@@ -185,16 +185,19 @@ test("重启后只重跑摘要仍匹配的已批准测试并续接任务", async
 		reconcile: async () => {},
 		run: async (_snapshot, _selection, context) => {
 			executions.push(context);
-			return { kind: "passed", count: 1 };
+			return { kind: "passed", count: 1, execution: sandboxExecutionFor(context) };
 		},
 	});
 
 	const recovered = await tests.recoverAfterRestart(workspaces, (testId) => testId === approved.id ? "run-fixture" : undefined);
-	assert.deepEqual(recovered, [
+	assert.deepEqual(recovered.map(({ sandbox: _sandbox, ...record }) => record), [
 		{ testId: stale.id, workspaceId: workspace.reference.id, outcome: "failed" },
 		{ testId: completed.id, workspaceId: completedWorkspace.reference.id, outcome: "failed" },
 		{ testId: approved.id, workspaceId: workspace.reference.id, outcome: "passed" },
 	]);
+	assert.equal(recovered[2]?.sandbox?.attemptId, executions[0]?.attemptId);
+	assert.equal(recovered[2]?.sandbox?.resourceUsage.memoryPeakBytes, 2048);
+	assert.equal(recovered[2]?.sandbox?.counts.testsRun, 1);
 	assert.equal(executions.length, 1);
 	assert.equal(executions[0]?.testId, approved.id);
 	assert.equal(executions[0]?.runId, "run-fixture");
@@ -205,3 +208,26 @@ test("重启后只重跑摘要仍匹配的已批准测试并续接任务", async
 	assert.equal(tests.get(workspace, approved.id)?.status, "passed");
 	assert.equal(tests.get(workspace, pending.id)?.status, "pending");
 });
+
+function sandboxExecutionFor(context: SandboxRunContext): SandboxExecution {
+	return {
+		...context,
+		imageDigest: "sha256:image-digest",
+		policyVersion: "java-test-v1",
+		commandProfile: "java-maven-test",
+		exitCode: 0,
+		elapsedMs: 25,
+		timedOut: false,
+		oomKilled: false,
+		resourceUsage: { cpuUsageMicros: 200, memoryPeakBytes: 2048, oomKillCount: 0 },
+		counts: { count: 1, testsRun: 1, failures: 0, errors: 0, skipped: 0 },
+		stdout: "TEST_OUTPUT_MUST_NOT_ENTER_RECOVERY",
+		stderr: "",
+		stdoutTruncated: false,
+		stderrTruncated: false,
+		artifactReferences: [],
+		artifactCollectionWarning: null,
+		cleanupStatus: "succeeded",
+		cleanupErrors: [],
+	};
+}

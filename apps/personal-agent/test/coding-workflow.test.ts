@@ -9,6 +9,7 @@ import { runCodingWorkflow } from "../src/coding-workflow.ts";
 import { contextPacketMetadata, createContextPacket } from "../src/context-packet.ts";
 import { EventInbox } from "../src/event-inbox.ts";
 import { resolvePolicy } from "../src/runtime-policy.ts";
+import { sandboxExecutionSummary, type SandboxExecution } from "../src/sandbox-result.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_TEST_REQUEST, type TurnTools,
 } from "../src/runtime-tools.ts";
@@ -128,7 +129,26 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	inbox = new EventInbox(database);
 	codingTests = new CodingTests(testsDatabase, join(root, "test-snapshots"), {
 		reconcile: async () => {},
-		run: async () => ({ kind: "passed", count: 1 }),
+		run: async (_workspace, _selection, context) => ({ kind: "passed", count: 1, execution: {
+			...context,
+			imageDigest: "sha256:image-digest",
+			policyVersion: "java-test-v1",
+			commandProfile: "java-maven-test",
+			exitCode: 0,
+			elapsedMs: 15,
+			timedOut: false,
+			oomKilled: false,
+			resourceUsage: { cpuUsageMicros: 100, memoryPeakBytes: 1024, oomKillCount: 0 },
+			counts: { count: 1, testsRun: 1, failures: 0, errors: 0, skipped: 0 },
+			stdout: "PRIVATE_TEST_OUTPUT",
+			stderr: "",
+			stdoutTruncated: false,
+			stderrTruncated: false,
+			artifactReferences: [],
+			artifactCollectionWarning: null,
+			cleanupStatus: "succeeded",
+			cleanupErrors: [],
+		} satisfies SandboxExecution }),
 	});
 	const recoveredWorkspace = await new CodingWorkspaces(workspaceRoot, new Map([["shortlink", source]]))
 		.checkout("shortlink", run.workspaceId);
@@ -137,7 +157,9 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	assert.equal(receipt?.kind, "receipt");
 	if (receipt?.kind !== "receipt") throw new Error("approved test receipt is missing");
 	assert.equal(receipt.receipt.status, "passed");
-	assert.equal(inbox.resumeCodingTest(run.workspaceId, testId, "passed", 110), true);
+	assert.ok(receipt.receipt.execution);
+	assert.equal(inbox.resumeCodingTest(run.workspaceId, testId, "passed", 110,
+		sandboxExecutionSummary(receipt.receipt.execution)), true);
 	const resumedClaim = inbox.claim(110, 100);
 	assert.ok(resumedClaim);
 	const resumedTools: TurnTools = codingTests.tools(recoveredWorkspace);
@@ -154,6 +176,13 @@ test("Code、Test、Review 协作并在审批和进程重启后续跑同一任�
 	assert.deepEqual(completedTrace.steps.filter(({ kind }) => kind === "coding_action").map((step) =>
 		step.kind === "coding_action" ? `${step.action}:${step.outcome}` : ""),
 		["implement:completed", "select_test:approval_required", "execute_test:passed", "review:accepted"]);
+	const executionAction = completedTrace.steps.find((step) => step.kind === "coding_action" && step.action === "execute_test");
+	assert.ok(executionAction?.kind === "coding_action" && executionAction.sandbox);
+	if (executionAction?.kind !== "coding_action" || executionAction.sandbox === undefined) assert.fail();
+	assert.equal(executionAction.sandbox.attemptId, receipt.receipt.execution.attemptId);
+	assert.equal(executionAction.sandbox.resourceUsage.memoryPeakBytes, 1024);
+	assert.equal(executionAction.sandbox.counts.testsRun, 1);
+	assert.doesNotMatch(JSON.stringify(completedTrace), /PRIVATE_TEST_OUTPUT|stdout/);
 	const plannerContext = phaseContexts.get("planner");
 	const codeContext = phaseContexts.get("coder");
 	const testContext = phaseContexts.get("test_designer");

@@ -124,7 +124,7 @@ const recoveredCodingTests = await codingTests?.recoverAfterRestart(
 	codingWorkspaces, (testId) => inbox.codingTasks.approval(testId)?.runId,
 ) ?? [];
 for (const recovery of recoveredCodingTests) {
-	inbox.resumeCodingTest(recovery.workspaceId, recovery.testId, recovery.outcome, Date.now());
+	inbox.resumeCodingTest(recovery.workspaceId, recovery.testId, recovery.outcome, Date.now(), recovery.sandbox);
 }
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));

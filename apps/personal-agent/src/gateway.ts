@@ -17,6 +17,7 @@ import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { profileConfigOf, profileScopeOf } from "./profile-input.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { PolicyEvolution } from "./policy-evolution.ts";
+import { sandboxExecutionSummary } from "./sandbox-result.ts";
 import type { SessionManager } from "./session-manager.ts";
 import type { BilibiliBrowserClient } from "./daily-intelligence.ts";
 import { renderDailyIntelligenceReport } from "./daily-intelligence.ts";
@@ -386,7 +387,8 @@ async function codingRoute(
 		}
 		if (result.receipt.status === "passed" || result.receipt.status === "failed" ||
 			result.receipt.status === "no_tests" || result.receipt.status === "interrupted") {
-			inbox.resumeCodingTest(workspaceId!, testId, result.receipt.status, Date.now());
+			inbox.resumeCodingTest(workspaceId!, testId, result.receipt.status, Date.now(),
+				result.receipt.execution === undefined ? undefined : sandboxExecutionSummary(result.receipt.execution));
 		}
 		return json(response, 200, result.receipt);
 	}

@@ -39,6 +39,126 @@ export type SandboxExecution = SandboxRunContext & {
 	cleanupStatus: "succeeded" | "failed";
 	cleanupErrors: ("container_cleanup" | "cache_snapshot_cleanup")[];
 };
+export type SandboxExecutionSummary = Omit<SandboxExecution, "stdout" | "stderr" | "stdoutTruncated" | "stderrTruncated">;
+
+/** Copies sandbox evidence while excluding raw process output. */
+export function sandboxExecutionSummary(execution: SandboxExecution): SandboxExecutionSummary {
+	return {
+		sandboxId: execution.sandboxId,
+		attemptId: execution.attemptId,
+		testId: execution.testId,
+		...(execution.runId === undefined ? {} : { runId: execution.runId }),
+		workspaceId: execution.workspaceId,
+		baselineCommit: execution.baselineCommit,
+		workspaceDigest: execution.workspaceDigest,
+		approvedDigest: execution.approvedDigest,
+		imageDigest: execution.imageDigest,
+		policyVersion: execution.policyVersion,
+		commandProfile: execution.commandProfile,
+		exitCode: execution.exitCode,
+		elapsedMs: execution.elapsedMs,
+		timedOut: execution.timedOut,
+		oomKilled: execution.oomKilled,
+		resourceUsage: { ...execution.resourceUsage },
+		counts: { ...execution.counts },
+		artifactReferences: [...execution.artifactReferences],
+		artifactCollectionWarning: execution.artifactCollectionWarning,
+		cleanupStatus: execution.cleanupStatus,
+		cleanupErrors: [...execution.cleanupErrors],
+	};
+}
+
+/** Validates persisted sandbox evidence and copies only its allowlisted fields. */
+export function sandboxExecutionSummaryOf(value: unknown): SandboxExecutionSummary | undefined {
+	if (value === null || typeof value !== "object") return undefined;
+	const execution = value as Record<string, unknown>;
+	const resourceUsage = execution.resourceUsage;
+	const counts = execution.counts;
+	if (resourceUsage === null || typeof resourceUsage !== "object" || counts === null || typeof counts !== "object") return undefined;
+	const usage = resourceUsage as Record<string, unknown>;
+	const testCounts = counts as Record<string, unknown>;
+	const warning = execution.artifactCollectionWarning;
+	if (
+		!boundedText(execution.sandboxId, 256) || !boundedText(execution.attemptId, 256) ||
+		!boundedText(execution.testId, 256) || !boundedText(execution.workspaceId, 256) ||
+		!boundedText(execution.baselineCommit, 256) || !sha256Digest(execution.workspaceDigest) ||
+		!sha256Digest(execution.approvedDigest) || !boundedText(execution.imageDigest, 512) ||
+		!boundedText(execution.policyVersion, 128) || execution.commandProfile !== "java-maven-test" ||
+		(execution.runId !== undefined && !boundedText(execution.runId, 256)) ||
+		(execution.exitCode !== null && !safeInteger(execution.exitCode)) || !nonNegativeSafeInteger(execution.elapsedMs) ||
+		typeof execution.timedOut !== "boolean" || (execution.oomKilled !== null && typeof execution.oomKilled !== "boolean") ||
+		!nullableNonNegativeSafeInteger(usage.cpuUsageMicros) || !nullableNonNegativeSafeInteger(usage.memoryPeakBytes) ||
+		!nullableNonNegativeSafeInteger(usage.oomKillCount) ||
+		!nonNegativeSafeInteger(testCounts.count) || !nonNegativeSafeInteger(testCounts.testsRun) ||
+		!nonNegativeSafeInteger(testCounts.failures) || !nonNegativeSafeInteger(testCounts.errors) ||
+		!nonNegativeSafeInteger(testCounts.skipped) || !Array.isArray(execution.artifactReferences) || execution.artifactReferences.length > 20 ||
+		!execution.artifactReferences.every((reference: unknown) => typeof reference === "string" &&
+			reference.length <= 256 && /^[A-Za-z0-9-]{1,80}\/[a-f0-9]{64}-report-\d+\.xml$/.test(reference)) ||
+		!artifactWarning(warning) ||
+		(execution.cleanupStatus !== "succeeded" && execution.cleanupStatus !== "failed") ||
+		!Array.isArray(execution.cleanupErrors) || execution.cleanupErrors.length > 2 || !execution.cleanupErrors.every((error: unknown) =>
+		error === "container_cleanup" || error === "cache_snapshot_cleanup")
+	) return undefined;
+	return {
+		sandboxId: execution.sandboxId,
+		attemptId: execution.attemptId,
+		testId: execution.testId,
+		...(execution.runId === undefined ? {} : { runId: execution.runId }),
+		workspaceId: execution.workspaceId,
+		baselineCommit: execution.baselineCommit,
+		workspaceDigest: execution.workspaceDigest,
+		approvedDigest: execution.approvedDigest,
+		imageDigest: execution.imageDigest,
+		policyVersion: execution.policyVersion,
+		commandProfile: "java-maven-test",
+		exitCode: execution.exitCode,
+		elapsedMs: execution.elapsedMs,
+		timedOut: execution.timedOut,
+		oomKilled: execution.oomKilled,
+		resourceUsage: {
+			cpuUsageMicros: usage.cpuUsageMicros,
+			memoryPeakBytes: usage.memoryPeakBytes,
+			oomKillCount: usage.oomKillCount,
+		},
+		counts: {
+			count: testCounts.count,
+			testsRun: testCounts.testsRun,
+			failures: testCounts.failures,
+			errors: testCounts.errors,
+			skipped: testCounts.skipped,
+		},
+		artifactReferences: [...execution.artifactReferences],
+		artifactCollectionWarning: warning,
+		cleanupStatus: execution.cleanupStatus,
+		cleanupErrors: [...execution.cleanupErrors],
+	};
+}
+
+function safeInteger(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value);
+}
+
+function boundedText(value: unknown, limit: number): value is string {
+	return typeof value === "string" && value.length > 0 && value.length <= limit;
+}
+
+function sha256Digest(value: unknown): value is string {
+	return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+function artifactWarning(value: unknown): value is SandboxExecution["artifactCollectionWarning"] {
+	return value === null || value === "report_discovery_failed" || value === "report_path_rejected" ||
+		value === "report_limit_exceeded" || value === "report_read_failed" || value === "report_size_limit_exceeded" ||
+		value === "report_collection_failed";
+}
+
+function nonNegativeSafeInteger(value: unknown): value is number {
+	return safeInteger(value) && value >= 0;
+}
+
+function nullableNonNegativeSafeInteger(value: unknown): value is number | null {
+	return value === null || nonNegativeSafeInteger(value);
+}
 
 /** Sanitizes and limits the observations saved with a coding test receipt. */
 export function collectSandboxOutput(stdout: string, stderr: string, stdoutTruncated: boolean, stderrTruncated: boolean): SandboxOutput {

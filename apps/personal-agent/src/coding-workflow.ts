@@ -14,6 +14,7 @@ import {
 } from "./context-packet.ts";
 import type { AppliedPolicy } from "./runtime-policy.ts";
 import { RunTrace } from "./run-trace.ts";
+import { sandboxExecutionSummaryOf, type SandboxExecutionSummary } from "./sandbox-result.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
 	JAVA_READ, JAVA_SEARCH, MEMORY_READ, REPO_READ, REPO_SEARCH, type TurnTools, toolError,
@@ -433,10 +434,12 @@ function recordCodingActions(trace: RunTrace, plan: CodingPlan): void {
 			outcome: "completed" | "blocked" | "approval_required" | "passed" | "failed" | "no_tests" | "interrupted" | "accepted" | "revise",
 			role = step.role,
 			inputDigest = step.inputRevision ?? plan.inputRevision,
+			sandbox?: SandboxExecutionSummary,
 		) => {
 			if (trace.containsCodingAction(plan.revision, step.id, action)) return;
 			trace.planning({ kind: "coding_action", revision: plan.revision, taskId: step.id, role, action,
-				inputDigest, outcome, resultDigest: payloadDigest, resultLength: serialized.length }, parents);
+				inputDigest, outcome, resultDigest: payloadDigest, resultLength: serialized.length,
+				...(sandbox === undefined ? {} : { sandbox }) }, parents);
 		};
 		if (step.role === "code") {
 			record("implement", resultKind(step.result) === "completed" ? "completed" : "blocked");
@@ -445,7 +448,8 @@ function recordCodingActions(trace: RunTrace, plan: CodingPlan): void {
 				record("select_test", "approval_required");
 				const outcome = stringProperty(step.result, "outcome");
 				if (outcome === "passed" || outcome === "failed" || outcome === "no_tests" || outcome === "interrupted") {
-					record("execute_test", outcome, "test", resultDigest(step.result) ?? inputDigestOf(step, plan));
+					record("execute_test", outcome, "test", resultDigest(step.result) ?? inputDigestOf(step, plan),
+					codingTestSandboxSummary(step.result));
 				}
 			} else record("select_test", "blocked");
 		} else record("review", resultKind(step.result) === "accepted" ? "accepted" : "revise");
@@ -468,4 +472,11 @@ function stringProperty(value: unknown, key: string): string | undefined {
 	if (value === null || typeof value !== "object" || !(key in value)) return undefined;
 	const property = (value as Record<string, unknown>)[key];
 	return typeof property === "string" ? property : undefined;
+}
+
+function codingTestSandboxSummary(value: unknown): SandboxExecutionSummary | undefined {
+	if (value === null || typeof value !== "object" || !("kind" in value) || value.kind !== "test_result" || !("sandbox" in value)) {
+		return undefined;
+	}
+	return sandboxExecutionSummaryOf(value.sandbox);
 }

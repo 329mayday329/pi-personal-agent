@@ -7,6 +7,7 @@ import type {
 import type { MemoryKind, MemoryReference } from "./long-term-memory.ts";
 import type { CodingRole } from "./task-graph.ts";
 import type { RetrievalRoute } from "./retrieval-router.ts";
+import type { SandboxExecutionSummary } from "./sandbox-result.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
@@ -23,7 +24,7 @@ type PlanEvent =
 	| { kind: "coding_action"; revision: number; taskId: string; role: CodingRole;
 		action: "implement" | "select_test" | "execute_test" | "review";
 		inputDigest: string; outcome: "completed" | "blocked" | "approval_required" | "passed" | "failed" | "no_tests" | "interrupted" | "accepted" | "revise";
-		resultDigest: string; resultLength: number }
+		resultDigest: string; resultLength: number; sandbox?: SandboxExecutionSummary }
 	| { kind: "quality"; outcome: "accepted" | "revise" | "partial" };
 export type MemoryChoice = MemoryReference & { kind: MemoryKind; reasons: string[] };
 export type ContextBlockVersion = {

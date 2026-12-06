@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type CodingWorkspace, workspaceGit } from "./coding-workspace.ts";
+import { type CodingWorkspace, type CodingWorkspaces, workspaceGit } from "./coding-workspace.ts";
 import { CODING_TEST_REQUEST, CODING_TEST_STATUS, type TurnTools, toolError } from "./runtime-tools.ts";
 import type { SandboxExecution, SandboxRunContext } from "./sandbox-result.ts";
 
 export type MavenSelection = { module: string; test: string };
 export type TestResult = { kind: "passed" | "failed" | "no_tests"; count: number; execution?: SandboxExecution };
+export type CodingTestRecovery = { testId: string; workspaceId: string; outcome: TestResult["kind"] };
 export type CodingTestRuntime = {
 	reconcile(): Promise<void>;
 	run(workspaceRoot: string, selection: MavenSelection, context: SandboxRunContext): Promise<TestResult>;
@@ -49,6 +50,55 @@ export class CodingTests {
 		await this.#runtime.reconcile();
 		await rm(this.#snapshotRoot, { recursive: true, force: true });
 		await mkdir(this.#snapshotRoot, { recursive: true, mode: 0o700 });
+	}
+
+	async recoverAfterRestart(
+		workspaces: CodingWorkspaces, runIdForTest: (testId: string) => string | undefined,
+	): Promise<CodingTestRecovery[]> {
+		const requests = this.#db.prepare(`
+			SELECT id, workspace_id, digest, status FROM coding_test_requests
+			WHERE status IN ('interrupted', 'passed', 'failed', 'no_tests') ORDER BY rowid
+		`).all() as RecoveryRequestRow[];
+		const recovered: CodingTestRecovery[] = [];
+		for (const request of requests) {
+			let outcome: TestResult["kind"];
+			if (request.status === "interrupted") {
+				const workspace = await workspaces.get(request.workspace_id);
+				if (workspace === undefined || await digestOf(workspace) !== request.digest) {
+					this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
+						.run(request.id);
+					outcome = "failed";
+				} else {
+					const resumed = await this.approve(workspace, request.id, request.digest, runIdForTest(request.id));
+					if (resumed?.kind === "receipt") {
+						switch (resumed.receipt.status) {
+							case "passed":
+							case "failed":
+							case "no_tests":
+								outcome = resumed.receipt.status;
+								break;
+							default:
+								this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
+									.run(request.id);
+								outcome = "failed";
+						}
+					} else {
+						this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
+							.run(request.id);
+						outcome = "failed";
+					}
+				}
+			} else if (request.status === "passed") {
+				const workspace = await workspaces.get(request.workspace_id);
+				if (workspace === undefined || await digestOf(workspace) !== request.digest) {
+					this.#db.prepare("UPDATE coding_test_requests SET status = 'failed', count = 0 WHERE id = ?")
+						.run(request.id);
+					outcome = "failed";
+				} else outcome = "passed";
+			} else outcome = request.status;
+			recovered.push({ testId: request.id, workspaceId: request.workspace_id, outcome });
+		}
+		return recovered;
 	}
 
 	close(): void {
@@ -111,7 +161,7 @@ export class CodingTests {
 		const receipt = this.get(workspace, id);
 		if (!receipt) return undefined;
 		if (receipt.digest !== digest || await digestOf(workspace) !== digest) return { kind: "conflict", reason: "workspace_changed" };
-		if (receipt.status !== "pending") return { kind: "receipt", receipt };
+		if (receipt.status !== "pending" && receipt.status !== "interrupted") return { kind: "receipt", receipt };
 		this.#db.prepare("UPDATE coding_test_requests SET status = 'running' WHERE id = ?").run(id);
 		let result: TestResult;
 		const snapshot = join(this.#snapshotRoot, receipt.id);
@@ -199,6 +249,13 @@ type ReceiptRow = {
 	status: Receipt["status"];
 	count: number;
 	execution?: string | null;
+};
+
+type RecoveryRequestRow = {
+	id: string;
+	workspace_id: string;
+	digest: string;
+	status: CodingTestRecovery["outcome"] | "interrupted";
 };
 
 function receiptOf(row: ReceiptRow): Receipt {

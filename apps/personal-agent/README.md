@@ -61,6 +61,8 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry `
 
 测试回执持久化镜像摘要、策略版本、获批代码摘要、Maven 命令模板、退出码、耗时、超时状态、Surefire 用例统计和清理状态。状态接口只返回经过常见凭证脱敏、去除终端控制码、每路最多 16 KiB 的 stdout/stderr 摘要。若进程以 137 退出，OOM 状态记录为未知，避免把强制终止误报为内存超限。
 
+每次沙箱尝试另存于数据目录的 `sandbox-executions.sqlite`，关联 Test、Attempt、Sandbox、Run 和 Workspace，并保存获批摘要、镜像与策略版本及状态历史。服务重启先清理遗留容器，再按原测试选择和批准摘要检查工作区：摘要未变时自动创建新 Attempt 重跑；工作区缺失或摘要已变时将回执标为失败并恢复关联任务。测试结果已落库但任务续跑尚未完成时，重启会补做续跑通知。
+
 | 操作 | 接口和请求 |
 | --- | --- |
 | 查看差异 | `GET /v1/coding-workspaces/<id>` |

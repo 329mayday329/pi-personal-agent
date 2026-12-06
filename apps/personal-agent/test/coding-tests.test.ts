@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { CodingTests, selectionOf } from "../src/coding-tests.ts";
 import { CodingWorkspaces, workspaceGit } from "../src/coding-workspace.ts";
 import { CODING_PATCH_APPLY, CODING_PATCH_PREVIEW } from "../src/runtime-tools.ts";
+import type { SandboxRunContext } from "../src/sandbox-result.ts";
 
 test("启动协调会清理上次运行留下的测试快照", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "personal-coding-reconcile-"));
@@ -126,4 +128,77 @@ test("审批只执行已审核差异，真实通过的定向测试允许提交�
 	assert.deepEqual(await tests.commit(workspace, receipt.id, "重复提交"), { kind: "conflict", reason: "no_pending_changes" });
 	assert.equal(selectionOf({ module: "../other", test: selection.test }), undefined);
 	assert.equal(selectionOf({ module: selection.module, test: "*" }), undefined);
+});
+
+test("重启后只重跑摘要仍匹配的已批准测试并续接任务", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "personal-coding-recovery-"));
+	let tests: CodingTests | undefined;
+	t.after(async () => {
+		tests?.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const source = join(root, "source");
+	const completedSource = join(root, "completed-source");
+	const path = "module/src/main/java/example/Counter.java";
+	await mkdir(dirname(join(source, path)), { recursive: true });
+	await mkdir(dirname(join(completedSource, path)), { recursive: true });
+	await writeFile(join(source, path), "class Counter { int count() { return 1; } }\n");
+	await writeFile(join(completedSource, path), "class Counter { int count() { return 1; } }\n");
+	const workspaces = new CodingWorkspaces(join(root, "workspaces"), new Map([
+		["shortlink", source], ["completed", completedSource],
+	]));
+	const workspace = await workspaces.checkout("shortlink");
+	assert.ok(workspace);
+	const completedWorkspace = await workspaces.checkout("completed");
+	assert.ok(completedWorkspace);
+	const database = join(root, "coding.sqlite");
+	const snapshots = join(root, "snapshots");
+	const executions: SandboxRunContext[] = [];
+	tests = new CodingTests(database, snapshots, {
+		reconcile: async () => {},
+		run: async (_snapshot, _selection, context) => {
+			executions.push(context);
+			return { kind: "passed", count: 1 };
+		},
+	});
+	const selection = { module: "module", test: "example.CounterTest" };
+	const stale = await tests.request(workspace, selection);
+	const interrupted = new DatabaseSync(database);
+	interrupted.prepare("UPDATE coding_test_requests SET status = 'running' WHERE id = ?").run(stale.id);
+	const completed = await tests.request(completedWorkspace, selection);
+	interrupted.prepare("UPDATE coding_test_requests SET status = 'passed', count = 1 WHERE id = ?").run(completed.id);
+	interrupted.close();
+	await writeFile(join(completedWorkspace.root, path), "class Counter { int count() { return 2; } }\n");
+	await writeFile(join(workspace.root, path), "class Counter { int count() { return 2; } }\n");
+	const approved = await tests.request(workspace, selection);
+	assert.notEqual(approved.id, stale.id);
+	const running = new DatabaseSync(database);
+	running.prepare("UPDATE coding_test_requests SET status = 'running' WHERE id = ?").run(approved.id);
+	running.close();
+	const pending = await tests.request(workspace, selection);
+	assert.notEqual(pending.id, approved.id);
+	tests.close();
+	tests = new CodingTests(database, snapshots, {
+		reconcile: async () => {},
+		run: async (_snapshot, _selection, context) => {
+			executions.push(context);
+			return { kind: "passed", count: 1 };
+		},
+	});
+
+	const recovered = await tests.recoverAfterRestart(workspaces, (testId) => testId === approved.id ? "run-fixture" : undefined);
+	assert.deepEqual(recovered, [
+		{ testId: stale.id, workspaceId: workspace.reference.id, outcome: "failed" },
+		{ testId: completed.id, workspaceId: completedWorkspace.reference.id, outcome: "failed" },
+		{ testId: approved.id, workspaceId: workspace.reference.id, outcome: "passed" },
+	]);
+	assert.equal(executions.length, 1);
+	assert.equal(executions[0]?.testId, approved.id);
+	assert.equal(executions[0]?.runId, "run-fixture");
+	assert.equal(executions[0]?.approvedDigest, approved.digest);
+	assert.notEqual(executions[0]?.attemptId, undefined);
+	assert.equal(tests.get(workspace, stale.id)?.status, "failed");
+	assert.equal(tests.get(completedWorkspace, completed.id)?.status, "failed");
+	assert.equal(tests.get(workspace, approved.id)?.status, "passed");
+	assert.equal(tests.get(workspace, pending.id)?.status, "pending");
 });

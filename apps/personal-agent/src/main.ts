@@ -106,7 +106,6 @@ const sandboxRuntime = sandboxImage !== undefined && mavenCache !== undefined &&
 const codingTests = sandboxRuntime === undefined
 	? undefined
 	: new CodingTests(join(dataDir, "coding-tests.sqlite"), snapshotRoot, sandboxRuntime);
-await codingTests?.reconcile();
 const sessions = new SessionManager(
 	join(dataDir, "sessions.sqlite"),
 	createPiRuntime(piEntry, sessionDir, process.cwd()),
@@ -115,6 +114,13 @@ const memory = new MemoryEngine(join(dataDir, "memory.sqlite"));
 memory.longTerm.pruneExpired(Date.now());
 const memoryCapture = new MemoryCapture(memory.extractionJobs, memory.rawMemories, memory.candidates, createPiPrompt(piEntry, process.cwd()));
 const inbox = new EventInbox(join(dataDir, "inbox.sqlite"));
+await codingTests?.reconcile();
+const recoveredCodingTests = await codingTests?.recoverAfterRestart(
+	codingWorkspaces, (testId) => inbox.codingTasks.approval(testId)?.runId,
+) ?? [];
+for (const recovery of recoveredCodingTests) {
+	inbox.resumeCodingTest(recovery.workspaceId, recovery.testId, recovery.outcome, Date.now());
+}
 const scheduler = new Scheduler(join(dataDir, "timers.sqlite"), inbox);
 const dailyIntelligenceStore = new DailyIntelligenceStore(join(dataDir, "daily-intelligence.sqlite"));
 const bilibiliBrowser = new BilibiliBrowser(join(dataDir, "bilibili-profile"), process.env.BILIBILI_CHROME_PATH);

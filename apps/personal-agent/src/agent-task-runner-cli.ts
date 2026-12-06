@@ -4,8 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createPiEvaluationRuntime } from "./pi-runtime.ts";
-import { SIMULATED_AGENT_TASK_BENCHMARK, SIMULATED_AGENT_TASK_SOURCE_SNAPSHOT } from "./agent-task-simulated-suite.ts";
 import { runAgentTaskBenchmark } from "./agent-task-execution.ts";
+import { selectAgentTaskBenchmarkSuite } from "./agent-task-suite-selection.ts";
 import type { BenchmarkSplit } from "./agent-task-evaluator.ts";
 
 const { values } = parseArgs({
@@ -14,6 +14,8 @@ const { values } = parseArgs({
 		provider: { type: "string" },
 		model: { type: "string" },
 		split: { type: "string" },
+		suite: { type: "string" },
+		source: { type: "string", multiple: true },
 		repetitions: { type: "string", default: "1" },
 		output: { type: "string" },
 	},
@@ -24,20 +26,26 @@ const repetitions = Number(values.repetitions);
 if (values["pi-entry"] === undefined || values.provider === undefined || !identifier(values.provider) ||
 	values.model === undefined || !identifier(values.model) || split === undefined ||
 	!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 5 || values.output === undefined) {
-	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5]");
+	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5] [--suite <suite.json> --source <project-id=directory> ...]");
 }
 
-const outputPath = resolve(values.output);
-await mkdir(dirname(outputPath), { recursive: true });
-const report = await runAgentTaskBenchmark(
-	SIMULATED_AGENT_TASK_BENCHMARK,
-	{ provider: values.provider, model: values.model, split, repetitions },
-	[{ projectId: "simulated-shortlink-main", snapshot: SIMULATED_AGENT_TASK_SOURCE_SNAPSHOT }],
-	createPiEvaluationRuntime(resolve(values["pi-entry"]), process.cwd()),
-);
-const contents = `${JSON.stringify(report, null, 2)}\n`;
-await writeFile(outputPath, contents, { encoding: "utf8", flag: "wx" });
-process.stdout.write(`${JSON.stringify({ outputPath, metadata: report.metadata, summary: report.summary }, null, 2)}\n`);
+const selection = await selectAgentTaskBenchmarkSuite(values.suite, values.source ?? []);
+if (selection.kind === "invalid") {
+	process.stdout.write(`${JSON.stringify({ valid: false, issues: selection.issues }, null, 2)}\n`);
+	process.exitCode = 1;
+} else {
+	const outputPath = resolve(values.output);
+	await mkdir(dirname(outputPath), { recursive: true });
+	const report = await runAgentTaskBenchmark(
+		selection.suite,
+		{ provider: values.provider, model: values.model, split, repetitions },
+		selection.snapshots,
+		createPiEvaluationRuntime(resolve(values["pi-entry"]), process.cwd()),
+	);
+	const contents = `${JSON.stringify(report, null, 2)}\n`;
+	await writeFile(outputPath, contents, { encoding: "utf8", flag: "wx" });
+	process.stdout.write(`${JSON.stringify({ outputPath, metadata: report.metadata, summary: report.summary }, null, 2)}\n`);
+}
 
 function benchmarkSplit(value: string | undefined): BenchmarkSplit | undefined {
 	if (value === "train" || value === "validation" || value === "test") return value;

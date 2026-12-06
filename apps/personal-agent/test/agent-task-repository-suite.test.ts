@@ -15,6 +15,7 @@ import {
 } from "../src/agent-task-benchmark-config.ts";
 import type { AgentTaskBenchmarkCase, TaskEvidence, TaskFact } from "../src/agent-task-evaluator.ts";
 import { loadAgentTaskRepositorySuite } from "../src/agent-task-suite-loader.ts";
+import { selectAgentTaskBenchmarkSuite } from "../src/agent-task-suite-selection.ts";
 
 const PROJECT_IDS = ["shortlink-main", "aftersale-flow-agent"] as const;
 const CATEGORIES = [
@@ -45,6 +46,56 @@ test("validates repository suite counts, clean source pins, and golden evidence"
 		assert.equal(cliReport.valid, true);
 		assert.equal(cliReport.suite.cases, 100);
 		assert.equal(cliReport.sources.length, 2);
+		const simulated = await selectAgentTaskBenchmarkSuite(undefined, []);
+		assert.equal(simulated.kind, "valid");
+		if (simulated.kind === "valid") {
+			assert.equal(simulated.suite.cases.length, 6);
+			const simulatedAnswerPath = join(root, "simulated-answers.json");
+			await writeFile(simulatedAnswerPath, JSON.stringify({
+				suiteId: simulated.suite.id,
+				suiteVersion: simulated.suite.version,
+				split: "test",
+				runId: "simulated-offline-test",
+				provider: "manual",
+				model: "reviewed-answer",
+				profileVersion: null,
+				answers: [],
+			}), "utf8");
+			const evaluationCliPath = fileURLToPath(new URL("../src/agent-task-evaluation-cli.ts", import.meta.url));
+			const simulatedOutput = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", evaluationCliPath,
+				simulatedAnswerPath], { encoding: "utf8" });
+			const simulatedReport = JSON.parse(simulatedOutput) as {
+				metadata: { suiteOrigin: string };
+				summary: { cases: number };
+			};
+			assert.equal(simulatedReport.metadata.suiteOrigin, "simulated");
+			assert.equal(simulatedReport.summary.cases, 2);
+		}
+
+		const answerPath = join(root, "answers.json");
+		const testCase = fixture.suite.cases.find(({ split }) => split === "test");
+		assert.ok(testCase);
+		await writeFile(answerPath, JSON.stringify({
+			suiteId: fixture.suite.id,
+			suiteVersion: fixture.suite.version,
+			split: "test",
+			runId: "offline-test",
+			provider: "manual",
+			model: "reviewed-answer",
+			profileVersion: null,
+			answers: [{ caseId: testCase.id, answer: "" }],
+		}), "utf8");
+		const evaluationCliPath = fileURLToPath(new URL("../src/agent-task-evaluation-cli.ts", import.meta.url));
+		const evaluationOutput = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", evaluationCliPath,
+			"--suite", suitePath, ...fixture.projects.flatMap(({ id, directory }) => ["--source", `${id}=${directory}`]),
+			answerPath], { encoding: "utf8" });
+		const evaluationReport = JSON.parse(evaluationOutput) as {
+			metadata: { suiteOrigin: string };
+			summary: { cases: number; notRun: number };
+		};
+		assert.equal(evaluationReport.metadata.suiteOrigin, "repository_snapshot");
+		assert.equal(evaluationReport.summary.cases, 20);
+		assert.equal(evaluationReport.summary.notRun, 19);
 
 		const invalidSuite = structuredClone(fixture.suite);
 		invalidSuite.cases[0]!.split = "validation";
@@ -141,12 +192,12 @@ async function createFixture(root: string) {
 		for (const task of cases.filter(({ projectId: id }) => id === projectId)) task.revision = revision;
 	}
 	const suite: AgentTaskRepositorySuite = {
-			id: "agent-task-repository",
-			version: "1.0.0",
-			origin: "repository_snapshot",
-			description: "Fixed real repository task set fixture",
-			projects,
-			cases,
+		id: "agent-task-repository",
+		version: "1.0.0",
+		origin: "repository_snapshot",
+		description: "Fixed real repository task set fixture",
+		projects,
+		cases,
 	};
 	return { projects: projectSources, suite };
 }

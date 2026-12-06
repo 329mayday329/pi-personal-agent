@@ -256,7 +256,28 @@ npm run benchmark:tasks:run --workspace=@pi/personal-agent -- `
 
 该命令通过 Pi 的无会话执行器逐题运行，给仓库题开放模拟快照上的只读搜索和读取工具，给跨会话记忆题开放模拟记忆搜索和读取工具。每次重复使用独立临时会话和相同基线提示，不加载已部署 Profile。生成参数沿用 Pi provider 当前配置，报告将此标为 `pi_provider_defaults`；对照运行应保持 Pi 配置不变。输出文件包含模型回答、Token/费用、延迟、工具调用统计和自动评分；人工推理质量、指令遵循仍待复核。输出路径已存在时命令会失败，不覆盖旧报告。运行需要 Pi 已配置对应 provider 的凭据；执行会调用所选模型并可能产生费用。
 
-模拟来源仍不代表真实仓库评测。要证明真实任务能力，后续需把套件切换为 shortlink-main、AfterSaleFlow-Agent 等固定提交的真实源码与人工标注任务。
+真实任务集可传入同一个 Runner；命令会先做无模型校验，校验通过后才调用所选模型：
+
+```powershell
+npm run benchmark:tasks:run --workspace=@pi/personal-agent -- `
+  --pi-entry $piEntry --provider $provider --model $model `
+  --suite benchmarks/agent-task-repository-suite.v1.json `
+  --source "shortlink-main=$shortlink" `
+  --source "aftersale-flow-agent=$aftersale" `
+  --split validation --output .artifacts/evaluations/repository-validation.json --repetitions 1
+```
+
+离线复评也支持同一真实套件：
+
+```powershell
+npm run benchmark:tasks --workspace=@pi/personal-agent -- `
+  --suite benchmarks/agent-task-repository-suite.v1.json `
+  --source "shortlink-main=$shortlink" `
+  --source "aftersale-flow-agent=$aftersale" `
+  .artifacts/evaluations/repository-validation-reviewed.json
+```
+
+模拟来源仍不代表真实仓库评测。当前工作区没有真实 suite 文件，也没有配置两个源码目录；因此真实评测尚未运行，不能报告真实仓库能力分数。
 
 答案文件格式示例（仅说明字段，不代表评测结果）：
 

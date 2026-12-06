@@ -1,4 +1,4 @@
-// Exposes the simulated suite as bounded read-only repository or memory tools.
+// Exposes a pinned benchmark snapshot through bounded read-only tools.
 
 import type { TaskCategory, PinnedSourceSnapshot } from "./agent-task-evaluator.ts";
 import {
@@ -15,7 +15,7 @@ const MAX_SEARCH_MATCHES = 30;
 const MAX_READ_LINES = 150;
 const MEMORY_ID = "simulated-project-architecture";
 
-/** Creates only the read-only tools needed by one simulated benchmark task. */
+/** Creates only the read-only tools needed by one benchmark task. */
 export function createAgentTaskBenchmarkTools(
 	category: TaskCategory,
 	snapshot: PinnedSourceSnapshot,

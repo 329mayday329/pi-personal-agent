@@ -8,7 +8,7 @@ import type { AgentRuntime } from "./session-manager.ts";
 
 const PI_TOOLS = fileURLToPath(new URL("./pi-tools.mjs", import.meta.url));
 const MAX_OUTPUT_BYTES = 1024 * 1024;
-const TIMEOUT_MS = 120_000;
+export const PI_RUNTIME_TIMEOUT_MS = 120_000;
 
 export function createPiRuntime(piEntry: string, sessionDir: string, cwd: string): AgentRuntime {
 	return (sessionId, message, systemContext, tools, onUsage) => runPi(piEntry, cwd, message, systemContext, {
@@ -75,7 +75,7 @@ function runPi(
 		const child = execFile(
 			process.execPath,
 			[piEntry, ...args],
-			{ cwd, env, timeout: TIMEOUT_MS },
+			{ cwd, env, timeout: PI_RUNTIME_TIMEOUT_MS },
 			(error, stdout) => {
 				if (error) reject(error);
 				else resolve(stdout.trimEnd());
@@ -101,7 +101,9 @@ function runWithTools(
 			...options,
 			execArgv: [],
 			stdio: ["pipe", "pipe", "ignore", "ipc"],
-			signal: signal === undefined ? AbortSignal.timeout(TIMEOUT_MS) : AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+			signal: signal === undefined
+				? AbortSignal.timeout(PI_RUNTIME_TIMEOUT_MS)
+				: AbortSignal.any([signal, AbortSignal.timeout(PI_RUNTIME_TIMEOUT_MS)]),
 		});
 		const chunks: Buffer[] = [];
 		let bytes = 0;

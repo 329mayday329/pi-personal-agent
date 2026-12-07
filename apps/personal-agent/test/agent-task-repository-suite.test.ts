@@ -33,12 +33,20 @@ test("validates repository suite counts, clean source pins, and golden evidence"
 		const valid = await loadAgentTaskRepositorySuite(suitePath, sources);
 		assert.equal(valid.kind, "valid", valid.kind === "invalid" ? valid.issues.join(", ") : undefined);
 		if (valid.kind !== "valid") return;
+		assert.equal(valid.suiteSha256, createHash("sha256").update(await readFile(suitePath, "utf8"), "utf8").digest("hex"));
 		assert.equal(valid.counts.expectedFacts, fixture.suite.cases.reduce((total, task) => total + task.expectedFacts.length, 0));
 		assert.equal(valid.counts.evidenceAnnotations,
 			fixture.suite.cases.reduce((total, task) => total + task.expectedFacts.reduce((facts, fact) => facts + fact.evidence.length, 0), 0));
 		assert.deepEqual(valid.counts.splits, { train: 60, validation: 20, test: 20 });
 		assert.equal(valid.snapshots.length, 2);
 		assert.equal(valid.sources.length, 2);
+		const repositorySelection = await selectAgentTaskBenchmarkSuite(suitePath,
+			fixture.projects.map(({ id, directory }) => `${id}=${directory}`));
+		assert.equal(repositorySelection.kind, "valid");
+		if (repositorySelection.kind === "valid" && repositorySelection.origin === "repository_snapshot") {
+			assert.equal(repositorySelection.suiteSha256, valid.suiteSha256);
+			assert.equal(repositorySelection.sources.filter(({ status }) => status === "valid").length, 2);
+		}
 		const cliPath = fileURLToPath(new URL("../src/agent-task-validation-cli.ts", import.meta.url));
 		const cliOutput = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", cliPath,
 			"--suite", suitePath, ...fixture.projects.flatMap(({ id, directory }) => ["--source", `${id}=${directory}`])],

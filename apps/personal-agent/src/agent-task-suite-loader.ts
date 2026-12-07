@@ -1,5 +1,6 @@
 // Loads a versioned repository task suite and validates its pinned source evidence.
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { AgentTaskPinnedProjectSnapshot } from "./agent-task-suite-runner.ts";
 import { validateAgentTaskRepositorySuite, type AgentTaskRepositorySuite, type RepositorySuiteCounts } from "./agent-task-benchmark-config.ts";
@@ -13,6 +14,7 @@ export type AgentTaskRepositorySuiteLoadResult =
 		kind: "valid";
 		suite: AgentTaskRepositorySuite;
 		snapshots: readonly AgentTaskPinnedProjectSnapshot[];
+		suiteSha256: string;
 		counts: RepositorySuiteCounts;
 		warnings: readonly string[];
 		sources: readonly AgentTaskSourceCheck[];
@@ -98,5 +100,13 @@ export async function loadAgentTaskRepositorySuite(
 		}
 	}
 	if (issues.length > 0) return { kind: "invalid", issues, sources };
-	return { kind: "valid", suite: parsed.suite, snapshots, counts: parsed.counts, warnings: parsed.warnings, sources };
+	return {
+		kind: "valid",
+		suite: parsed.suite,
+		snapshots,
+		suiteSha256: createHash("sha256").update(source, "utf8").digest("hex"),
+		counts: parsed.counts,
+		warnings: parsed.warnings,
+		sources,
+	};
 }

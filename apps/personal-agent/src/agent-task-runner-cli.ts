@@ -1,9 +1,11 @@
 // Executes one Agent Task Benchmark split with the selected Pi provider and model.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { arch, platform, release } from "node:os";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createPiEvaluationRuntime } from "./pi-runtime.ts";
+import { createPiEvaluationRuntime, PI_RUNTIME_TIMEOUT_MS } from "./pi-runtime.ts";
 import { runAgentTaskBenchmark } from "./agent-task-execution.ts";
 import { selectAgentTaskBenchmarkSuite } from "./agent-task-suite-selection.ts";
 import type { BenchmarkSplit } from "./agent-task-evaluator.ts";
@@ -40,6 +42,15 @@ if (selection.kind === "invalid") {
 	process.exitCode = 1;
 } else {
 	const outputPath = resolve(values.output);
+	const piEntryPath = await realpath(resolve(values["pi-entry"]));
+	const piCliVersion = execFileSync(process.execPath, [piEntryPath, "--version"], {
+		cwd: process.cwd(),
+		encoding: "utf8",
+		timeout: 10_000,
+		windowsHide: true,
+	}).trim();
+	if (piCliVersion === "") throw new Error("pi_version_unavailable");
+	const startedAt = new Date().toISOString();
 	await mkdir(dirname(outputPath), { recursive: true });
 	const report = await runAgentTaskBenchmark(
 		selection.suite,
@@ -52,11 +63,25 @@ if (selection.kind === "invalid") {
 			...(values["task-family-id"] === undefined ? {} : { taskFamilyId: values["task-family-id"] }),
 		},
 		selection.snapshots,
-		createPiEvaluationRuntime(resolve(values["pi-entry"]), process.cwd()),
+		createPiEvaluationRuntime(piEntryPath, process.cwd()),
 	);
-	const contents = `${JSON.stringify(report, null, 2)}\n`;
+	const reportWithEnvironment = {
+		...report,
+		metadata: {
+			...report.metadata,
+			startedAt,
+			piCliVersion,
+			piEntryPath,
+			nodeVersion: process.version,
+			operatingSystem: { platform: platform(), release: release(), architecture: arch() },
+			suiteSha256: selection.suiteSha256,
+			sourceSnapshots: selection.sources,
+			timeoutMs: PI_RUNTIME_TIMEOUT_MS,
+		},
+	};
+	const contents = `${JSON.stringify(reportWithEnvironment, null, 2)}\n`;
 	await writeFile(outputPath, contents, { encoding: "utf8", flag: "wx" });
-	process.stdout.write(`${JSON.stringify({ outputPath, metadata: report.metadata, summary: report.summary }, null, 2)}\n`);
+	process.stdout.write(`${JSON.stringify({ outputPath, metadata: reportWithEnvironment.metadata, summary: report.summary }, null, 2)}\n`);
 }
 
 function benchmarkSplit(value: string | undefined): BenchmarkSplit | undefined {

@@ -1,7 +1,7 @@
 {
   "suiteId": "agent-task-repository-suite",
   "suiteVersion": "1.0.0",
-  "reviewMethod": "单人逐条复核：对每个去重后的 Fact/Evidence 锚点检查固定提交中的原文与相邻实现；核对事实范围和证据类型；文档证据按文档主张标记。未进行第二位标注者的独立复核。",
+  "reviewMethod": "单人完成语义核验；本清单逐条记录固定提交中的源码行、该行对事实的贡献及同一事实的其他锚点。文档锚点只支持文档主张。未进行第二位审核者的独立复核。",
   "testSplitFrozen": true,
   "records": [
     {
@@ -20,7 +20,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第83行条件表达式与分支选择“String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();”直接支持事实“请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头”中的分支前提或取值选择。",
       "relatedCaseIds": [
         "shortlink-main-sf-create-endpoint-01",
         "shortlink-main-sf-create-endpoint-02"
@@ -42,7 +42,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第94行函数或方法调用“links.createManyAsync(p, requestId, List.of(c)),”直接支持事实“控制器把单个 Creation 放入列表后调用 createManyAsync”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-sf-create-endpoint-01",
         "shortlink-main-sf-create-endpoint-02"
@@ -64,7 +64,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第100行函数或方法调用“requireIdentifier(commandId, COMMAND_ID, \"commandId\");”直接支持事实“accept 方法先校验 commandId 标识”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-create-endpoint-01",
         "aftersale-flow-agent-sf-create-endpoint-02"
@@ -85,7 +85,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第111行函数或方法调用“CaseCommandRequestHasher.hash(”直接支持事实“请求摘要将租户、案件、commandId、命令和已授权 actor 绑定”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第112行实现表达式“tenantSurrogate, caseId, commandId, command, actorRef);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-create-endpoint-01",
         "aftersale-flow-agent-sf-create-endpoint-02"
@@ -106,7 +106,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第112行实现表达式“tenantSurrogate, caseId, commandId, command, actorRef);”直接支持事实“请求摘要将租户、案件、commandId、命令和已授权 actor 绑定”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第111行函数或方法调用“CaseCommandRequestHasher.hash(”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-create-endpoint-01",
         "aftersale-flow-agent-sf-create-endpoint-02"
@@ -127,7 +127,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第115行调用点“commandRepository.findByTenantSurrogateAndCommandId(”直接支持事实“命令查询使用 tenantSurrogate 和 commandId 作为检索键”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第116行实现表达式“tenantSurrogate, commandId);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-create-endpoint-01",
         "aftersale-flow-agent-sf-create-endpoint-02"
@@ -148,7 +148,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第116行实现表达式“tenantSurrogate, commandId);”直接支持事实“命令查询使用 tenantSurrogate 和 commandId 作为检索键”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第115行调用点“commandRepository.findByTenantSurrogateAndCommandId(”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-create-endpoint-01",
         "aftersale-flow-agent-sf-create-endpoint-02"
@@ -170,7 +170,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第115行分支条件“if (creations == null || creations.size() < 501 || creations.size() > 50000)”直接支持事实“批量 inline 输入要求行数在 501 到 50000 之间”中的分支前提或取值选择。",
       "relatedCaseIds": [
         "shortlink-main-sf-redirect-routing-01",
         "shortlink-main-sf-redirect-routing-02"
@@ -191,7 +191,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第121行分支条件“if (creation == null || !gid.equals(creation.gid()))”直接支持事实“同一个 inline job 的所有行必须属于一个 gid”中的分支前提或取值选择。",
       "relatedCaseIds": [
         "shortlink-main-sf-redirect-routing-01",
         "shortlink-main-sf-redirect-routing-02"
@@ -212,7 +212,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第113行函数或方法调用“requireRequestId(requestId);”直接支持事实“inline 批量入口先校验 requestId 并检查调用方授权”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第114行函数或方法调用“auth.check(p, false);”。",
       "relatedCaseIds": [
         "shortlink-main-sf-redirect-routing-01",
         "shortlink-main-sf-redirect-routing-02"
@@ -233,7 +233,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第114行函数或方法调用“auth.check(p, false);”直接支持事实“inline 批量入口先校验 requestId 并检查调用方授权”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第113行函数或方法调用“requireRequestId(requestId);”。",
       "relatedCaseIds": [
         "shortlink-main-sf-redirect-routing-01",
         "shortlink-main-sf-redirect-routing-02"
@@ -255,7 +255,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第127行图边声明“builder.add_edge(START, \"authorize_and_load\")”直接支持事实“Intake 图从 START 连接到 authorize_and_load”中的图中的具体路由边。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-redirect-routing-01",
         "aftersale-flow-agent-sf-redirect-routing-02"
@@ -277,7 +277,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第140行实现表达式“\"replay\": \"cached_terminal_projection\",”直接支持事实“route_turn 将 replay 映射到 cached_terminal_projection”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-redirect-routing-01",
         "aftersale-flow-agent-sf-redirect-routing-02"
@@ -298,7 +298,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第34行调度配置“@Scheduled(fixedDelay = 1000)”直接支持事实“Analytics QueryJobRuntime 每秒调用 tick”中的调度触发配置。",
       "relatedCaseIds": [
         "shortlink-main-sf-background-graph-01",
         "shortlink-main-sf-background-graph-02"
@@ -319,7 +319,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第36行字段声明或赋值“for (int i = 0; i < 2; i++)”直接支持事实“每次 tick 最多提交两个 worker 任务”中的字段、状态或取值。 同一事实的其他锚点分别补充：第38行调用点“workers.execute(”。",
       "relatedCaseIds": [
         "shortlink-main-sf-background-graph-01",
         "shortlink-main-sf-background-graph-02"
@@ -340,7 +340,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第38行调用点“workers.execute(”直接支持事实“每次 tick 最多提交两个 worker 任务”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第36行字段声明或赋值“for (int i = 0; i < 2; i++)”。",
       "relatedCaseIds": [
         "shortlink-main-sf-background-graph-01",
         "shortlink-main-sf-background-graph-02"
@@ -361,7 +361,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第42行调用点“jobs.claim(owner + \":\" + Thread.currentThread().getId());”直接支持事实“worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第43行分支条件“if (lease != null) jobs.execute(lease);”。",
       "relatedCaseIds": [
         "shortlink-main-sf-background-graph-01",
         "shortlink-main-sf-background-graph-02"
@@ -382,7 +382,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第43行分支条件“if (lease != null) jobs.execute(lease);”直接支持事实“worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第42行调用点“jobs.claim(owner + \":\" + Thread.currentThread().getId());”。",
       "relatedCaseIds": [
         "shortlink-main-sf-background-graph-01",
         "shortlink-main-sf-background-graph-02"
@@ -403,7 +403,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第19行图边声明“builder.add_edge(START, \"validate_scope_packet\")”直接支持事实“Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点”中的图中的具体路由边。 同一事实的其他锚点分别补充：第20行图边声明“builder.add_edge(\"validate_scope_packet\", \"compose_advisory\")”；第21行图边声明“builder.add_edge(\"compose_advisory\", \"project_proposal\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-background-graph-01",
         "aftersale-flow-agent-sf-background-graph-02"
@@ -424,7 +424,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第20行图边声明“builder.add_edge(\"validate_scope_packet\", \"compose_advisory\")”直接支持事实“Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点”中的图中的具体路由边。 同一事实的其他锚点分别补充：第19行图边声明“builder.add_edge(START, \"validate_scope_packet\")”；第21行图边声明“builder.add_edge(\"compose_advisory\", \"project_proposal\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-background-graph-01",
         "aftersale-flow-agent-sf-background-graph-02"
@@ -445,7 +445,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第21行图边声明“builder.add_edge(\"compose_advisory\", \"project_proposal\")”直接支持事实“Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点”中的图中的具体路由边。 同一事实的其他锚点分别补充：第19行图边声明“builder.add_edge(START, \"validate_scope_packet\")”；第20行图边声明“builder.add_edge(\"validate_scope_packet\", \"compose_advisory\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-background-graph-01",
         "aftersale-flow-agent-sf-background-graph-02"
@@ -466,7 +466,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第22行图边声明“builder.add_edge(\"project_proposal\", END)”直接支持事实“Outcome 图将 project_proposal 连接到 END”中的图中的具体路由边。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-background-graph-01",
         "aftersale-flow-agent-sf-background-graph-02"
@@ -487,7 +487,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第38行函数或方法调用“@PostMapping(\"/recover-existing\")”直接支持事实“QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-sf-agent-operations-01",
         "shortlink-main-sf-agent-operations-02"
@@ -508,7 +508,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第42行函数或方法调用“token(token);”直接支持事实“recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第43行函数或方法调用“scopeProtocol(request, false);”；第44行返回结果“return ok(jobs.recoverExisting(request));”。",
       "relatedCaseIds": [
         "shortlink-main-sf-agent-operations-01",
         "shortlink-main-sf-agent-operations-02"
@@ -529,7 +529,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第43行函数或方法调用“scopeProtocol(request, false);”直接支持事实“recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第42行函数或方法调用“token(token);”；第44行返回结果“return ok(jobs.recoverExisting(request));”。",
       "relatedCaseIds": [
         "shortlink-main-sf-agent-operations-01",
         "shortlink-main-sf-agent-operations-02"
@@ -550,7 +550,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第44行返回结果“return ok(jobs.recoverExisting(request));”直接支持事实“recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting”中的条件后的处理结果。 同一事实的其他锚点分别补充：第42行函数或方法调用“token(token);”；第43行函数或方法调用“scopeProtocol(request, false);”。",
       "relatedCaseIds": [
         "shortlink-main-sf-agent-operations-01",
         "shortlink-main-sf-agent-operations-02"
@@ -571,7 +571,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第59行实现表达式“HearingOperation.INTAKE_QUESTIONS,”直接支持事实“hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第60行实现表达式“HearingOperation.INTAKE_SYNTHESIS,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -592,7 +592,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第60行实现表达式“HearingOperation.INTAKE_SYNTHESIS,”直接支持事实“hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第59行实现表达式“HearingOperation.INTAKE_QUESTIONS,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -613,7 +613,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第71行图边声明“builder.add_edge(START, \"validate_and_route\")”直接支持事实“Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由”中的图中的具体路由边。 同一事实的其他锚点分别补充：第72行图边声明“builder.add_conditional_edges(”；第76行实现表达式“operation.value: (”；第79行分支条件“else operation.value”；第81行实现表达式“for operation in identity.operations”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -634,7 +634,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第72行图边声明“builder.add_conditional_edges(”直接支持事实“Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由”中的图中的具体路由边。 同一事实的其他锚点分别补充：第71行图边声明“builder.add_edge(START, \"validate_and_route\")”；第76行实现表达式“operation.value: (”；第79行分支条件“else operation.value”；第81行实现表达式“for operation in identity.operations”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -655,7 +655,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第76行实现表达式“operation.value: (”直接支持事实“Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第71行图边声明“builder.add_edge(START, \"validate_and_route\")”；第72行图边声明“builder.add_conditional_edges(”；第79行分支条件“else operation.value”；第81行实现表达式“for operation in identity.operations”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -676,7 +676,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第79行分支条件“else operation.value”直接支持事实“Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第71行图边声明“builder.add_edge(START, \"validate_and_route\")”；第72行图边声明“builder.add_conditional_edges(”；第76行实现表达式“operation.value: (”；第81行实现表达式“for operation in identity.operations”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -697,7 +697,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第81行实现表达式“for operation in identity.operations”直接支持事实“Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第71行图边声明“builder.add_edge(START, \"validate_and_route\")”；第72行图边声明“builder.add_conditional_edges(”；第76行实现表达式“operation.value: (”；第79行分支条件“else operation.value”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -718,7 +718,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第88行图边声明“builder.add_edge(operation.value, \"project_proposal\")”直接支持事实“intake operation 节点连接到 project_proposal，随后连接 END”中的图中的具体路由边。 同一事实的其他锚点分别补充：第95行图边声明“builder.add_edge(\"project_proposal\", END)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -739,7 +739,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第95行图边声明“builder.add_edge(\"project_proposal\", END)”直接支持事实“intake operation 节点连接到 project_proposal，随后连接 END”中的图中的具体路由边。 同一事实的其他锚点分别补充：第88行图边声明“builder.add_edge(operation.value, \"project_proposal\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-agent-operations-01",
         "aftersale-flow-agent-sf-agent-operations-02"
@@ -760,7 +760,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第94行函数或方法调用“links.createManyAsync(p, requestId, List.of(c)),”直接支持事实“控制器把创建请求交给异步 createManyAsync”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-cc-create-publication-01",
         "shortlink-main-cc-create-publication-02"
@@ -781,7 +781,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第146行返回结果“return publication.publish(”直接支持事实“创建服务通过 publication.publish 执行准备与提交”中的条件后的处理结果。",
       "relatedCaseIds": [
         "shortlink-main-cc-create-publication-01",
         "shortlink-main-cc-create-publication-02"
@@ -802,7 +802,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第174行函数或方法调用“jdbc.update(”直接支持事实“创建结果在事务中写入 t_command_result”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第176行函数或方法调用“+ \" t_command_result(tenant_id,command_id,request_digest,result_json,created_at)\"”。",
       "relatedCaseIds": [
         "shortlink-main-cc-create-publication-01",
         "shortlink-main-cc-create-publication-02"
@@ -823,7 +823,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第176行函数或方法调用“+ \" t_command_result(tenant_id,command_id,request_digest,result_json,created_at)\"”直接支持事实“创建结果在事务中写入 t_command_result”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第174行函数或方法调用“jdbc.update(”。",
       "relatedCaseIds": [
         "shortlink-main-cc-create-publication-01",
         "shortlink-main-cc-create-publication-02"
@@ -845,7 +845,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第90行函数或方法调用“@Transactional(noRollbackFor = IdempotencyConflictException.class)”直接支持事实“CaseCommandService.accept 在事务内执行”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-create-publication-01",
         "aftersale-flow-agent-cc-create-publication-02"
@@ -866,7 +866,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第184行调用点“commandRepository.save(commandEntity);”直接支持事实“CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第195行调用点“outboxRepository.save(outbox);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-create-publication-01",
         "aftersale-flow-agent-cc-create-publication-02"
@@ -887,7 +887,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第195行调用点“outboxRepository.save(outbox);”直接支持事实“CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第184行调用点“commandRepository.save(commandEntity);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-create-publication-01",
         "aftersale-flow-agent-cc-create-publication-02"
@@ -908,7 +908,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第196行函数或方法调用“deliveryTrigger.deliveryRequested(outbox.getId());”直接支持事实“outbox 保存后通过 deliveryRequested 发出投递请求”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-create-publication-01",
         "aftersale-flow-agent-cc-create-publication-02"
@@ -929,7 +929,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第16行调度配置“fixedDelayString = \"${short-link.agent.risk.analysis.worker-interval-millis:5000}\",”直接支持事实“调度器按配置的固定延迟调用 runNextJob”中的调度触发配置。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -950,7 +950,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第20行函数或方法调用“worker.runNext();”直接支持事实“调度器把执行交给 Worker.runNext”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -971,7 +971,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第140行函数或方法调用“jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);”直接支持事实“Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第141行分支条件“if (claimed.isEmpty()) {”；第142行返回结果“return false;”。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -992,7 +992,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第141行分支条件“if (claimed.isEmpty()) {”直接支持事实“Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第140行函数或方法调用“jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);”；第142行返回结果“return false;”。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -1013,7 +1013,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第142行返回结果“return false;”直接支持事实“Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false”中的条件后的处理结果。 同一事实的其他锚点分别补充：第140行函数或方法调用“jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);”；第141行分支条件“if (claimed.isEmpty()) {”。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -1034,7 +1034,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第149行调用点“graphExecutor.execute(graphRequest(job));”直接支持事实“成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-cc-risk-job-lifecycle-01",
         "shortlink-main-cc-risk-job-lifecycle-02"
@@ -1055,7 +1055,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第56行函数或方法调用“WorkflowExecution execution = WorkflowClient.start(workflow::run, request);”直接支持事实“首次 AgentRun 通过 Temporal WorkflowClient.start 启动 Workflow”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-risk-job-lifecycle-01",
         "aftersale-flow-agent-cc-risk-job-lifecycle-02"
@@ -1076,7 +1076,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第206行原文“T->>P: 受约束的结构化请求”支持文档主张“README 描述 Temporal 将受约束的结构化请求发送到 Python Runtime”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-risk-job-lifecycle-01",
         "aftersale-flow-agent-cc-risk-job-lifecycle-02"
@@ -1097,7 +1097,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第101行返回结果“return routes.resolveGuarded(context.domain, shortUri)”直接支持事实“跳转控制器通过 routes.resolveGuarded 查询受保护路由”中的条件后的处理结果。",
       "relatedCaseIds": [
         "shortlink-main-cc-redirect-policy-01",
         "shortlink-main-cc-redirect-policy-02"
@@ -1118,7 +1118,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第130行返回结果“return policies.resolve(route.tenantId(), route.linkId())”直接支持事实“有效路由继续向 policies.resolve 查询策略”中的条件后的处理结果。",
       "relatedCaseIds": [
         "shortlink-main-cc-redirect-policy-01",
         "shortlink-main-cc-redirect-policy-02"
@@ -1139,7 +1139,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第136行函数或方法调用“evaluator.evaluate(”直接支持事实“策略结果交给 RiskEvaluator 计算访问决策”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-cc-redirect-policy-01",
         "shortlink-main-cc-redirect-policy-02"
@@ -1160,7 +1160,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第79行图边声明“builder.add_edge(START, \"authorize_registration_and_manifest\")”直接支持事实“Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave”中的图中的具体路由边。 同一事实的其他锚点分别补充：第82行实现表达式“\"plan_next_deterministic_wave\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1181,7 +1181,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第82行实现表达式“\"plan_next_deterministic_wave\",”直接支持事实“Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第79行图边声明“builder.add_edge(START, \"authorize_registration_and_manifest\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1202,7 +1202,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第84行图边声明“builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)”直接支持事实“wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in”中的图中的具体路由边。 同一事实的其他锚点分别补充：第85行图边声明“builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")”；第86行图边声明“builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")”；第87行图边声明“builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1223,7 +1223,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第85行图边声明“builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")”直接支持事实“wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in”中的图中的具体路由边。 同一事实的其他锚点分别补充：第84行图边声明“builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)”；第86行图边声明“builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")”；第87行图边声明“builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1244,7 +1244,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第86行图边声明“builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")”直接支持事实“wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in”中的图中的具体路由边。 同一事实的其他锚点分别补充：第84行图边声明“builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)”；第85行图边声明“builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")”；第87行图边声明“builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1265,7 +1265,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第87行图边声明“builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)”直接支持事实“wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in”中的图中的具体路由边。 同一事实的其他锚点分别补充：第84行图边声明“builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)”；第85行图边声明“builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")”；第86行图边声明“builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1286,7 +1286,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第89行实现表达式“\"require_complete_valid_coverage\",”直接支持事实“coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第90行实现表达式“\"build_matrix_and_review_proposal\",”；第96行图边声明“builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")”；第97行图边声明“builder.add_edge(\"checkpoint_terminal\", END)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1307,7 +1307,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第90行实现表达式“\"build_matrix_and_review_proposal\",”直接支持事实“coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第89行实现表达式“\"require_complete_valid_coverage\",”；第96行图边声明“builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")”；第97行图边声明“builder.add_edge(\"checkpoint_terminal\", END)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1328,7 +1328,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第96行图边声明“builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")”直接支持事实“coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点”中的图中的具体路由边。 同一事实的其他锚点分别补充：第89行实现表达式“\"require_complete_valid_coverage\",”；第90行实现表达式“\"build_matrix_and_review_proposal\",”；第97行图边声明“builder.add_edge(\"checkpoint_terminal\", END)”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1349,7 +1349,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第97行图边声明“builder.add_edge(\"checkpoint_terminal\", END)”直接支持事实“coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点”中的图中的具体路由边。 同一事实的其他锚点分别补充：第89行实现表达式“\"require_complete_valid_coverage\",”；第90行实现表达式“\"build_matrix_and_review_proposal\",”；第96行图边声明“builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-redirect-policy-01",
         "aftersale-flow-agent-cc-redirect-policy-02"
@@ -1370,7 +1370,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第7行函数或方法调用“void save(GraphCheckpoint checkpoint);”直接支持事实“GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第9行函数或方法调用“Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion);”。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1391,7 +1391,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第9行函数或方法调用“Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion);”直接支持事实“GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第7行函数或方法调用“void save(GraphCheckpoint checkpoint);”。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1412,7 +1412,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第84行条件表达式与分支选择“where thread_id = ?”直接支持事实“loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第85行条件表达式与分支选择“and graph_name = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1433,7 +1433,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第85行条件表达式与分支选择“and graph_name = ?”直接支持事实“loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1454,7 +1454,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第86行条件表达式与分支选择“and graph_version = ?”直接支持事实“loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第85行条件表达式与分支选择“and graph_name = ?”。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1475,7 +1475,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第87行查询筛选或排序“order by checkpoint_version desc, update_time desc”直接支持事实“检查点查询按版本和更新时间降序取一条”中的查询范围、排序或返回限制。",
       "relatedCaseIds": [
         "shortlink-main-cc-agent-state-publication-01",
         "shortlink-main-cc-agent-state-publication-02"
@@ -1496,7 +1496,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第226行函数或方法调用“snapshot = await self._graph.aget_state(config)”直接支持事实“编译图执行器从 saver 绑定的图配置中读取检查点状态”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-agent-state-publication-01",
         "aftersale-flow-agent-cc-agent-state-publication-02"
@@ -1517,7 +1517,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第237行函数或方法调用“saved = await self._graph.aupdate_state(”直接支持事实“执行器通过 aupdate_state 写入终态检查点”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-agent-state-publication-01",
         "aftersale-flow-agent-cc-agent-state-publication-02"
@@ -1538,7 +1538,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第665行函数或方法调用“fence = self._require_fence(config)”直接支持事实“FencedPostgresSaver 读取检查点前先从配置验证 fence”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-agent-state-publication-01",
         "aftersale-flow-agent-cc-agent-state-publication-02"
@@ -1559,7 +1559,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第150行原文“| 接入与跳转层 | APISIX、Redirect | 统一公网边界、缓存解析、策略执行与 302 响应 |”支持文档主张“README 将接入跳转、业务智能和数据外部能力分为不同层”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-service-boundaries-01",
         "shortlink-main-ar-service-boundaries-02"
@@ -1580,7 +1580,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第151行原文“| 业务与智能服务层 | Command、Admin、Agent Service | 业务事实、账号与授权、管理适配、Graph、画像与审核 |”支持文档主张“README 将接入跳转、业务智能和数据外部能力分为不同层”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-service-boundaries-01",
         "shortlink-main-ar-service-boundaries-02"
@@ -1601,7 +1601,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第153行原文“| 数据与外部能力 | 业务/统计控制/Agent MySQL、Redis、Kafka、ClickHouse、对象存储、LLM | 独立数据职责、事件传输、查询存储与模型推理 |”支持文档主张“README 将接入跳转、业务智能和数据外部能力分为不同层”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-service-boundaries-01",
         "shortlink-main-ar-service-boundaries-02"
@@ -1622,7 +1622,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第164行原文“| `shortlink-redirect` | `shortlink-redirect` | 独立跳转、缓存、策略执行与有界异步事件生产 |”支持文档主张“ShortLink Redirect 模块负责独立跳转、缓存和策略执行”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-service-boundaries-01",
         "shortlink-main-ar-service-boundaries-02"
@@ -1643,7 +1643,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第239行原文“| `java-api-service` | HTTP、身份与参与关系校验、领域事务、命令接收、查询、SSE | API 扩缩容不与长任务 Worker 绑定 |”支持文档主张“AfterSale 的 java-api-service 负责 HTTP、权限校验、命令接收、查询和 SSE”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-service-boundaries-01",
         "aftersale-flow-agent-ar-service-boundaries-02"
@@ -1664,7 +1664,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第241行原文“| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |”支持文档主张“AfterSale 的 java-agent-worker 隔离 AgentRun 和模型 Activity 容量”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-service-boundaries-01",
         "aftersale-flow-agent-ar-service-boundaries-02"
@@ -1685,7 +1685,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第223行原文“| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |”支持文档主张“README 将正式领域事实的权威写入归属为 Java 与 Domain PostgreSQL”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-service-boundaries-01",
         "aftersale-flow-agent-ar-service-boundaries-02"
@@ -1706,7 +1706,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第240行原文“| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |”支持文档主张“README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-service-boundaries-01",
         "aftersale-flow-agent-ar-service-boundaries-02"
@@ -1727,7 +1727,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第166行原文“| `agent-service` | `shortlink-agent-service` | Harness、两条 Graph、Tools、画像、审核与 Checkpoint |”支持文档主张“ShortLink Agent Service 承担 Harness、Graph、Tools、画像、审核和 Checkpoint”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-control-planes-01",
         "shortlink-main-ar-control-planes-02"
@@ -1748,7 +1748,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第163行原文“| `shortlink-command` | `shortlink-command` | 分组、创建、生命周期、批量任务、元数据、策略事实、授权与 Outbox |”支持文档主张“ShortLink Command 模块负责分组、创建、生命周期、授权和 Outbox”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-control-planes-01",
         "shortlink-main-ar-control-planes-02"
@@ -1769,7 +1769,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第240行原文“| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |”支持文档主张“java-control-worker 负责 Case/Room Workflow、Timer、Activity 和恢复协调”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-control-planes-01",
         "aftersale-flow-agent-ar-control-planes-02"
@@ -1790,7 +1790,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第241行原文“| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |”支持文档主张“java-agent-worker 隔离 AgentRun 与模型 Activity 的执行容量”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-control-planes-01",
         "aftersale-flow-agent-ar-control-planes-02"
@@ -1811,7 +1811,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第20行返回结果“return MysqlSaver.builder()”直接支持事实“ShortLink 使用 MysqlSaver 配置原生 Agent graph checkpoint 存储”中的条件后的处理结果。",
       "relatedCaseIds": [
         "shortlink-main-ar-agent-topology-01",
         "shortlink-main-ar-agent-topology-02"
@@ -1832,7 +1832,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第22行函数或方法调用“.dataSource(dataSource)”直接支持事实“MysqlSaver 使用应用 DataSource 并按配置创建其检查点表”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第23行函数或方法调用“.createOption(CreateOption.CREATE_IF_NOT_EXISTS)”。",
       "relatedCaseIds": [
         "shortlink-main-ar-agent-topology-01",
         "shortlink-main-ar-agent-topology-02"
@@ -1853,7 +1853,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第23行函数或方法调用“.createOption(CreateOption.CREATE_IF_NOT_EXISTS)”直接支持事实“MysqlSaver 使用应用 DataSource 并按配置创建其检查点表”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第22行函数或方法调用“.dataSource(dataSource)”。",
       "relatedCaseIds": [
         "shortlink-main-ar-agent-topology-01",
         "shortlink-main-ar-agent-topology-02"
@@ -1874,7 +1874,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第265行原文“hearing.intake.v1   -> intake questions / intake synthesis”支持文档主张“Hearing 的 intake 图负责 intake questions 与 intake synthesis”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-agent-topology-01",
         "aftersale-flow-agent-ar-agent-topology-02"
@@ -1895,7 +1895,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第271行原文“每个拓扑都是显式 typed `StateGraph`，未知路由失败关闭；证据 fan-out 使用稳定键 reducer 和有界并发，不允许最后写入覆盖冲突。”支持文档主张“README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-agent-topology-01",
         "aftersale-flow-agent-ar-agent-topology-02"
@@ -1916,7 +1916,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第155行原文“Spring AI Alibaba Graph 运行在 Agent Service 内部。MySQL 的业务、统计控制、Agent schema 承担不同职责；统计任务租约和归档进度不写入业务库。”支持文档主张“README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-authoritative-state-01",
         "shortlink-main-ar-authoritative-state-02"
@@ -1937,7 +1937,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第155行原文“Spring AI Alibaba Graph 运行在 Agent Service 内部。MySQL 的业务、统计控制、Agent schema 承担不同职责；统计任务租约和归档进度不写入业务库。”支持文档主张“README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-ar-authoritative-state-01",
         "shortlink-main-ar-authoritative-state-02"
@@ -1958,7 +1958,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第223行原文“| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |”支持文档主张“正式领域事实由 Java 和 Domain PostgreSQL 权威写入”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-authoritative-state-01",
         "aftersale-flow-agent-ar-authoritative-state-02"
@@ -1979,7 +1979,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第228行原文“| 缓存与实时加速 | **Redis** | 缓存、短期状态、实时唤醒和执行锁；永远不是裁决正确性的事实源 |”支持文档主张“Redis 负责缓存和短期加速但不是裁决事实源”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-authoritative-state-01",
         "aftersale-flow-agent-ar-authoritative-state-02"
@@ -2000,7 +2000,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "README第256行原文“当前生产运行时由 Java 领域状态机、Temporal Case/Room Workflow 和 Python Graph Runtime 共同组成。Temporal 管理等待、Signal、Timer、重试、Continue-As-New 与恢复；Java 继续独占正式领域写入；Python 只提交 proposal。`case-dispute-task-queue` 仅保留给需要迁移的旧 EvidenceWindow History，新建生产环境不得向该兼容队列投递。”支持文档主张“Python 只提交 proposal，不拥有正式领域写权限”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-authoritative-state-01",
         "aftersale-flow-agent-ar-authoritative-state-02"
@@ -2021,7 +2021,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第150行函数或方法调用“List<Created> committed = previousCreate(p, requestId, digest);”直接支持事实“短链服务先查询同一请求标识的历史创建结果”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-md-idempotency-replay-01",
         "shortlink-main-md-idempotency-replay-02"
@@ -2042,7 +2042,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第234行函数或方法调用“conflict(\"Request ID already used for different input\");”直接支持事实“请求摘要不同会抛出 Request ID 已用于其他输入的冲突”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-md-idempotency-replay-01",
         "shortlink-main-md-idempotency-replay-02"
@@ -2063,7 +2063,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第115行调用点“commandRepository.findByTenantSurrogateAndCommandId(”直接支持事实“案件命令通过 findByTenantSurrogateAndCommandId 查询既有记录”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2084,7 +2084,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第217行分支条件“if (existing.getRequestHash().equals(requestHash)) {”直接支持事实“request hash 相同后从既有命令实体映射 acceptance 并标记 replay”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第220行函数或方法调用“CaseCommandReferenceMapper.fromEntity(existing, objectMapper),”；第221行实现表达式“true);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2105,7 +2105,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第220行函数或方法调用“CaseCommandReferenceMapper.fromEntity(existing, objectMapper),”直接支持事实“request hash 相同后从既有命令实体映射 acceptance 并标记 replay”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第217行分支条件“if (existing.getRequestHash().equals(requestHash)) {”；第221行实现表达式“true);”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2126,7 +2126,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第221行实现表达式“true);”直接支持事实“request hash 相同后从既有命令实体映射 acceptance 并标记 replay”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第217行分支条件“if (existing.getRequestHash().equals(requestHash)) {”；第220行函数或方法调用“CaseCommandReferenceMapper.fromEntity(existing, objectMapper),”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2147,7 +2147,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第244行异常结果“throw new IdempotencyConflictException(”直接支持事实“不同 request hash 会抛出 IdempotencyConflictException”中的条件后的处理结果。 同一事实的其他锚点分别补充：第245行实现表达式“\"command id is already bound to a different authorized request\");”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2168,7 +2168,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第245行实现表达式“\"command id is already bound to a different authorized request\");”直接支持事实“不同 request hash 会抛出 IdempotencyConflictException”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第244行异常结果“throw new IdempotencyConflictException(”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-idempotency-replay-01",
         "aftersale-flow-agent-md-idempotency-replay-02"
@@ -2189,7 +2189,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第103行异常结果“throw new IllegalArgumentException(\"expectedVersion required\");”直接支持事实“短链 update 接口要求调用方提供 expectedVersion”中的条件后的处理结果。",
       "relatedCaseIds": [
         "shortlink-main-md-version-conflict-01",
         "shortlink-main-md-version-conflict-02"
@@ -2210,7 +2210,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第109行函数或方法调用“q.expectedVersion(),”直接支持事实“更新调用将 expectedVersion 传给 LinkCommandService”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-md-version-conflict-01",
         "shortlink-main-md-version-conflict-02"
@@ -2231,7 +2231,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第440行分支条件“if (old.version() != expectedVersion) conflict(\"Route changed\");”直接支持事实“LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突”中的分支前提或取值选择。",
       "relatedCaseIds": [
         "shortlink-main-md-version-conflict-01",
         "shortlink-main-md-version-conflict-02"
@@ -2252,7 +2252,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第144行实现表达式“\"expected process revision is already reserved by an active command\",”直接支持事实“CaseCommandService 遇到流程 revision 已被活动命令占用时返回状态冲突”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-version-conflict-01",
         "aftersale-flow-agent-md-version-conflict-02"
@@ -2273,7 +2273,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第142行实现表达式“} catch (OptimisticLockingFailureException exception) {”直接支持事实“revision 保留冲突由 OptimisticLockingFailureException 分支捕获”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-version-conflict-01",
         "aftersale-flow-agent-md-version-conflict-02"
@@ -2294,7 +2294,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第169行函数或方法调用“jobRepository.recordFailure(”直接支持事实“Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第174行实现表达式“maxAttempts,”；第176行函数或方法调用“failureTime.plus(retryBackoff(job.attemptCount())),”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2315,7 +2315,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第174行实现表达式“maxAttempts,”直接支持事实“Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第169行函数或方法调用“jobRepository.recordFailure(”；第176行函数或方法调用“failureTime.plus(retryBackoff(job.attemptCount())),”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2336,7 +2336,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第176行函数或方法调用“failureTime.plus(retryBackoff(job.attemptCount())),”直接支持事实“Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第169行函数或方法调用“jobRepository.recordFailure(”；第174行实现表达式“maxAttempts,”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2357,7 +2357,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第248行函数或方法调用“long multiplier = 1L << Math.min(30, Math.max(0, attemptCount - 1));”直接支持事实“retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第255行条件表达式与分支选择“return calculated.compareTo(maxBackoff) > 0 ? maxBackoff : calculated;”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2378,7 +2378,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第255行条件表达式与分支选择“return calculated.compareTo(maxBackoff) > 0 ? maxBackoff : calculated;”直接支持事实“retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第248行函数或方法调用“long multiplier = 1L << Math.min(30, Math.max(0, attemptCount - 1));”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2399,7 +2399,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第139行条件表达式与分支选择“and job.attempt_count < ?”直接支持事实“claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第142行条件表达式与分支选择“or (job.status = ? and job.next_retry_time <= ?)”；第143行条件表达式与分支选择“or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2420,7 +2420,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第142行条件表达式与分支选择“or (job.status = ? and job.next_retry_time <= ?)”直接支持事实“claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第139行条件表达式与分支选择“and job.attempt_count < ?”；第143行条件表达式与分支选择“or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2441,7 +2441,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第143行条件表达式与分支选择“or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))”直接支持事实“claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第139行条件表达式与分支选择“and job.attempt_count < ?”；第142行条件表达式与分支选择“or (job.status = ? and job.next_retry_time <= ?)”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2462,7 +2462,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第303行字段声明或赋值“RiskAnalysisJobStatus nextStatus = expectedAttemptCount >= safeMaxAttempts”直接支持事实“recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT”中的字段、状态或取值。 同一事实的其他锚点分别补充：第305行实现表达式“: RiskAnalysisJobStatus.RETRY_WAIT;”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2483,7 +2483,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第305行实现表达式“: RiskAnalysisJobStatus.RETRY_WAIT;”直接支持事实“recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第303行字段声明或赋值“RiskAnalysisJobStatus nextStatus = expectedAttemptCount >= safeMaxAttempts”。",
       "relatedCaseIds": [
         "shortlink-main-md-worker-retry-01",
         "shortlink-main-md-worker-retry-02"
@@ -2504,7 +2504,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第111行分支条件“if command.status is CommandStatus.REGISTERED:”直接支持事实“REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第114行分支条件“if not retry_allowed:”；第115行异常结果“raise GraphRecoveryError(\"GRAPH_RETRY_BUDGET_EXHAUSTED\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2525,7 +2525,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第114行分支条件“if not retry_allowed:”直接支持事实“REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第115行异常结果“raise GraphRecoveryError(\"GRAPH_RETRY_BUDGET_EXHAUSTED\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2546,7 +2546,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第115行异常结果“raise GraphRecoveryError(\"GRAPH_RETRY_BUDGET_EXHAUSTED\")”直接支持事实“REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError”中的条件后的处理结果。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第114行分支条件“if not retry_allowed:”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2567,7 +2567,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第111行分支条件“if command.status is CommandStatus.REGISTERED:”直接支持事实“REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第112行分支条件“if latest_attempt is not None:”；第114行分支条件“if not retry_allowed:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”；第120行原因码赋值“reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2588,7 +2588,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第112行分支条件“if latest_attempt is not None:”直接支持事实“REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第114行分支条件“if not retry_allowed:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”；第120行原因码赋值“reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2609,7 +2609,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第114行分支条件“if not retry_allowed:”直接支持事实“REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第112行分支条件“if latest_attempt is not None:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”；第120行原因码赋值“reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2630,7 +2630,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”直接支持事实“REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED”中的选定的恢复动作。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第112行分支条件“if latest_attempt is not None:”；第114行分支条件“if not retry_allowed:”；第120行原因码赋值“reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2651,7 +2651,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第120行原因码赋值“reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",”直接支持事实“REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED”中的恢复原因码。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第112行分支条件“if latest_attempt is not None:”；第114行分支条件“if not retry_allowed:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-worker-retry-01",
         "aftersale-flow-agent-md-worker-retry-02"
@@ -2672,7 +2672,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第9行函数或方法调用“Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion);”直接支持事实“ShortLink 检查点读取使用 threadId、graphName 和 graphVersion”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-md-checkpoint-scope-01",
         "shortlink-main-md-checkpoint-scope-02"
@@ -2693,7 +2693,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第84行条件表达式与分支选择“where thread_id = ?”直接支持事实“loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第85行条件表达式与分支选择“and graph_name = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-md-checkpoint-scope-01",
         "shortlink-main-md-checkpoint-scope-02"
@@ -2714,7 +2714,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第85行条件表达式与分支选择“and graph_name = ?”直接支持事实“loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-md-checkpoint-scope-01",
         "shortlink-main-md-checkpoint-scope-02"
@@ -2735,7 +2735,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第86行条件表达式与分支选择“and graph_version = ?”直接支持事实“loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第85行条件表达式与分支选择“and graph_name = ?”。",
       "relatedCaseIds": [
         "shortlink-main-md-checkpoint-scope-01",
         "shortlink-main-md-checkpoint-scope-02"
@@ -2756,7 +2756,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第675行函数或方法调用“selection = await self._checkpoint_restore_selection(config, fence)”直接支持事实“AfterSale checkpoint restore 会先解析当前 fence 的恢复选择”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-checkpoint-scope-01",
         "aftersale-flow-agent-md-checkpoint-scope-02"
@@ -2777,7 +2777,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第684行分支条件“if self._require_checkpoint_tuple_identity(found) != selected_identity:”直接支持事实“读取后的检查点身份必须与被选中的 restore identity 一致”中的分支前提或取值选择。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-checkpoint-scope-01",
         "aftersale-flow-agent-md-checkpoint-scope-02"
@@ -2798,7 +2798,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第11行字段声明或赋值“long checkpointVersion,”直接支持事实“GraphCheckpoint 模型包含 checkpointVersion 字段”中的字段、状态或取值。",
       "relatedCaseIds": [
         "shortlink-main-lh-persisted-checkpoint-01",
         "shortlink-main-lh-persisted-checkpoint-02"
@@ -2819,7 +2819,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第84行条件表达式与分支选择“where thread_id = ?”直接支持事实“loadLatest 按 thread_id、graph_name 和 graph_version 查询”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第85行条件表达式与分支选择“and graph_name = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-lh-persisted-checkpoint-01",
         "shortlink-main-lh-persisted-checkpoint-02"
@@ -2840,7 +2840,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第85行条件表达式与分支选择“and graph_name = ?”直接支持事实“loadLatest 按 thread_id、graph_name 和 graph_version 查询”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第86行条件表达式与分支选择“and graph_version = ?”。",
       "relatedCaseIds": [
         "shortlink-main-lh-persisted-checkpoint-01",
         "shortlink-main-lh-persisted-checkpoint-02"
@@ -2861,7 +2861,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第86行条件表达式与分支选择“and graph_version = ?”直接支持事实“loadLatest 按 thread_id、graph_name 和 graph_version 查询”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第84行条件表达式与分支选择“where thread_id = ?”；第85行条件表达式与分支选择“and graph_name = ?”。",
       "relatedCaseIds": [
         "shortlink-main-lh-persisted-checkpoint-01",
         "shortlink-main-lh-persisted-checkpoint-02"
@@ -2882,7 +2882,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第87行查询筛选或排序“order by checkpoint_version desc, update_time desc”直接支持事实“恢复时优先选 checkpoint_version 和更新时间最新的记录”中的查询范围、排序或返回限制。",
       "relatedCaseIds": [
         "shortlink-main-lh-persisted-checkpoint-01",
         "shortlink-main-lh-persisted-checkpoint-02"
@@ -2903,7 +2903,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第675行函数或方法调用“selection = await self._checkpoint_restore_selection(config, fence)”直接支持事实“FencedPostgresSaver 从当前 fence 选择可恢复检查点”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-persisted-checkpoint-01",
         "aftersale-flow-agent-lh-persisted-checkpoint-02"
@@ -2924,7 +2924,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第682行异常结果“raise GraphBindingError(\"authoritative restore checkpoint is missing\")”直接支持事实“有权威 restore 记录但找不到检查点时抛出 GraphBindingError”中的条件后的处理结果。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-persisted-checkpoint-01",
         "aftersale-flow-agent-lh-persisted-checkpoint-02"
@@ -2945,7 +2945,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第58行函数或方法调用“String scopeKey = String.join(”直接支持事实“scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第60行实现表达式“safeBatchId,”；第61行实现表达式“safeGid,”；第62行函数或方法调用“scope.graphName(),”；第63行函数或方法调用“scope.graphVersion()”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -2966,7 +2966,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第60行实现表达式“safeBatchId,”直接支持事实“scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第58行函数或方法调用“String scopeKey = String.join(”；第61行实现表达式“safeGid,”；第62行函数或方法调用“scope.graphName(),”；第63行函数或方法调用“scope.graphVersion()”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -2987,7 +2987,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第61行实现表达式“safeGid,”直接支持事实“scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第58行函数或方法调用“String scopeKey = String.join(”；第60行实现表达式“safeBatchId,”；第62行函数或方法调用“scope.graphName(),”；第63行函数或方法调用“scope.graphVersion()”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3008,7 +3008,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第62行函数或方法调用“scope.graphName(),”直接支持事实“scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第58行函数或方法调用“String scopeKey = String.join(”；第60行实现表达式“safeBatchId,”；第61行实现表达式“safeGid,”；第63行函数或方法调用“scope.graphVersion()”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3029,7 +3029,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第63行函数或方法调用“scope.graphVersion()”直接支持事实“scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第58行函数或方法调用“String scopeKey = String.join(”；第60行实现表达式“safeBatchId,”；第61行实现表达式“safeGid,”；第62行函数或方法调用“scope.graphName(),”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3050,7 +3050,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第87行函数或方法调用“boolean created = repository.createIfAbsentIfBatchOwned(”直接支持事实“服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第95行返回结果“return repository.findByUniqueKey(”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3071,7 +3071,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第95行返回结果“return repository.findByUniqueKey(”直接支持事实“服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务”中的条件后的处理结果。 同一事实的其他锚点分别补充：第87行函数或方法调用“boolean created = repository.createIfAbsentIfBatchOwned(”。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3092,7 +3092,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第71行函数或方法调用“\"risk-job-\" + nameUuid(scopeKey),”直接支持事实“jobId 由固定前缀和 scopeKey 的 nameUUID 生成”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-lh-risk-job-resume-01",
         "shortlink-main-lh-risk-job-resume-02"
@@ -3113,7 +3113,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第111行分支条件“if command.status is CommandStatus.REGISTERED:”直接支持事实“REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第112行分支条件“if latest_attempt is not None:”；第114行分支条件“if not retry_allowed:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3134,7 +3134,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第112行分支条件“if latest_attempt is not None:”直接支持事实“REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第114行分支条件“if not retry_allowed:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3155,7 +3155,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第114行分支条件“if not retry_allowed:”直接支持事实“REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第112行分支条件“if latest_attempt is not None:”；第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3176,7 +3176,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第117行恢复动作“RecoveryAction.RESUME_BEFORE_MODEL,”直接支持事实“REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL”中的选定的恢复动作。 同一事实的其他锚点分别补充：第111行分支条件“if command.status is CommandStatus.REGISTERED:”；第112行分支条件“if latest_attempt is not None:”；第114行分支条件“if not retry_allowed:”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3198,7 +3198,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第122行分支条件“if latest_attempt is None:”直接支持事实“非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING”中的分支前提或取值选择。 同一事实的其他锚点分别补充：第123行异常结果“raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3220,7 +3220,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第123行异常结果“raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")”直接支持事实“非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING”中的条件后的处理结果。 同一事实的其他锚点分别补充：第122行分支条件“if latest_attempt is None:”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-risk-job-resume-01",
         "aftersale-flow-agent-lh-risk-job-resume-02"
@@ -3241,7 +3241,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "源码注释或文档字符串第10行原文“/** A rejected local submission owns no lease; durable polling resumes after restart. */”支持文档主张“QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-lh-child-workflow-restore-01",
         "shortlink-main-lh-child-workflow-restore-02"
@@ -3262,7 +3262,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第34行调度配置“@Scheduled(fixedDelay = 1000)”直接支持事实“Analytics Runtime 每秒调用 tick 继续检查任务”中的调度触发配置。",
       "relatedCaseIds": [
         "shortlink-main-lh-child-workflow-restore-01",
         "shortlink-main-lh-child-workflow-restore-02"
@@ -3283,7 +3283,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第14行函数或方法调用“protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild(”直接支持事实“Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第18行函数或方法调用“protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild(”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-child-workflow-restore-01",
         "aftersale-flow-agent-lh-child-workflow-restore-02"
@@ -3304,7 +3304,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第18行函数或方法调用“protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild(”直接支持事实“Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第14行函数或方法调用“protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild(”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-child-workflow-restore-01",
         "aftersale-flow-agent-lh-child-workflow-restore-02"
@@ -3325,7 +3325,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第19行实现表达式“ActiveChildDescriptor descriptor);”直接支持事实“restore 操作以 ActiveChildDescriptor 作为已活动子流程描述”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-child-workflow-restore-01",
         "aftersale-flow-agent-lh-child-workflow-restore-02"
@@ -3346,7 +3346,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第8行字段声明或赋值“String graphName,”直接支持事实“GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段”中的字段、状态或取值。 同一事实的其他锚点分别补充：第9行字段声明或赋值“String graphVersion,”；第11行字段声明或赋值“long checkpointVersion,”；第12行状态或字段值“String status,”。",
       "relatedCaseIds": [
         "shortlink-main-lh-recovery-policy-01",
         "shortlink-main-lh-recovery-policy-02"
@@ -3367,7 +3367,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第9行字段声明或赋值“String graphVersion,”直接支持事实“GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段”中的字段、状态或取值。 同一事实的其他锚点分别补充：第8行字段声明或赋值“String graphName,”；第11行字段声明或赋值“long checkpointVersion,”；第12行状态或字段值“String status,”。",
       "relatedCaseIds": [
         "shortlink-main-lh-recovery-policy-01",
         "shortlink-main-lh-recovery-policy-02"
@@ -3388,7 +3388,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第11行字段声明或赋值“long checkpointVersion,”直接支持事实“GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段”中的字段、状态或取值。 同一事实的其他锚点分别补充：第8行字段声明或赋值“String graphName,”；第9行字段声明或赋值“String graphVersion,”；第12行状态或字段值“String status,”。",
       "relatedCaseIds": [
         "shortlink-main-lh-recovery-policy-01",
         "shortlink-main-lh-recovery-policy-02"
@@ -3409,7 +3409,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第12行状态或字段值“String status,”直接支持事实“GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段”中的字段、状态或取值。 同一事实的其他锚点分别补充：第8行字段声明或赋值“String graphName,”；第9行字段声明或赋值“String graphVersion,”；第11行字段声明或赋值“long checkpointVersion,”。",
       "relatedCaseIds": [
         "shortlink-main-lh-recovery-policy-01",
         "shortlink-main-lh-recovery-policy-02"
@@ -3430,7 +3430,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第10行字段声明或赋值“String checkpointJson,”直接支持事实“持久化 GraphCheckpoint 包含检查点 JSON”中的字段、状态或取值。",
       "relatedCaseIds": [
         "shortlink-main-lh-recovery-policy-01",
         "shortlink-main-lh-recovery-policy-02"
@@ -3451,7 +3451,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第78行恢复动作“RecoveryAction.RETURN_CACHED,”直接支持事实“COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED”中的选定的恢复动作。 同一事实的其他锚点分别补充：第79行模型调用标记“invoke_model=False,”；第81行原因码赋值“reason_code=\"COMMAND_ALREADY_COMPLETED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3472,7 +3472,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第79行模型调用标记“invoke_model=False,”直接支持事实“COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED”中的是否调用模型的标记。 同一事实的其他锚点分别补充：第78行恢复动作“RecoveryAction.RETURN_CACHED,”；第81行原因码赋值“reason_code=\"COMMAND_ALREADY_COMPLETED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3493,7 +3493,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第81行原因码赋值“reason_code=\"COMMAND_ALREADY_COMPLETED\",”直接支持事实“COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED”中的恢复原因码。 同一事实的其他锚点分别补充：第78行恢复动作“RecoveryAction.RETURN_CACHED,”；第79行模型调用标记“invoke_model=False,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3514,7 +3514,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第92行恢复动作“RecoveryAction.RECONCILE_TERMINAL,”直接支持事实“RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED”中的选定的恢复动作。 同一事实的其他锚点分别补充：第93行模型调用标记“invoke_model=False,”；第95行原因码赋值“reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3535,7 +3535,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第93行模型调用标记“invoke_model=False,”直接支持事实“RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED”中的是否调用模型的标记。 同一事实的其他锚点分别补充：第92行恢复动作“RecoveryAction.RECONCILE_TERMINAL,”；第95行原因码赋值“reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3556,7 +3556,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第95行原因码赋值“reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",”直接支持事实“RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED”中的恢复原因码。 同一事实的其他锚点分别补充：第92行恢复动作“RecoveryAction.RECONCILE_TERMINAL,”；第93行模型调用标记“invoke_model=False,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-recovery-policy-01",
         "aftersale-flow-agent-lh-recovery-policy-02"
@@ -3577,7 +3577,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第26行返回结果“return requireText(graphName, \"graphName\")”直接支持事实“ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId”中的条件后的处理结果。 同一事实的其他锚点分别补充：第28行函数或方法调用“+ requireText(graphVersion, \"graphVersion\")”；第30行函数或方法调用“+ requireText(sessionId, \"sessionId\");”。",
       "relatedCaseIds": [
         "shortlink-main-cc-thread-identity-01",
         "shortlink-main-cc-thread-identity-02"
@@ -3598,7 +3598,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第28行函数或方法调用“+ requireText(graphVersion, \"graphVersion\")”直接支持事实“ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第26行返回结果“return requireText(graphName, \"graphName\")”；第30行函数或方法调用“+ requireText(sessionId, \"sessionId\");”。",
       "relatedCaseIds": [
         "shortlink-main-cc-thread-identity-01",
         "shortlink-main-cc-thread-identity-02"
@@ -3619,7 +3619,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第30行函数或方法调用“+ requireText(sessionId, \"sessionId\");”直接支持事实“ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第26行返回结果“return requireText(graphName, \"graphName\")”；第28行函数或方法调用“+ requireText(graphVersion, \"graphVersion\")”。",
       "relatedCaseIds": [
         "shortlink-main-cc-thread-identity-01",
         "shortlink-main-cc-thread-identity-02"
@@ -3640,7 +3640,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "源码注释或文档字符串第12行原文“* material; changing any one of them creates a separate checkpoint chain.</p>”支持文档主张“图名或版本变化会形成不同 checkpoint chain”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "shortlink-main-cc-thread-identity-01",
         "shortlink-main-cc-thread-identity-02"
@@ -3661,7 +3661,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第195行实现表达式“\"thread_id\": execution.fence.thread_id,”直接支持事实“AfterSale GraphFenceContext 将 thread_id 作为命令执行身份”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-thread-identity-01",
         "aftersale-flow-agent-cc-thread-identity-02"
@@ -3682,7 +3682,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第192行函数或方法调用“config = bind_fence_context(”直接支持事实“图执行上下文绑定当前 fence 后才调用图流”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-thread-identity-01",
         "aftersale-flow-agent-cc-thread-identity-02"
@@ -3703,7 +3703,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第675行函数或方法调用“selection = await self._checkpoint_restore_selection(config, fence)”直接支持事实“checkpoint saver 使用当前 fence 选择可恢复的状态”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-cc-thread-identity-01",
         "aftersale-flow-agent-cc-thread-identity-02"
@@ -3724,7 +3724,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第9行字段声明或赋值“String graphVersion,”直接支持事实“GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion”中的字段、状态或取值。 同一事实的其他锚点分别补充：第11行字段声明或赋值“long checkpointVersion,”。",
       "relatedCaseIds": [
         "shortlink-main-sf-checkpoint-version-01",
         "shortlink-main-sf-checkpoint-version-02"
@@ -3745,7 +3745,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第11行字段声明或赋值“long checkpointVersion,”直接支持事实“GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion”中的字段、状态或取值。 同一事实的其他锚点分别补充：第9行字段声明或赋值“String graphVersion,”。",
       "relatedCaseIds": [
         "shortlink-main-sf-checkpoint-version-01",
         "shortlink-main-sf-checkpoint-version-02"
@@ -3766,7 +3766,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第12行状态或字段值“String status,”直接支持事实“同一 GraphCheckpoint 还记录 status 用于标记检查点状态”中的字段、状态或取值。",
       "relatedCaseIds": [
         "shortlink-main-sf-checkpoint-version-01",
         "shortlink-main-sf-checkpoint-version-02"
@@ -3787,7 +3787,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第240行实现表达式“\"cognitive_revision\": terminal_plan.bindings.cognitive_revision,”直接支持事实“AfterSale 的图执行终态绑定 cognitive_revision”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-checkpoint-version-01",
         "aftersale-flow-agent-sf-checkpoint-version-02"
@@ -3808,7 +3808,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第255行函数或方法调用“checkpoint_id = str(configurable.get(\"checkpoint_id\") or \"\")”直接支持事实“执行器终态配置包含 checkpoint_id”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-sf-checkpoint-version-01",
         "aftersale-flow-agent-sf-checkpoint-version-02"
@@ -3829,7 +3829,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第176行函数或方法调用“+ \" t_command_result(tenant_id,command_id,request_digest,result_json,created_at)\"”直接支持事实“ShortLink 将创建结果 JSON 存入 t_command_result”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-md-command-replay-persisted-01",
         "shortlink-main-md-command-replay-persisted-02"
@@ -3850,7 +3850,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第236行返回结果“return json.readValue(”直接支持事实“重放读取 result_json 并按 List<Created> 反序列化”中的条件后的处理结果。 同一事实的其他锚点分别补充：第237行函数或方法调用“(String) previous.get(0).get(\"result_json\"),”；第238行实现表达式“new TypeReference<List<Created>>() {});”。",
       "relatedCaseIds": [
         "shortlink-main-md-command-replay-persisted-01",
         "shortlink-main-md-command-replay-persisted-02"
@@ -3871,7 +3871,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第237行函数或方法调用“(String) previous.get(0).get(\"result_json\"),”直接支持事实“重放读取 result_json 并按 List<Created> 反序列化”中的调用链中的方法和实参。 同一事实的其他锚点分别补充：第236行返回结果“return json.readValue(”；第238行实现表达式“new TypeReference<List<Created>>() {});”。",
       "relatedCaseIds": [
         "shortlink-main-md-command-replay-persisted-01",
         "shortlink-main-md-command-replay-persisted-02"
@@ -3892,7 +3892,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第238行实现表达式“new TypeReference<List<Created>>() {});”直接支持事实“重放读取 result_json 并按 List<Created> 反序列化”中的源码表达的具体行为。 同一事实的其他锚点分别补充：第236行返回结果“return json.readValue(”；第237行函数或方法调用“(String) previous.get(0).get(\"result_json\"),”。",
       "relatedCaseIds": [
         "shortlink-main-md-command-replay-persisted-01",
         "shortlink-main-md-command-replay-persisted-02"
@@ -3913,7 +3913,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第118行返回结果“return replayOrReject(”直接支持事实“CaseCommandService 对已有 commandId 进入 replayOrReject”中的条件后的处理结果。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-command-replay-persisted-01",
         "aftersale-flow-agent-md-command-replay-persisted-02"
@@ -3934,7 +3934,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第220行函数或方法调用“CaseCommandReferenceMapper.fromEntity(existing, objectMapper),”直接支持事实“相同 request hash 返回既有实体的命令接受结果”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-command-replay-persisted-01",
         "aftersale-flow-agent-md-command-replay-persisted-02"
@@ -3955,7 +3955,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第245行实现表达式“\"command id is already bound to a different authorized request\");”直接支持事实“不同 request hash 会抛出 IdempotencyConflictException”中的源码表达的具体行为。",
       "relatedCaseIds": [
         "aftersale-flow-agent-md-command-replay-persisted-01",
         "aftersale-flow-agent-md-command-replay-persisted-02"
@@ -3976,7 +3976,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第12行状态或字段值“String status,”直接支持事实“GraphCheckpoint 的状态字段用于保存检查点阶段”中的字段、状态或取值。",
       "relatedCaseIds": [
         "shortlink-main-lh-terminal-reconcile-01",
         "shortlink-main-lh-terminal-reconcile-02"
@@ -3997,7 +3997,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第87行查询筛选或排序“order by checkpoint_version desc, update_time desc”直接支持事实“loadLatest 按 checkpoint_version、update_time 降序并只取一条”中的查询范围、排序或返回限制。 同一事实的其他锚点分别补充：第88行查询筛选或排序“limit 1”。",
       "relatedCaseIds": [
         "shortlink-main-lh-terminal-reconcile-01",
         "shortlink-main-lh-terminal-reconcile-02"
@@ -4018,7 +4018,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第88行查询筛选或排序“limit 1”直接支持事实“loadLatest 按 checkpoint_version、update_time 降序并只取一条”中的查询范围、排序或返回限制。 同一事实的其他锚点分别补充：第87行查询筛选或排序“order by checkpoint_version desc, update_time desc”。",
       "relatedCaseIds": [
         "shortlink-main-lh-terminal-reconcile-01",
         "shortlink-main-lh-terminal-reconcile-02"
@@ -4039,7 +4039,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第92行恢复动作“RecoveryAction.RECONCILE_TERMINAL,”直接支持事实“RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false”中的选定的恢复动作。 同一事实的其他锚点分别补充：第93行模型调用标记“invoke_model=False,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-terminal-reconcile-01",
         "aftersale-flow-agent-lh-terminal-reconcile-02"
@@ -4060,7 +4060,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第93行模型调用标记“invoke_model=False,”直接支持事实“RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false”中的是否调用模型的标记。 同一事实的其他锚点分别补充：第92行恢复动作“RecoveryAction.RECONCILE_TERMINAL,”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-terminal-reconcile-01",
         "aftersale-flow-agent-lh-terminal-reconcile-02"
@@ -4081,7 +4081,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第95行原因码赋值“reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",”直接支持事实“终态检查点恢复的原因码为 TERMINAL_CHECKPOINT_COMMITTED”中的恢复原因码。",
       "relatedCaseIds": [
         "aftersale-flow-agent-lh-terminal-reconcile-01",
         "aftersale-flow-agent-lh-terminal-reconcile-02"
@@ -4102,7 +4102,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第43行函数或方法调用“ReentrantLock lock = stripes[stripeIndex(threadKey)];”直接支持事实“ShortLink GraphSessionExecutionCoordinator 为每个执行选取 thread key 对应的锁”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-ar-session-write-ownership-01",
         "shortlink-main-ar-session-write-ownership-02"
@@ -4123,7 +4123,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第48行函数或方法调用“lock.unlock();”直接支持事实“执行完成或失败时 finally 释放 session 锁”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "shortlink-main-ar-session-write-ownership-01",
         "shortlink-main-ar-session-write-ownership-02"
@@ -4144,7 +4144,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第762行函数或方法调用“async with self._serialized_thread_write(fence.thread_id):”直接支持事实“FencedPostgresSaver 对同一 thread 的写入进入 serialized thread write”中的调用链中的方法和实参。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-session-write-ownership-01",
         "aftersale-flow-agent-ar-session-write-ownership-02"
@@ -4165,7 +4165,7 @@
       "evidenceKind": "documentation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "reviewNote": "源码注释或文档字符串第1行原文“\"\"\"Database-clock thread leases with monotonic fencing tokens.\"\"\"”支持文档主张“AfterSale lease 模型使用 fencing_token 表示执行权版本”；该行不作为运行时实现行为的证明。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-session-write-ownership-01",
         "aftersale-flow-agent-ar-session-write-ownership-02"
@@ -4186,7 +4186,7 @@
       "evidenceKind": "implementation",
       "status": "verified",
       "supportAssessment": "supports",
-      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "reviewNote": "第36行字段声明或赋值“fencing_token: int”直接支持事实“AfterSale lease 模型使用 fencing_token 表示执行权版本”中的字段、状态或取值。 同一事实的其他锚点分别补充：第1行实现表达式“\"\"\"Database-clock thread leases with monotonic fencing tokens.\"\"\"”。",
       "relatedCaseIds": [
         "aftersale-flow-agent-ar-session-write-ownership-01",
         "aftersale-flow-agent-ar-session-write-ownership-02"

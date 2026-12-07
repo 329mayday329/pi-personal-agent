@@ -12,14 +12,19 @@ export type AgentTaskRepositorySuite = Omit<AgentTaskBenchmarkSuite, "cases"> & 
 	cases: readonly AgentTaskRepositoryCase[];
 };
 export type RepositorySuiteValidation =
-	| { kind: "valid"; suite: AgentTaskRepositorySuite; counts: RepositorySuiteCounts }
+	| { kind: "valid"; suite: AgentTaskRepositorySuite; counts: RepositorySuiteCounts; warnings: readonly string[] }
 	| { kind: "invalid"; issues: readonly string[] };
 export type RepositorySuiteCounts = {
 	projects: Record<string, number>;
 	splits: Record<BenchmarkSplit, number>;
 	projectSplits: Record<string, Record<BenchmarkSplit, number>>;
 	categories: Record<string, number>;
+	difficulties: Record<TaskDifficulty, number>;
+	projectDifficulties: Record<string, Record<TaskDifficulty, number>>;
+	splitDifficulties: Record<BenchmarkSplit, Record<TaskDifficulty, number>>;
 	taskFamilies: number;
+	matchedTaskFamilies: number;
+	projectFamilyUnits: number;
 	expectedFacts: number;
 	evidenceAnnotations: number;
 };
@@ -32,7 +37,7 @@ const SPLITS: readonly BenchmarkSplit[] = ["train", "validation", "test"];
 const DIFFICULTIES: readonly TaskDifficulty[] = ["basic", "intermediate", "advanced"];
 const TASK_KINDS = ["conversation", "java-research", "repo-research", "repo-coding", "calendar"] as const;
 
-/** Validates the immutable v1 real-repository suite and its expected aggregate counts. */
+/** Validates the repository suite and reports its target coverage warnings. */
 export function validateAgentTaskRepositorySuite(value: unknown): RepositorySuiteValidation {
 	const issues: string[] = [];
 	const root = recordOf(value);
@@ -47,6 +52,7 @@ export function validateAgentTaskRepositorySuite(value: unknown): RepositorySuit
 	const counts = countSuite(cases);
 	validateCounts(projects, cases, counts, issues);
 	validateTaskFamilySplits(cases, issues);
+	validatePromptIntegrity(cases, issues);
 	if (issues.length > 0) return { kind: "invalid", issues };
 	return {
 		kind: "valid",
@@ -59,6 +65,7 @@ export function validateAgentTaskRepositorySuite(value: unknown): RepositorySuit
 			cases,
 		},
 		counts,
+		warnings: warningsForCounts(cases.length, counts),
 	};
 }
 
@@ -150,25 +157,39 @@ function validateCounts(
 	projects: readonly AgentTaskRepositoryProject[], cases: readonly AgentTaskBenchmarkCase[],
 	counts: RepositorySuiteCounts, issues: string[],
 ): void {
-	if (cases.length !== 100) issues.push("case_count_expected_100");
+	for (const split of SPLITS) {
+		if (counts.splits[split] === 0) issues.push(`required_split_empty:${split}`);
+	}
 	for (const id of PROJECT_IDS) {
-		if (counts.projects[id] !== 50) issues.push(`project_case_count_expected_50:${id}`);
 		for (const split of SPLITS) {
-			const expected = split === "train" ? 30 : 10;
-			if (counts.projectSplits[id]?.[split] !== expected) issues.push(`project_split_count_invalid:${id}:${split}`);
+			if (counts.projectSplits[id]?.[split] === 0) issues.push(`required_project_split_empty:${id}:${split}`);
 		}
-	}
-	for (const [split, expected] of [["train", 60], ["validation", 20], ["test", 20]] as const) {
-		if (counts.splits[split] !== expected) issues.push(`split_count_invalid:${split}`);
-	}
-	if (CATEGORIES.some((category) => counts.categories[category] === undefined) ||
-		Object.keys(counts.categories).some((category) => !CATEGORIES.includes(category as TaskCategory))) {
-		issues.push("task_categories_invalid");
 	}
 	for (const task of cases) {
 		const project = projects.find(({ id }) => id === task.projectId);
 		if (project === undefined) issues.push(`case_project_unknown:${task.id}`);
 		else if (task.revision !== project.revision) issues.push(`case_revision_mismatch:${task.id}`);
+	}
+}
+
+function validatePromptIntegrity(cases: readonly AgentTaskRepositoryCase[], issues: string[]): void {
+	const prompts = new Map<string, string>();
+	const projectFamilies = new Map<string, AgentTaskRepositoryCase[]>();
+	for (const task of cases) {
+		const promptKey = normalizePrompt(task.prompt);
+		const previousPrompt = prompts.get(promptKey);
+		if (previousPrompt !== undefined) issues.push(`prompt_duplicate:${previousPrompt}:${task.id}`);
+		else prompts.set(promptKey, task.id);
+
+		const familyKey = pairKey(task.projectId, task.taskFamilyId);
+		const family = projectFamilies.get(familyKey);
+		if (family === undefined) projectFamilies.set(familyKey, [task]);
+		else family.push(task);
+	}
+	for (const family of projectFamilies.values()) {
+		if (family.some((task) => !sameScoringRule(family[0]!, task))) {
+			issues.push(`prompt_variant_scoring_rule_mismatch:${family[0]!.projectId}:${family[0]!.taskFamilyId}`);
+		}
 	}
 }
 
@@ -185,11 +206,23 @@ function validateTaskFamilySplits(cases: readonly AgentTaskRepositoryCase[], iss
 }
 
 function countSuite(cases: readonly AgentTaskRepositoryCase[]): RepositorySuiteCounts {
-	const projects: Record<string, number> = {};
+	const projects: Record<string, number> = Object.fromEntries(PROJECT_IDS.map((id) => [id, 0]));
 	const splits: Record<BenchmarkSplit, number> = { train: 0, validation: 0, test: 0 };
-	const projectSplits: Record<string, Record<BenchmarkSplit, number>> = {};
-	const categories: Record<string, number> = {};
-	const taskFamilies = new Set(cases.map(({ taskFamilyId }) => taskFamilyId));
+	const projectSplits: Record<string, Record<BenchmarkSplit, number>> = Object.fromEntries(
+		PROJECT_IDS.map((id) => [id, { train: 0, validation: 0, test: 0 }]),
+	);
+	const categories: Record<string, number> = Object.fromEntries(CATEGORIES.map((category) => [category, 0]));
+	const difficulties: Record<TaskDifficulty, number> = { basic: 0, intermediate: 0, advanced: 0 };
+	const projectDifficulties: Record<string, Record<TaskDifficulty, number>> = Object.fromEntries(
+		PROJECT_IDS.map((id) => [id, { basic: 0, intermediate: 0, advanced: 0 }]),
+	);
+	const splitDifficulties: Record<BenchmarkSplit, Record<TaskDifficulty, number>> = {
+		train: { basic: 0, intermediate: 0, advanced: 0 },
+		validation: { basic: 0, intermediate: 0, advanced: 0 },
+		test: { basic: 0, intermediate: 0, advanced: 0 },
+	};
+	const taskFamilies = new Map<string, Set<string>>();
+	const projectFamilyUnits = new Set<string>();
 	let expectedFacts = 0;
 	let evidenceAnnotations = 0;
 	for (const task of cases) {
@@ -198,12 +231,93 @@ function countSuite(cases: readonly AgentTaskRepositoryCase[]): RepositorySuiteC
 		projectSplits[task.projectId] ??= { train: 0, validation: 0, test: 0 };
 		projectSplits[task.projectId]![task.split]++;
 		categories[task.category] = (categories[task.category] ?? 0) + 1;
+		difficulties[task.difficulty]++;
+		projectDifficulties[task.projectId] ??= { basic: 0, intermediate: 0, advanced: 0 };
+		projectDifficulties[task.projectId]![task.difficulty]++;
+		splitDifficulties[task.split][task.difficulty]++;
+		projectFamilyUnits.add(pairKey(task.projectId, task.taskFamilyId));
+		const familyProjects = taskFamilies.get(task.taskFamilyId);
+		if (familyProjects === undefined) taskFamilies.set(task.taskFamilyId, new Set([task.projectId]));
+		else familyProjects.add(task.projectId);
 		for (const fact of task.expectedFacts) {
 			expectedFacts++;
 			evidenceAnnotations += fact.evidence.length;
 		}
 	}
-	return { projects, splits, projectSplits, categories, taskFamilies: taskFamilies.size, expectedFacts, evidenceAnnotations };
+	return {
+		projects,
+		splits,
+		projectSplits,
+		categories,
+		difficulties,
+		projectDifficulties,
+		splitDifficulties,
+		taskFamilies: taskFamilies.size,
+		matchedTaskFamilies: [...taskFamilies.values()].filter((projectsInFamily) => projectsInFamily.size > 1).length,
+		projectFamilyUnits: projectFamilyUnits.size,
+		expectedFacts,
+		evidenceAnnotations,
+	};
+}
+
+function warningsForCounts(caseCount: number, counts: RepositorySuiteCounts): string[] {
+	const warnings: string[] = [];
+	if (caseCount !== 100) warnings.push(`target_count_not_met:suite:actual=${caseCount}:target=100`);
+	for (const id of PROJECT_IDS) {
+		if (counts.projects[id] !== 50) warnings.push(`target_count_not_met:${id}:actual=${counts.projects[id]}:target=50`);
+		for (const split of SPLITS) {
+			const target = split === "train" ? 30 : 10;
+			const actual = counts.projectSplits[id]?.[split] ?? 0;
+			if (actual !== target) warnings.push(`target_split_count_not_met:${id}:${split}:actual=${actual}:target=${target}`);
+		}
+	}
+	for (const [category, actual] of Object.entries(counts.categories)) {
+		if (actual !== 20) warnings.push(`target_category_count_not_met:${category}:actual=${actual}:target=20`);
+	}
+	if (counts.matchedTaskFamilies < 25) {
+		warnings.push(`target_matched_task_families_not_met:actual=${counts.matchedTaskFamilies}:target=25`);
+	}
+	if (counts.projectFamilyUnits < 50) {
+		warnings.push(`target_project_family_units_not_met:actual=${counts.projectFamilyUnits}:target=50`);
+	}
+	if (caseCount > 0) {
+		for (const difficulty of DIFFICULTIES) {
+			const actual = counts.difficulties[difficulty];
+			if (actual === 0) warnings.push(`target_difficulty_level_missing:${difficulty}:actual=0:target_min=1`);
+			if (actual / caseCount > 0.75) {
+				warnings.push(`target_difficulty_distribution_concentrated:${difficulty}:actual=${Math.round(actual / caseCount * 100)}%:target_max=75%`);
+			}
+		}
+	}
+	return warnings;
+}
+
+function pairKey(projectId: string, taskFamilyId: string): string {
+	return projectId.length + ":" + projectId + taskFamilyId.length + ":" + taskFamilyId;
+}
+
+function normalizePrompt(prompt: string): string {
+	return prompt.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+}
+
+function sameScoringRule(left: AgentTaskRepositoryCase, right: AgentTaskRepositoryCase): boolean {
+	return left.successThreshold === right.successThreshold &&
+		left.expectedFacts.length === right.expectedFacts.length &&
+		left.expectedFacts.every((fact, index) => {
+			const candidate = right.expectedFacts[index];
+			return candidate !== undefined && fact.id === candidate.id &&
+				sameTextArray(fact.acceptedPhrases, candidate.acceptedPhrases);
+		}) &&
+		left.requiredElements.length === right.requiredElements.length &&
+		left.requiredElements.every((requirement, index) => {
+			const candidate = right.requiredElements[index];
+			return candidate !== undefined && requirement.id === candidate.id &&
+				sameTextArray(requirement.acceptedPhrases, candidate.acceptedPhrases);
+		});
+}
+
+function sameTextArray(left: readonly string[], right: readonly string[]): boolean {
+	return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 function recordOf(value: unknown): Record<string, unknown> | undefined {

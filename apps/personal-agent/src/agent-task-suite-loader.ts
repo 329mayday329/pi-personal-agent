@@ -14,6 +14,7 @@ export type AgentTaskRepositorySuiteLoadResult =
 		suite: AgentTaskRepositorySuite;
 		snapshots: readonly AgentTaskPinnedProjectSnapshot[];
 		counts: RepositorySuiteCounts;
+		warnings: readonly string[];
 		sources: readonly AgentTaskSourceCheck[];
 	}
 	| { kind: "invalid"; issues: readonly string[]; sources: readonly AgentTaskSourceCheck[] };
@@ -97,5 +98,5 @@ export async function loadAgentTaskRepositorySuite(
 		}
 	}
 	if (issues.length > 0) return { kind: "invalid", issues, sources };
-	return { kind: "valid", suite: parsed.suite, snapshots, counts: parsed.counts, sources };
+	return { kind: "valid", suite: parsed.suite, snapshots, counts: parsed.counts, warnings: parsed.warnings, sources };
 }

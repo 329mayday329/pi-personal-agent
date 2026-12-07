@@ -26,6 +26,7 @@ const similarity = analyzeAgentTaskSimilarity(suiteValidation.suite);
 const report = {
 	suiteId: suiteValidation.suite.id,
 	suiteVersion: suiteValidation.suite.version,
+	warnings: suiteValidation.warnings,
 	evidenceReview: {
 		testSplitStatus: evidenceReview.testSplitStatus,
 		counts: evidenceReview.counts,
@@ -36,8 +37,10 @@ const report = {
 await writeFile(resolve(outputPath), JSON.stringify(report, null, 2) + "\n", "utf8");
 process.stdout.write(JSON.stringify({
 	outputPath,
+	warnings: suiteValidation.warnings,
 	testSplitStatus: evidenceReview.testSplitStatus,
 	evidenceRecords: evidenceReview.counts.expectedRecords,
+	distribution: similarity.distribution,
 	nearPromptPairCount: similarity.nearPromptPairCount,
 	crossSplitSimilarityAlertCount: similarity.crossSplitSimilarityAlertCount,
 	exactPromptDuplicateCount: similarity.exactPromptDuplicatePairs.length,

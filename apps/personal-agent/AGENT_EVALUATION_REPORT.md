@@ -4,24 +4,24 @@
 
 ## 1. 评测目标与范围
 
-本阶段完善了 Repository Research Benchmark 的任务集校验、只读源码快照预检、离线客观评分和分组统计，并运行了 Memory 与 Context 合成微基准。微基准不调用模型。
+本阶段完成 Repository Research Benchmark v1 的质量复核与报告一致性修正：目标数量降为警告、结构和泄漏条件仍为硬错误，增加按任务族和评分规则统计的分布报告，并复核固定源码证据。此前还运行了不调用模型的 Memory 与 Context 合成微基准。
 
-Repository Research Runner 直接使用 Benchmark Runtime，不经过生产 `createWorkflow`。因此当前结果不能证明生产 Memory、Context、Planning、Harness Profile、Evolution、Gateway 或 Worker 的端到端效果。
+真实仓库任务集与源码快照已通过数据预检；这不等于 Agent 已完成真实模型评测。Repository Research Runner 直接使用 Benchmark Runtime，不经过生产 `createWorkflow`。因此当前结果不能证明生产 Memory、Context、Planning、Harness Profile、Evolution、Gateway 或 Worker 的端到端效果。
 
 ## 2. 被测代码与环境
 
-- Benchmark 代码版本：`81195bc55c3b8031960f53ee6d639404c97a3678`。
-- 评测日期：2026-12-06（北京时间）。
+- Benchmark 质量报告：Phase 2.2，数据集版本 `agent-task-repository-suite` v1.0.0。
+- 报告日期：2026-12-07（北京时间）。
 - Node.js：v24.14.1；Windows 10.0.19045；x64。
 - CPU：AMD Ryzen 5 7500F，12 个逻辑处理器。
 - Memory 与 Context 基准均为单并发，预热 5 次、采样 50 次。
-- 模型、Pi 版本、仓库源码指纹：未测量；本阶段没有模型调用或真实源码评测。
+- 模型调用：0；真实模型评测未运行。仓库源码指纹已固定并通过快照预检，具体值见 [Benchmark v1 质量报告](benchmarks/agent-task-repository-suite.v1.report.md)。
 
 ## 3. Benchmark 任务集与划分
 
-计划中的真实仓库集目标为 100 道任务，覆盖 `shortlink-main` 和 `aftersale-flow-agent`，按 Train / Validation / Test 划分。但当前工作区没有 `apps/personal-agent/benchmarks/agent-task-repository-suite.v1.json`，也没有提供两个只读源码目录。
+v1 数据集包含 100 条提示，两个项目各 50 条；Train / Validation / Test 分别为 60 / 20 / 20。统计口径为 50 个项目内任务单元、50 条独立评分规则、25 个跨项目任务族，每类任务各 20 条提示。共有 246 条事实标注和 398 条证据引用。
 
-真实任务总数、项目与类别分布、295 条标准事实、817 条证据标注和源码指纹均未通过预检，不能作为本次实测数据。校验器和只读快照加载器已有实现，等待任务集及原始源码快照后再执行。
+每个项目的固定源码 Commit 与 SHA-256 已通过快照预检。数量目标已改为警告；当前没有总量、项目、划分、类别或任务族数量警告。难度分布有两条警告：Basic 为 0、Advanced 占 80%。Test 的 20 条提示归并后只有 10 个项目内任务单元和 5 个跨项目任务族，不能作为 20 个独立样本解释。完整分布、证据结果和限制见 [Benchmark v1 质量报告](benchmarks/agent-task-repository-suite.v1.report.md)。
 
 ## 4. 复现命令
 
@@ -39,13 +39,13 @@ npm run benchmark:context --workspace=@pi/personal-agent -- 1 50
 
 ## 5. Repository Research Baseline
 
-真实仓库 Baseline：未测量。任务集文件和源码目录缺失，Pi 模型评测也未启动。当前 Runner 输出可包含答案、Token / 费用、延迟、工具统计和客观评分，但这些数据尚无本阶段真实模型运行结果。
+真实仓库 Agent Baseline：未测量。本阶段只验证数据集和源码快照，没有启动 Pi 模型评测。Runner 输出可包含答案、Token / 费用、延迟、工具统计和客观评分，但目前没有真实模型运行结果。
 
 Runner 的 `harnessVariant` 为 `baseline`、`profileVersion` 为 `null`，且使用 Pi Provider 默认生成参数。它只作为 Repository Research 外部基线，不代表生产 Harness 基线。
 
 ## 6. 人工质量复核
 
-未测量。没有真实模型答案供盲审，也没有 Reasoning Quality 或 Instruction Following 人工分数。自动客观分不能替代这两项人工判断。
+真实模型答案的盲审未测量；因此没有 Reasoning Quality 或 Instruction Following 人工分数。数据集的源码证据复核已完成：199/199 个唯一事实/证据锚点通过一名审阅者复核，其中 Test 为 58/58 并已冻结。没有第二名独立审阅者；这项证据复核不代表模型答案盲审，也不能替代答案质量人工评分。自动客观分不能替代这两项判断。
 
 ## 7. Memory 与 Context 微基准
 
@@ -76,9 +76,9 @@ Runner 的 `harnessVariant` 为 `baseline`、`profileVersion` 为 `null`，且�
 
 ## 8. Harness 集成与模块消融
 
-H1–H5 的隔离执行器已实现：H0 复用 Repository Research Runner，H1–H5 调用生产 `createWorkflow`。每个任务和实验组使用独立内存、会话、轨迹与 Profile；每份项目版本的只读源码快照在单次评测中只物化一次，并由各组复用。Mock 集成测试验证了记忆开关、Adaptive Planner / Subagent / Reviewer 调用，以及固定只读工具权限、每题 24 次工具预算和并行度上限。
+H1–H5 的隔离执行器已实现：H0 复用 Repository Research Runner，H1–H5 调用生产 `createWorkflow`。每个任务和实验组使用独立内存、会话、轨迹与 Profile；每份项目版本的只读源码快照在单次评测中只物化一次，并由各组复用。Mock 集成测试验证了记忆开关、Adaptive Planner / Subagent / Reviewer 调用，以及固定只读工具权限、每题 24 次工具预算和并行度上限。真实模型 H0–H5 对照尚未执行。
 
-真实模型 H0–H5 对照结果：未测量。当前工作区缺少真实任务集和两个源码目录。执行器目前仅接受 `repo-research` 任务，不把跨会话记忆类别混入仓库研究对照；后续应使用独立 Memory Evaluation Suite。
+执行器目前仅接受 `repo-research` 任务，不把跨会话记忆类别混入仓库研究对照；后续应使用独立 Memory Evaluation Suite。当前冻结 Test 集只有 5 个跨项目任务族，后续对照需以任务族聚合并谨慎解释类别结果。
 
 ## 9. 异步执行、恢复与安全可靠性
 
@@ -94,9 +94,10 @@ Baseline / Candidate 配对实验：未测量。没有从经人工审核的轨�
 
 ## 12. 验证结果、失败项与限制
 
-- `node --test test/agent-task-harness-execution.test.ts test/agent-task-execution.test.ts test/agent-task-evaluator.test.ts`：6 项通过，0 项失败；使用 Mock Runtime。
-- `npm run check`：TypeScript 等前置检查完成；最终 `check:browser-smoke` 因当前环境拒绝访问父目录而失败，日志为 `Cannot read directory "..": Access is denied`，随后无法解析 `scripts/browser-smoke-entry.ts`。
-- 真实任务预检未运行：任务集 JSON 和两份源码目录当前不可用。
-- Pi / Provider Smoke Test、真实 Train / Validation / Test、人工复核、Harness 消融、可靠性与 Evolution 对照均未测量。
+- `benchmark:tasks:validate`：通过。100 条提示、两个固定源码快照、提交与 SHA-256 指纹及源码证据锚点均校验通过；输出两条难度警告，没有硬错误。
+- `benchmark:tasks:quality`：通过。Test 复核状态为 `frozen`；199/199 个唯一证据记录通过；完整提示重复 0、跨划分相似度告警 0、任务族泄漏 0、硬错误 0。
+- `node --test test/agent-task-repository-suite.test.ts`：7 项通过；`node --test test/agent-task-quality-audit.test.ts`：9 项通过；`node --test test/agent-task-evaluator.test.ts`：2 项通过。以上使用离线数据或 Mock，不调用模型。
+- `npm run check`：通过，包括 TypeScript、依赖与入口检查、安装锁检查和 browser smoke。npm 输出既有的 `min-release-age-exclude` 未知配置提示，不影响检查退出码。
+- Pi / Provider Smoke Test、真实 Train / Validation / Test、模型答案盲审、Harness 消融、可靠性与 Evolution 对照均未测量。
 
-下一步需要准备任务集对应版本的两个只读源码目录，并通过无模型预检。启动任何真实模型任务前，先明确 Provider、模型、任务数、重复次数和费用估算，再确认执行。之后按计划实现并验证生产 `createWorkflow` 的隔离评测接入。
+自动评分使用登记的可接受短语进行词面匹配，无法判断所有语义等价表述、推理完整性或引用是否真正支撑结论；分数适用于可复现筛查，不是完整质量判断。下一步可以在冻结 Test 集上设计真实模型评测协议，并增加 Basic 难度覆盖、第二审阅者复核及评分器语义校准。启动真实模型任务前，应明确 Provider、模型、任务数、重复次数和费用估算。

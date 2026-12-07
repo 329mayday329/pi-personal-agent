@@ -36,6 +36,7 @@ if (result.kind === "invalid") {
 		valid: true,
 		suite: { id: result.suite.id, version: result.suite.version, cases: result.suite.cases.length },
 		counts: result.counts,
+		warnings: result.warnings,
 		sources: result.sources,
 	}, null, 2)}\n`);
 }

@@ -18,7 +18,7 @@ test("requires complete verified evidence before freezing the test split", () =>
 		...record,
 		status: "verified" as const,
 		supportAssessment: "supports" as const,
-		reviewNote: "Fixed-snapshot source line directly supports this statement.",
+		reviewNote: "第3行源码“ttlSeconds = 60;”支持事实“cache TTL is 60 seconds”中的数值部分。",
 	}));
 	const manifest: EvidenceReviewManifest = {
 		suiteId: suite.id,
@@ -36,6 +36,23 @@ test("requires complete verified evidence before freezing the test split", () =>
 	assert.equal(valid.counts.verified, 1);
 	assert.equal(valid.counts.testExpectedRecords, 1);
 	assert.equal(valid.counts.testVerifiedRecords, 1);
+});
+
+test("requires verified review notes to identify the source line and supported fact", () => {
+	const suite = suiteFixture();
+	const record = createEvidenceReviewRows(suite)[0]!;
+	const invalid = auditEvidenceReview(suite, {
+		suiteId: suite.id,
+		suiteVersion: suite.version,
+		reviewMethod: "manual comparison",
+		testSplitFrozen: false,
+		records: [{ ...record, status: "verified", supportAssessment: "supports", reviewNote: "Verified against the pinned source." }],
+	});
+
+	assert.equal(invalid.kind, "invalid");
+	if (invalid.kind === "invalid") {
+		assert.ok(invalid.issues.includes("verified_evidence_review_note_not_specific:cache-ttl"));
+	}
 });
 
 test("does not allow contradictory evidence to be marked verified", () => {
@@ -127,7 +144,7 @@ test("accepts variable fact and evidence counts in review manifests", () => {
 			...record,
 			status: "verified" as const,
 			supportAssessment: "supports" as const,
-			reviewNote: "Verified against the pinned source.",
+			reviewNote: "第3行源码“ttlSeconds = 60;”支持事实“cache TTL is 60 seconds”中的数值部分。",
 		})),
 	};
 
@@ -156,6 +173,30 @@ test("uses the RESULT_CHECKPOINTED branch for its invoke_model evidence", async 
 		assert.ok(!fact.evidence.some(({ path, line }) =>
 			path === "apps/agent-runtime/app/graph_runtime/recovery.py" && line === 86));
 	}
+});
+
+test("reports prompts, project units, scoring rules, and matched families separately", async () => {
+	const rawSuite: unknown = JSON.parse(await readFile(new URL("../benchmarks/agent-task-repository-suite.v1.json", import.meta.url), "utf8"));
+	const validation = validateAgentTaskRepositorySuite(rawSuite);
+	assert.equal(validation.kind, "valid");
+	if (validation.kind !== "valid") return;
+	const distribution = analyzeAgentTaskSimilarity(validation.suite).distribution;
+
+	assert.deepEqual(distribution.overall, {
+		promptCount: 100,
+		projectFamilyUnitCount: 50,
+		uniqueScoringRuleCount: 50,
+		matchedTaskFamilyCount: 25,
+	});
+	assert.deepEqual(distribution.bySplit.test, {
+		promptCount: 20,
+		projectFamilyUnitCount: 10,
+		uniqueScoringRuleCount: 10,
+		matchedTaskFamilyCount: 5,
+	});
+	assert.equal(distribution.byCategoryProjectSplit["single-file-analysis"]?.["shortlink-main"]?.train.projectFamilyUnitCount, 3);
+	assert.equal(distribution.byCategoryProjectSplit["single-file-analysis"]?.["shortlink-main"]?.validation.projectFamilyUnitCount, 1);
+	assert.equal(distribution.byCategoryProjectSplit["single-file-analysis"]?.["aftersale-flow-agent"]?.test.projectFamilyUnitCount, 1);
 });
 
 function suiteFixture(): AgentTaskRepositorySuite {

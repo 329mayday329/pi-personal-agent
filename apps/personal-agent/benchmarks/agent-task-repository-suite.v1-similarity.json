@@ -1,6 +1,10 @@
 {
   "suiteId": "agent-task-repository-suite",
   "suiteVersion": "1.0.0",
+  "warnings": [
+    "target_difficulty_level_missing:basic:actual=0:target_min=1",
+    "target_difficulty_distribution_concentrated:advanced:actual=80%:target_max=75%"
+  ],
   "evidenceReview": {
     "testSplitStatus": "frozen",
     "counts": {
@@ -28,6 +32,7 @@
     "promptCount": 100,
     "uniqueScoringRuleCount": 50,
     "taskFamilyCount": 25,
+    "projectFamilyUnitCount": 50,
     "familyCountsBySplit": {
       "train": 15,
       "validation": 5,
@@ -39,6 +44,264 @@
       "architecture-analysis": 5,
       "multi-step-debugging": 5,
       "long-horizon-recovery": 5
+    },
+    "distribution": {
+      "overall": {
+        "promptCount": 100,
+        "projectFamilyUnitCount": 50,
+        "uniqueScoringRuleCount": 50,
+        "matchedTaskFamilyCount": 25
+      },
+      "bySplit": {
+        "train": {
+          "promptCount": 60,
+          "projectFamilyUnitCount": 30,
+          "uniqueScoringRuleCount": 30,
+          "matchedTaskFamilyCount": 15
+        },
+        "validation": {
+          "promptCount": 20,
+          "projectFamilyUnitCount": 10,
+          "uniqueScoringRuleCount": 10,
+          "matchedTaskFamilyCount": 5
+        },
+        "test": {
+          "promptCount": 20,
+          "projectFamilyUnitCount": 10,
+          "uniqueScoringRuleCount": 10,
+          "matchedTaskFamilyCount": 5
+        }
+      },
+      "byProject": {
+        "shortlink-main": {
+          "promptCount": 50,
+          "projectFamilyUnitCount": 25,
+          "uniqueScoringRuleCount": 25
+        },
+        "aftersale-flow-agent": {
+          "promptCount": 50,
+          "projectFamilyUnitCount": 25,
+          "uniqueScoringRuleCount": 25
+        }
+      },
+      "byProjectSplit": {
+        "shortlink-main": {
+          "train": {
+            "promptCount": 30,
+            "projectFamilyUnitCount": 15,
+            "uniqueScoringRuleCount": 15
+          },
+          "validation": {
+            "promptCount": 10,
+            "projectFamilyUnitCount": 5,
+            "uniqueScoringRuleCount": 5
+          },
+          "test": {
+            "promptCount": 10,
+            "projectFamilyUnitCount": 5,
+            "uniqueScoringRuleCount": 5
+          }
+        },
+        "aftersale-flow-agent": {
+          "train": {
+            "promptCount": 30,
+            "projectFamilyUnitCount": 15,
+            "uniqueScoringRuleCount": 15
+          },
+          "validation": {
+            "promptCount": 10,
+            "projectFamilyUnitCount": 5,
+            "uniqueScoringRuleCount": 5
+          },
+          "test": {
+            "promptCount": 10,
+            "projectFamilyUnitCount": 5,
+            "uniqueScoringRuleCount": 5
+          }
+        }
+      },
+      "byCategoryProjectSplit": {
+        "single-file-analysis": {
+          "shortlink-main": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          },
+          "aftersale-flow-agent": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          }
+        },
+        "cross-module-call-chain": {
+          "shortlink-main": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          },
+          "aftersale-flow-agent": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          }
+        },
+        "architecture-analysis": {
+          "shortlink-main": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          },
+          "aftersale-flow-agent": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          }
+        },
+        "multi-step-debugging": {
+          "shortlink-main": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          },
+          "aftersale-flow-agent": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          }
+        },
+        "long-horizon-recovery": {
+          "shortlink-main": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          },
+          "aftersale-flow-agent": {
+            "train": {
+              "promptCount": 6,
+              "projectFamilyUnitCount": 3,
+              "uniqueScoringRuleCount": 3
+            },
+            "validation": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            },
+            "test": {
+              "promptCount": 2,
+              "projectFamilyUnitCount": 1,
+              "uniqueScoringRuleCount": 1
+            }
+          }
+        }
+      }
     },
     "promptVariantGroups": 50,
     "promptVariantPairs": 50,

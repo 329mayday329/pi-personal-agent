@@ -59,6 +59,20 @@ export type SimilarityPair = {
 	crossSplit: boolean;
 };
 
+export type TaskDistributionCell = {
+	promptCount: number;
+	projectFamilyUnitCount: number;
+	uniqueScoringRuleCount: number;
+};
+
+export type AgentTaskTaskDistribution = {
+	overall: TaskDistributionCell & { matchedTaskFamilyCount: number };
+	bySplit: Record<BenchmarkSplit, TaskDistributionCell & { matchedTaskFamilyCount: number }>;
+	byProject: Record<string, TaskDistributionCell>;
+	byProjectSplit: Record<string, Record<BenchmarkSplit, TaskDistributionCell>>;
+	byCategoryProjectSplit: Record<string, Record<string, Record<BenchmarkSplit, TaskDistributionCell>>>;
+};
+
 export type AgentTaskSimilarityReport = {
 	algorithm: {
 		promptCore: string;
@@ -70,8 +84,10 @@ export type AgentTaskSimilarityReport = {
 	promptCount: number;
 	uniqueScoringRuleCount: number;
 	taskFamilyCount: number;
+	projectFamilyUnitCount: number;
 	familyCountsBySplit: Record<BenchmarkSplit, number>;
 	familiesByCategory: Record<string, number>;
+	distribution: AgentTaskTaskDistribution;
 	promptVariantGroups: number;
 	promptVariantPairs: number;
 	inconsistentPromptVariantRuleGroups: number;
@@ -98,6 +114,9 @@ const REVIEW_STATUSES: readonly EvidenceReviewStatus[] = ["pending", "verified",
 const SUPPORT_ASSESSMENTS: readonly EvidenceSupportAssessment[] = ["supports", "insufficient", "contradicts"];
 const NEAR_PROMPT_THRESHOLD = 0.3;
 const CHARACTER_NGRAM_SIZE = 3;
+const TASK_CATEGORIES = [
+	"single-file-analysis", "cross-module-call-chain", "architecture-analysis", "multi-step-debugging", "long-horizon-recovery",
+] as const;
 
 /** Builds one review row for each unique fact and evidence anchor in the suite. */
 export function createEvidenceReviewRows(suite: AgentTaskRepositorySuite): EvidenceReviewRecord[] {
@@ -194,6 +213,9 @@ export function auditEvidenceReview(suite: AgentTaskRepositorySuite, value: unkn
 		if (record.status === "verified" && !nonEmptyText(record.reviewNote)) {
 			issues.push("verified_evidence_review_note_required:" + record.factId);
 		}
+		if (record.status === "verified" && !specificReviewNote(record)) {
+			issues.push("verified_evidence_review_note_not_specific:" + record.factId);
+		}
 		if (record.status === "rejected" && record.supportAssessment === "supports") {
 			issues.push("rejected_evidence_marked_supported:" + record.factId);
 		}
@@ -268,6 +290,8 @@ export function analyzeAgentTaskSimilarity(suite: AgentTaskRepositorySuite): Age
 		}
 	}
 	const uniqueScoringRuleCount = countUniqueScoringRules(suite.cases);
+	const projectFamilyUnitCount = projectFamilyGroups.size;
+	const distribution = taskDistribution(suite, familyGroups);
 	let crossProjectTaskFamilies = 0;
 	let crossProjectCorrespondingPromptPairs = 0;
 	let allCrossProjectCasePairsWithinFamilies = 0;
@@ -299,8 +323,10 @@ export function analyzeAgentTaskSimilarity(suite: AgentTaskRepositorySuite): Age
 		promptCount: suite.cases.length,
 		uniqueScoringRuleCount,
 		taskFamilyCount: familyGroups.size,
+		projectFamilyUnitCount,
 		familyCountsBySplit,
 		familiesByCategory,
+		distribution,
 		promptVariantGroups: variantGroups.length,
 		promptVariantPairs,
 		inconsistentPromptVariantRuleGroups,
@@ -424,6 +450,61 @@ function countUniqueScoringRules(tasks: readonly AgentTaskRepositoryCase[]): num
 	return signatures.size;
 }
 
+function taskDistribution(
+	suite: AgentTaskRepositorySuite,
+	familyGroups: ReadonlyMap<string, readonly AgentTaskRepositoryCase[]>,
+): AgentTaskTaskDistribution {
+	const overall = measureTasks(suite.cases);
+	const matchedTaskFamilyCount = countMatchedFamilies(familyGroups.values());
+	const bySplit: AgentTaskTaskDistribution["bySplit"] = {
+		train: { ...measureTasks(suite.cases.filter(({ split }) => split === "train")), matchedTaskFamilyCount: countMatchedFamiliesForSplit(familyGroups.values(), "train") },
+		validation: { ...measureTasks(suite.cases.filter(({ split }) => split === "validation")), matchedTaskFamilyCount: countMatchedFamiliesForSplit(familyGroups.values(), "validation") },
+		test: { ...measureTasks(suite.cases.filter(({ split }) => split === "test")), matchedTaskFamilyCount: countMatchedFamiliesForSplit(familyGroups.values(), "test") },
+	};
+	const byProject: Record<string, TaskDistributionCell> = {};
+	const byProjectSplit: AgentTaskTaskDistribution["byProjectSplit"] = {};
+	const byCategoryProjectSplit: AgentTaskTaskDistribution["byCategoryProjectSplit"] = {};
+	for (const category of TASK_CATEGORIES) byCategoryProjectSplit[category] = {};
+	for (const project of suite.projects) {
+		const projectCases = suite.cases.filter(({ projectId }) => projectId === project.id);
+		byProject[project.id] = measureTasks(projectCases);
+		byProjectSplit[project.id] = {
+			train: measureTasks(projectCases.filter(({ split }) => split === "train")),
+			validation: measureTasks(projectCases.filter(({ split }) => split === "validation")),
+			test: measureTasks(projectCases.filter(({ split }) => split === "test")),
+		};
+		for (const category of TASK_CATEGORIES) {
+			const categoryCases = projectCases.filter(({ category: caseCategory }) => caseCategory === category);
+			byCategoryProjectSplit[category]![project.id] = {
+				train: measureTasks(categoryCases.filter(({ split }) => split === "train")),
+				validation: measureTasks(categoryCases.filter(({ split }) => split === "validation")),
+				test: measureTasks(categoryCases.filter(({ split }) => split === "test")),
+			};
+		}
+	}
+	return { overall: { ...overall, matchedTaskFamilyCount }, bySplit, byProject, byProjectSplit, byCategoryProjectSplit };
+}
+
+function measureTasks(cases: readonly AgentTaskRepositoryCase[]): TaskDistributionCell {
+	return {
+		promptCount: cases.length,
+		projectFamilyUnitCount: new Set(cases.map(({ projectId, taskFamilyId }) => pairKey(projectId, taskFamilyId))).size,
+		uniqueScoringRuleCount: countUniqueScoringRules(cases),
+	};
+}
+
+function countMatchedFamilies(groups: Iterable<readonly AgentTaskRepositoryCase[]>): number {
+	return [...groups].filter((group) => new Set(group.map(({ projectId }) => projectId)).size > 1).length;
+}
+
+function countMatchedFamiliesForSplit(
+	groups: Iterable<readonly AgentTaskRepositoryCase[]>,
+	split: BenchmarkSplit,
+): number {
+	return [...groups].filter((group) => group[0]!.split === split &&
+		new Set(group.map(({ projectId }) => projectId)).size > 1).length;
+}
+
 function scoringRuleKey(task: AgentTaskBenchmarkCase): string {
 	const fields: string[] = ["successThreshold", String(task.successThreshold)];
 	for (const fact of task.expectedFacts) fields.push("fact", fact.id, String(fact.acceptedPhrases.length), ...fact.acceptedPhrases);
@@ -502,6 +583,12 @@ function reviewRecordKey(record: Pick<EvidenceReviewRecord,
 		record.line,
 		record.sourceText,
 	);
+}
+
+function specificReviewNote(record: EvidenceReviewRecord): boolean {
+	return record.reviewNote.includes(`第${record.line}行`) &&
+		record.reviewNote.includes(record.sourceText.trim()) &&
+		record.reviewNote.includes(record.factText);
 }
 
 function evidenceKey(

@@ -13,7 +13,7 @@ import {
 	type AgentTaskRepositoryProject,
 	type AgentTaskRepositorySuite,
 } from "../src/agent-task-benchmark-config.ts";
-import type { AgentTaskBenchmarkCase, TaskEvidence, TaskFact } from "../src/agent-task-evaluator.ts";
+import type { TaskEvidence, TaskFact } from "../src/agent-task-evaluator.ts";
 import { loadAgentTaskRepositorySuite } from "../src/agent-task-suite-loader.ts";
 import { selectAgentTaskBenchmarkSuite } from "../src/agent-task-suite-selection.ts";
 
@@ -33,8 +33,9 @@ test("validates repository suite counts, clean source pins, and golden evidence"
 		const valid = await loadAgentTaskRepositorySuite(suitePath, sources);
 		assert.equal(valid.kind, "valid", valid.kind === "invalid" ? valid.issues.join(", ") : undefined);
 		if (valid.kind !== "valid") return;
-		assert.equal(valid.counts.expectedFacts, 295);
-		assert.equal(valid.counts.evidenceAnnotations, 817);
+		assert.equal(valid.counts.expectedFacts, fixture.suite.cases.reduce((total, task) => total + task.expectedFacts.length, 0));
+		assert.equal(valid.counts.evidenceAnnotations,
+			fixture.suite.cases.reduce((total, task) => total + task.expectedFacts.reduce((facts, fact) => facts + fact.evidence.length, 0), 0));
 		assert.deepEqual(valid.counts.splits, { train: 60, validation: 20, test: 20 });
 		assert.equal(valid.snapshots.length, 2);
 		assert.equal(valid.sources.length, 2);
@@ -103,6 +104,24 @@ test("validates repository suite counts, clean source pins, and golden evidence"
 		assert.equal(invalid.kind, "invalid");
 		if (invalid.kind === "invalid") assert.ok(invalid.issues.includes("split_count_invalid:train"));
 
+		const variableCounts = structuredClone(fixture.suite);
+		const variableFact = variableCounts.cases[0]!.expectedFacts[0]!;
+		variableCounts.cases[0]!.expectedFacts = [variableFact];
+		variableFact.evidence = [variableFact.evidence[0]!];
+		const variableCountValidation = validateAgentTaskRepositorySuite(variableCounts);
+		assert.equal(variableCountValidation.kind, "valid");
+		if (variableCountValidation.kind === "valid") assert.equal(variableCountValidation.counts.expectedFacts, 293);
+
+		const familyLeak = structuredClone(fixture.suite);
+		familyLeak.cases[30]!.taskFamilyId = familyLeak.cases[0]!.taskFamilyId;
+		const leaked = validateAgentTaskRepositorySuite(familyLeak);
+		assert.equal(leaked.kind, "invalid");
+		if (leaked.kind === "invalid") assert.ok(leaked.issues.includes(`task_family_split_leak:${familyLeak.cases[0]!.taskFamilyId}`));
+
+		const missingFamilyId = structuredClone(fixture.suite);
+		missingFamilyId.cases[0]!.taskFamilyId = "";
+		assert.equal(validateAgentTaskRepositorySuite(missingFamilyId).kind, "invalid");
+
 		const staleSuite = structuredClone(fixture.suite);
 		staleSuite.cases[0]!.expectedFacts[0]!.evidence[0]!.sourceText = "missing-source-text";
 		await writeFile(suitePath, JSON.stringify(staleSuite), "utf8");
@@ -135,7 +154,7 @@ test("validates repository suite counts, clean source pins, and golden evidence"
 async function createFixture(root: string) {
 	const projectSources: { id: string; directory: string; revision: string; sourceFingerprint: string }[] = [];
 	const projects: AgentTaskRepositoryProject[] = [];
-	const cases: AgentTaskBenchmarkCase[] = [];
+	const cases: AgentTaskRepositorySuite["cases"][number][] = [];
 	let taskNumber = 0;
 	let factNumber = 0;
 	for (const projectId of PROJECT_IDS) {
@@ -162,6 +181,7 @@ async function createFixture(root: string) {
 			for (let factIndex = 1; factIndex < factCount; factIndex++) facts.push(makeFact());
 			cases.push({
 				id: `task-${taskNumber}`,
+				taskFamilyId: `${projectId}-family-${Math.floor(index / 5)}`,
 				projectId,
 				taskKind: "repo-research",
 				category: CATEGORIES[index % CATEGORIES.length],

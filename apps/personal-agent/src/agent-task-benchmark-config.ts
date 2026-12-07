@@ -5,9 +5,11 @@ import type {
 } from "./agent-task-evaluator.ts";
 
 export type AgentTaskRepositoryProject = { id: string; revision: string; sourceFingerprint: string };
-export type AgentTaskRepositorySuite = AgentTaskBenchmarkSuite & {
+export type AgentTaskRepositoryCase = AgentTaskBenchmarkCase & { taskFamilyId: string };
+export type AgentTaskRepositorySuite = Omit<AgentTaskBenchmarkSuite, "cases"> & {
 	origin: "repository_snapshot";
 	projects: readonly AgentTaskRepositoryProject[];
+	cases: readonly AgentTaskRepositoryCase[];
 };
 export type RepositorySuiteValidation =
 	| { kind: "valid"; suite: AgentTaskRepositorySuite; counts: RepositorySuiteCounts }
@@ -17,6 +19,7 @@ export type RepositorySuiteCounts = {
 	splits: Record<BenchmarkSplit, number>;
 	projectSplits: Record<string, Record<BenchmarkSplit, number>>;
 	categories: Record<string, number>;
+	taskFamilies: number;
 	expectedFacts: number;
 	evidenceAnnotations: number;
 };
@@ -43,6 +46,7 @@ export function validateAgentTaskRepositorySuite(value: unknown): RepositorySuit
 	if (projects === undefined || cases === undefined) return { kind: "invalid", issues };
 	const counts = countSuite(cases);
 	validateCounts(projects, cases, counts, issues);
+	validateTaskFamilySplits(cases, issues);
 	if (issues.length > 0) return { kind: "invalid", issues };
 	return {
 		kind: "valid",
@@ -81,12 +85,12 @@ function projectsOf(value: unknown, issues: string[]): AgentTaskRepositoryProjec
 	return projects;
 }
 
-function casesOf(value: unknown, issues: string[]): AgentTaskBenchmarkCase[] | undefined {
+function casesOf(value: unknown, issues: string[]): AgentTaskRepositoryCase[] | undefined {
 	if (!Array.isArray(value)) {
 		issues.push("cases_array_required");
 		return undefined;
 	}
-	const cases: AgentTaskBenchmarkCase[] = [];
+	const cases: AgentTaskRepositoryCase[] = [];
 	for (const [index, rawCase] of value.entries()) {
 		const parsed = caseOf(rawCase);
 		if (parsed === undefined) issues.push(`case_invalid:${index}`);
@@ -97,9 +101,9 @@ function casesOf(value: unknown, issues: string[]): AgentTaskBenchmarkCase[] | u
 	return cases;
 }
 
-function caseOf(value: unknown): AgentTaskBenchmarkCase | undefined {
+function caseOf(value: unknown): AgentTaskRepositoryCase | undefined {
 	const task = recordOf(value);
-	if (task === undefined || !nonEmptyText(task.id) || !nonEmptyText(task.projectId) ||
+	if (task === undefined || !nonEmptyText(task.id) || !nonEmptyText(task.taskFamilyId) || !nonEmptyText(task.projectId) ||
 		!TASK_KINDS.includes(task.taskKind as (typeof TASK_KINDS)[number]) ||
 		!CATEGORIES.includes(task.category as TaskCategory) ||
 		!DIFFICULTIES.includes(task.difficulty as TaskDifficulty) ||
@@ -108,6 +112,7 @@ function caseOf(value: unknown): AgentTaskBenchmarkCase | undefined {
 		!requirementsArray(task.requiredElements) || !score(task.successThreshold)) return undefined;
 	return {
 		id: task.id,
+		taskFamilyId: task.taskFamilyId,
 		projectId: task.projectId,
 		taskKind: task.taskKind as AgentTaskBenchmarkCase["taskKind"],
 		category: task.category as TaskCategory,
@@ -146,8 +151,6 @@ function validateCounts(
 	counts: RepositorySuiteCounts, issues: string[],
 ): void {
 	if (cases.length !== 100) issues.push("case_count_expected_100");
-	if (counts.expectedFacts !== 295) issues.push("fact_count_expected_295");
-	if (counts.evidenceAnnotations !== 817) issues.push("evidence_count_expected_817");
 	for (const id of PROJECT_IDS) {
 		if (counts.projects[id] !== 50) issues.push(`project_case_count_expected_50:${id}`);
 		for (const split of SPLITS) {
@@ -169,11 +172,24 @@ function validateCounts(
 	}
 }
 
-function countSuite(cases: readonly AgentTaskBenchmarkCase[]): RepositorySuiteCounts {
+function validateTaskFamilySplits(cases: readonly AgentTaskRepositoryCase[], issues: string[]): void {
+	const familySplits = new Map<string, BenchmarkSplit>();
+	for (const task of cases) {
+		const familySplit = familySplits.get(task.taskFamilyId);
+		if (familySplit !== undefined && familySplit !== task.split) {
+			issues.push(`task_family_split_leak:${task.taskFamilyId}`);
+		} else {
+			familySplits.set(task.taskFamilyId, task.split);
+		}
+	}
+}
+
+function countSuite(cases: readonly AgentTaskRepositoryCase[]): RepositorySuiteCounts {
 	const projects: Record<string, number> = {};
 	const splits: Record<BenchmarkSplit, number> = { train: 0, validation: 0, test: 0 };
 	const projectSplits: Record<string, Record<BenchmarkSplit, number>> = {};
 	const categories: Record<string, number> = {};
+	const taskFamilies = new Set(cases.map(({ taskFamilyId }) => taskFamilyId));
 	let expectedFacts = 0;
 	let evidenceAnnotations = 0;
 	for (const task of cases) {
@@ -187,7 +203,7 @@ function countSuite(cases: readonly AgentTaskBenchmarkCase[]): RepositorySuiteCo
 			evidenceAnnotations += fact.evidence.length;
 		}
 	}
-	return { projects, splits, projectSplits, categories, expectedFacts, evidenceAnnotations };
+	return { projects, splits, projectSplits, categories, taskFamilies: taskFamilies.size, expectedFacts, evidenceAnnotations };
 }
 
 function recordOf(value: unknown): Record<string, unknown> | undefined {

@@ -7,12 +7,15 @@ import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { buffer } from "node:stream/consumers";
 import { promisify } from "node:util";
 import type { RepoSnapshot } from "./run-trace.ts";
-import { JAVA_READ, JAVA_SEARCH, REPO_READ, REPO_SEARCH, type ToolOutput, type TurnTools, toolError } from "./runtime-tools.ts";
+import {
+	JAVA_READ, JAVA_SEARCH, REPO_LIST, REPO_READ, REPO_SEARCH, type ToolOutput, type TurnTools, toolError,
+} from "./runtime-tools.ts";
 
 export const MAX_JAVA_SOURCES = 8;
 const MAX_FILE_BYTES = 32 * 1024;
 const MAX_SEARCH_ENTRIES = 5000;
 const MAX_SEARCH_MATCHES = 30;
+const MAX_LIST_ENTRIES = 100;
 const git = promisify(execFile);
 const REPO_SOURCE_EXTENSIONS = new Set([".java", ".kt", ".py", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".go", ".rs", ".cs", ".c", ".cpp", ".h", ".md"]);
 type SourceScope = "java" | "repository";
@@ -62,12 +65,17 @@ export class ToolRouter {
 	}
 
 	repositoryTools(): TurnTools {
-		return { names: [REPO_SEARCH, REPO_READ], invoke: (name, args) => this.#invoke(name, args, "repository") };
+		return { names: [REPO_LIST, REPO_SEARCH, REPO_READ], invoke: (name, args) => this.#invoke(name, args, "repository") };
 	}
 
 	async #invoke(name: string, args: unknown, scope: SourceScope): Promise<ToolOutput> {
 		if (args === null || typeof args !== "object") return toolError("无效的工具参数。");
 		switch (name) {
+			case REPO_LIST: {
+				const path = "path" in args ? args.path : ".";
+				if (typeof path !== "string" || path.length > 512) return toolError("目录路径必须是仓库内的相对路径。");
+				return this.#list(path);
+			}
 			case scope === "java" ? JAVA_SEARCH : REPO_SEARCH: {
 				if (!("query" in args) || typeof args.query !== "string" || !args.query.trim() || args.query.length > 120) {
 					return toolError("搜索内容必须是 1 至 120 个字符。");
@@ -119,6 +127,37 @@ export class ToolRouter {
 			}
 		}
 		return { text: matches.length === 0 ? "未找到匹配的源码。" : matches.join("\n") };
+	}
+
+	async #list(path: string): Promise<ToolOutput> {
+		const requested = resolve(this.#root, path);
+		if (isAbsolute(path) || (requested !== this.#root && !within(this.#root, requested))) {
+			return toolError("目录路径必须位于授权仓库内。");
+		}
+		try {
+			const canonical = await realpath(requested);
+			if (canonical !== this.#root && !within(this.#root, canonical)) return toolError("目录路径必须位于授权仓库内。");
+			if (!(await stat(canonical)).isDirectory()) return toolError("指定路径不是目录。");
+			const entries: string[] = [];
+			let truncated = false;
+			for (const entry of await readdir(canonical, { withFileTypes: true })) {
+				if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+				const entryPath = resolve(canonical, entry.name);
+				const isSource = entry.isFile() && acceptsSource(relative(this.#root, entryPath), "repository");
+				if (!entry.isDirectory() && !isSource) continue;
+				if (entries.length === MAX_LIST_ENTRIES) {
+					truncated = true;
+					break;
+				}
+				entries.push(`${entry.isDirectory() ? "[目录]" : "[文件]"} ${entry.name}`);
+			}
+			const directory = relative(this.#root, canonical).split(sep).join("/") || ".";
+			const lines = entries.toSorted((left, right) => left.localeCompare(right));
+			if (truncated) lines.push(`目录内容超过 ${MAX_LIST_ENTRIES} 项，仅显示前 ${MAX_LIST_ENTRIES} 项。`);
+			return { text: [`目录：${directory}`, ...lines].join("\n") };
+		} catch {
+			return toolError("目录不可用。");
+		}
 	}
 
 	async readJavaSources(paths: readonly string[]): Promise<JavaSources> {

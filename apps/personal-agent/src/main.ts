@@ -2,8 +2,9 @@
 
 import { once } from "node:events";
 import { mkdir, realpath, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { fileURLToPath } from "node:url";
 import { CodingTests } from "./coding-tests.ts";
 import { CodingWorkspaces } from "./coding-workspace.ts";
 import { EventInbox } from "./event-inbox.ts";
@@ -77,6 +78,10 @@ for (const mapping of values["project-repository"]) {
 		throw new Error("--project-repository requires a unique projectId=directory argument.");
 	}
 	projectRepositories.set(projectId, await openRepository(mapping.slice(separator + 1)));
+}
+if (!projectRepositories.has("pi-personal-agent")) {
+	const applicationRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+	projectRepositories.set("pi-personal-agent", new ToolRouter(await realpath(applicationRoot)));
 }
 for (const mapping of values["coding-repository"]) {
 	const separator = mapping.indexOf("=");

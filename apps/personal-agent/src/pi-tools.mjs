@@ -2,7 +2,7 @@
 
 import {
 	CODING_DIFF, CODING_PATCH_APPLY, CODING_PATCH_PREVIEW, CODING_STATUS, CODING_TEST_REQUEST, CODING_TEST_STATUS,
-	JAVA_READ, JAVA_SEARCH, MEMORY_READ, MEMORY_SEARCH, REPO_READ, REPO_SEARCH,
+	JAVA_READ, JAVA_SEARCH, MEMORY_READ, MEMORY_SEARCH, REPO_LIST, REPO_READ, REPO_SEARCH,
 } from "./runtime-tools.ts";
 import { CALENDAR_REQUEST } from "./calendar-action.ts";
 
@@ -62,6 +62,9 @@ export default function registerTools(pi) {
 	register(REPO_SEARCH, "在授权仓库中搜索源码或文档。返回相对路径和行号。", {
 		query: { type: "string", minLength: 1, maxLength: 120 },
 	}, ["query"]);
+	register(REPO_LIST, "列出授权仓库内指定目录的源码、文档和子目录名称。只读，隐藏目录和 node_modules 不显示。", {
+		path: { type: "string", maxLength: 512 },
+	}, []);
 	register(REPO_READ, "读取授权仓库内源码或文档的指定行。", {
 		path: { type: "string" },
 		startLine: { type: "integer", minimum: 1 },

@@ -4,6 +4,7 @@ export const JAVA_SEARCH = "personal_java_search";
 export const JAVA_READ = "personal_java_read";
 export const REPO_SEARCH = "personal_repo_search";
 export const REPO_READ = "personal_repo_read";
+export const REPO_LIST = "personal_repo_list";
 export const CODING_STATUS = "personal_coding_status";
 export const CODING_DIFF = "personal_coding_diff";
 export const CODING_PATCH_PREVIEW = "personal_patch_preview";

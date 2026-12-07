@@ -26,7 +26,22 @@ HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST 
 npm --prefix "C:\path\to\pi-personal-agent" run personal-agent:chat
 ```
 
-终端创建一个新会话后即可连续输入消息，Agent 会保留本次进程内的对话上下文。输入 `/exit` 结束。再次运行命令会创建新会话。
+终端默认进入 `repo-research` 模式，并使用只读项目 ID `pi-personal-agent`。它可列出授权目录、搜索和读取源码或文档；不会运行任意系统命令。连续输入消息会复用当前会话，输入 `/exit` 结束，再次运行会创建新会话。
+
+常用命令：
+
+| 命令 | 效果 |
+| --- | --- |
+| `/mode chat` | 切换到不开放工作工具的普通对话。 |
+| `/mode repo` | 切换到授权项目的只读列目录、搜索和读取。 |
+| `/mode java` | 只读分析授权项目中的 Java 源码。 |
+| `/mode calendar` | 使用日历工具生成待审批预览；输入 `/approve` 或 `/reject` 决定是否执行。 |
+| `/project <项目 ID>` | 切换到网关已配置的项目，并创建新会话。 |
+| `/help`、`/exit` | 查看命令或退出。 |
+
+仓库研究只开放 `personal_repo_list`、`personal_repo_search` 和 `personal_repo_read`。普通对话不会获得本机命令工具；终端不会把模型生成的 `<tool_calls>` 文本当作命令执行。日历操作需用户在终端明确批准，仓库写入仍走独立编码任务和测试审批流程。
+
+应用源码仓库默认注册为只读项目 `pi-personal-agent`。其他仓库需在网关启动时通过 `--project-repository '<项目 ID>=<目录>'` 授权；该配置不会开放目录外文件。
 
 默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。服务为单用户、单进程。普通对话默认不开放工作工具；需要相关历史且授权范围内存在记忆时，只开放只读记忆搜索和读取。Java 研究与仓库分析可用的仓库工具只读且限于当前任务。
 

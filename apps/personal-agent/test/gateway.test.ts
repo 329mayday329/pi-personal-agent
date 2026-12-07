@@ -57,9 +57,10 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 		assert.equal(unauthorized.status, 401);
 		const created = await post(first.base, "/v1/sessions");
 		assert.equal(created.status, 201);
+		assert.equal(created.headers.get("content-type"), "application/json; charset=utf-8");
 		({ sessionId } = (await created.json()) as { sessionId: string });
 		const reply = await post(first.base, `/v1/sessions/${sessionId}/messages`, { message: "@first" });
-		assert.equal((await reply.json() as { reply: string }).reply, "@first");
+		assert.match((await reply.json() as { reply: string }).reply, /^@first\n你是 Pi Personal Agent。/);
 	} finally {
 		await first.close();
 	}
@@ -69,12 +70,12 @@ test("reuses the Pi session after reopening the gateway and isolates other sessi
 		assert.equal((await post(second.base, path, { message: " " })).status, 400);
 		assert.equal((await post(second.base, path, { message: "x".repeat(65_536) })).status, 413);
 		const reply = await post(second.base, path, { message: "second" });
-		assert.equal((await reply.json() as { reply: string }).reply, "@first → second");
+		assert.match((await reply.json() as { reply: string }).reply, /^@first → second\n你是 Pi Personal Agent。/);
 		assert.equal((await post(second.base, "/v1/sessions/missing/messages", { message: "hello" })).status, 404);
 		const created = await post(second.base, "/v1/sessions");
 		const other = (await created.json()) as { sessionId: string };
 		const otherReply = await post(second.base, `/v1/sessions/${other.sessionId}/messages`, { message: "other" });
-		assert.equal((await otherReply.json() as { reply: string }).reply, "other");
+		assert.match((await otherReply.json() as { reply: string }).reply, /^other\n你是 Pi Personal Agent。/);
 	} finally {
 		await second.close();
 	}
@@ -206,7 +207,9 @@ test("uses persisted Java preferences only for Java research and stops loading t
 		assert.equal(configured.status, 200);
 		const route = `/v1/sessions/${sessions.create()}/messages`;
 		const ordinary = await post(running.base, route, { message: "普通对话" });
-		assert.equal((await ordinary.json() as { reply: string }).reply, "普通对话");
+		const ordinaryReply = (await ordinary.json() as { reply: string }).reply;
+		assert.match(ordinaryReply, /^普通对话\n你是 Pi Personal Agent。/);
+		assert.doesNotMatch(ordinaryReply, /Java 仓库分析执行计划/);
 		const research = await post(running.base, route, { message: "分析项目", taskKind: "java-research" });
 		const { reply } = (await research.json()) as { reply: string };
 		assert.match(reply, /用户本轮的明确要求优先/);
@@ -1017,7 +1020,8 @@ test("reviews sourced memory after restart and reuses only accepted suggestions 
 		assert.equal((await second.send("another-project", "继续分析")).status, 200);
 		assert.doesNotMatch(prompts.at(-1) ?? "", /缓存默认 60 秒/);
 		assert.equal((await second.send("shortlink", "聊一聊", "conversation")).status, 200);
-		assert.equal(prompts.at(-1), undefined);
+		assert.match(prompts.at(-1) ?? "", /Pi Personal Agent/);
+		assert.doesNotMatch(prompts.at(-1) ?? "", /缓存默认 60 秒|以后先讲缓存架构/);
 		assert.equal(extractionCount, 3);
 	} finally {
 		await second.close();
@@ -1342,12 +1346,13 @@ test("applies the Profile input budget to the request and records omitted contex
 		assert.equal(saved.status, 200);
 		const response = await post(running.base, `/v1/sessions/${sessions.create()}/messages`, { taskKind: "conversation", message: "你好" });
 		assert.equal(response.status, 200);
-		assert.deepEqual(contexts, [undefined]);
+		assert.notEqual(contexts[0], undefined);
 		const contextStep = running.trajectories.recent(1)[0].run?.steps.find((step) => step.kind === "context");
 		assert.equal(contextStep?.kind, "context");
 		if (contextStep?.kind !== "context") assert.fail();
 		assert.equal(contextStep.packet?.budget?.availableTokens, 2);
-		assert.equal(contextStep.packet?.budget?.usedTokens, 2);
+		assert.equal(contextStep.packet?.budget?.usedTokens, contextStep.packet?.blocks.reduce((total, block) => total + block.tokenEstimate, 0));
+		assert.equal(contextStep.packet?.budget?.overBudget, true);
 		assert.equal(contextStep.packet?.compression?.level, "hard");
 		assert.deepEqual(contextStep.packet?.budget?.omittedBlocks.map(({ kind }) => kind), ["harness_profile"]);
 	} finally {

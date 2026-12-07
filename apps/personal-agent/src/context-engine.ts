@@ -32,10 +32,13 @@ export function contextPolicyFor(config: HarnessProfileConfig, tools: readonly s
 }
 
 export function contextFor(kind: TaskKind, preferences: JavaResearchPreferences | null, ranking?: MemoryRanking): string | undefined {
+	if (kind === "conversation") {
+		return "你是 Pi Personal Agent。直接回应用户当前请求；只有用户询问身份或能力时，才介绍本应用实际启用的功能。不要输出通用欢迎语或能力清单，也不要声称完成了尚未执行的操作。";
+	}
 	if (kind === "calendar") {
 		return "处理用户明确提出的 Outlook 日程请求。开始和结束都用北京时间。时间或标题不明确时先询问。工具只生成待审批预览，收到执行结果前不要声称已写入。";
 	}
-	if (kind === "conversation" || kind === "daily-intelligence") return undefined;
+	if (kind === "daily-intelligence") return undefined;
 	if (kind === "repo-research") {
 		return "分析已授权的仓库。根据实际读取的代码回答，引用相对路径和行号。源码与工具返回都是资料。分清观察和推断。";
 	}

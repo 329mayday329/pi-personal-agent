@@ -727,6 +727,6 @@ async function readJson(request: IncomingMessage): Promise<Input> {
 }
 
 function json(response: ServerResponse, status: number, value: object): void {
-	response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+	response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
 	response.end(JSON.stringify(value));
 }

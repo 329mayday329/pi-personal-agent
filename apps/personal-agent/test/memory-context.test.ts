@@ -3,9 +3,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	memoryContextFor, memoryIndexContextFor, memorySearchContextFor, skillContextFor, skillIndexContextFor, withMemories,
+	contextFor, memoryContextFor, memoryIndexContextFor, memorySearchContextFor, skillContextFor, skillIndexContextFor, withMemories,
 } from "../src/context-engine.ts";
 import type { MemoryEntry, MemoryKind, MemorySourceType } from "../src/long-term-memory.ts";
+
+test("gives ordinary conversations the Personal Agent identity instead of a generic Pi greeting", () => {
+	const context = contextFor("conversation", null);
+
+	assert.match(context ?? "", /Pi Personal Agent/);
+	assert.match(context ?? "", /直接回应用户当前请求/);
+	assert.match(context ?? "", /不要输出通用欢迎语或能力清单/);
+});
 
 test("keeps approved procedural skills distinct from saved facts and preferences", () => {
 	const factContent = "先给结论，再说明依据。".repeat(20);

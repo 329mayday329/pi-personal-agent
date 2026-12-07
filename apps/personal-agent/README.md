@@ -220,7 +220,7 @@ Repo Coding 将规划、Code/Test/Review 角色动作、测试审批和工具调
 
 ### Agent Task Benchmark（真实仓库校验）
 
-真实仓库任务集采用版本化 JSON，记录两个项目的 Git 提交和源码 SHA-256 指纹。v1 目标为总计 100 题，两个项目各 50 题；每个项目 Train / Validation / Test 为 30 / 10 / 10。每题必须提供 `taskFamilyId`，同一任务族只能出现在一个数据集拆分中，避免同一目标或近似目标跨 Train、Validation、Test 泄漏。标准事实和源码证据的总数由任务内容决定，不设固定总数。任务覆盖单文件分析、跨模块调用链、架构分析、多步骤问题定位和长程任务恢复。指纹按 Git 跟踪文件的相对路径排序后，对路径和工作区原始字节计算；`.git` 元数据不参与。校验命令只读本地仓库，不会启动 Pi 或调用模型；它会检查任务数量与拆分、任务族拆分、源码是否处于指定干净提交、源码指纹，以及每条黄金证据的路径、行号和原文片段。任务族标识需由数据集作者依据任务目标和证据范围人工归组；Validator 检查归组是否跨拆分，不代替语义相似度判断。
+真实仓库任务集采用版本化 JSON，记录两个项目的 Git 提交和源码 SHA-256 指纹。v1 共 100 道提示，两个项目各 50 题；每个项目 Train / Validation / Test 为 30 / 10 / 10。每题必须提供 `taskFamilyId`，同一任务族只能出现在一个数据集拆分中，避免同一目标或近似目标跨 Train、Validation、Test 泄漏。标准事实和源码证据的总数由任务内容决定，不设固定总数。任务覆盖单文件分析、跨模块调用链、架构分析、多步骤问题定位和长程任务恢复。指纹按 Git 跟踪文件的相对路径排序后，对路径和工作区原始字节计算；`.git` 元数据不参与。校验命令只读本地仓库，不会启动 Pi 或调用模型；它会检查任务数量与拆分、任务族拆分、源码是否处于指定干净提交、源码指纹，以及每条黄金证据的路径、行号和原文片段。任务族标识需由数据集作者依据任务目标和证据范围人工归组；相似度报告会辅助发现近似提示和证据重叠，但仍需人工判断。
 
 任务集文件与两个源码目录准备完成后，可在 PowerShell 中运行：
 
@@ -233,11 +233,19 @@ npm run benchmark:tasks:validate --workspace=@pi/personal-agent -- `
   --source "aftersale-flow-agent=$aftersale"
 ```
 
-有效结果会输出任务拆分、事实/证据标注数和源码指纹。若源码目录缺失、提交不匹配、工作区有改动、黄金证据指向的文件不是 UTF-8 文本，或证据与源码不一致，命令返回非零状态并列出问题。指纹不匹配时，报告也会显示实际提交和实际指纹，方便审查任务集版本。
+有效结果会输出任务拆分、事实/证据标注数和源码指纹。若源码目录缺失、提交不匹配、工作区有改动、黄金证据指向的文件不是 UTF-8 文本，或证据与源码不一致，命令返回非零状态并列出问题。指纹不匹配时，报告也会显示实际提交和实际指纹，方便审查任务集版本。源码行校验只证明锚点存在，不证明它在语义上支持事实；证据语义复核由质量审计清单单独记录。
 
-v1 数据集已建成于 [`benchmarks/agent-task-repository-suite.v1.json`](benchmarks/agent-task-repository-suite.v1.json)，共 100 题、25 个任务族。每个任务族含两个项目各两种提问表述，整个任务族固定在同一拆分中。每个项目 Train / Validation / Test 为 30 / 10 / 10；五类任务各 20 题。当前共有 222 条标准事实和 286 条源码证据标注，数量随任务内容确定。
+对固定数据集运行证据复核门槛和提示相似度分析：
 
-数据集固定以下源码版本：ShortLink `201fd714a55f04617d5795695690bce906491b04`，SHA-256 `c6ead9c10ff8e2cb95747faea8d8df34201075745d3a5825874a7aba1ecc6bed`；AfterSaleFlow-Agent `73840ea9258010f4c74b4bc049ac8eb755ceaa28`，SHA-256 `d0b75cb4e08a4b50f9d65a2a6166eec2f594884ec94a4885d27ed8c5607a089b`。完整任务分布和证据检查结果见 [数据集质量报告](benchmarks/agent-task-repository-suite.v1.report.md)。任务校验已在这两个干净提交上通过；该校验只验证数据集和源码锚点，不运行 Agent 或调用模型。
+```powershell
+npm run benchmark:tasks:quality --workspace=@pi/personal-agent
+```
+
+此命令读取版本化数据集和证据复核清单，写出 `benchmarks/agent-task-repository-suite.v1-similarity.json`。完全重复提示和跨拆分任务族会使命令失败；近似提示是需人工查看的告警。Test 拆分只有在该拆分的唯一事实/证据锚点全部核验通过后才能标记为冻结。
+
+v1 数据集已建成于 [`benchmarks/agent-task-repository-suite.v1.json`](benchmarks/agent-task-repository-suite.v1.json)，共 100 道提示、50 组唯一评分规则和 25 个任务族。每个任务族含两个项目各两种提问表述，整个任务族固定在同一拆分中；因此 Test 的 20 道提示来自 5 个任务族，不是 20 个独立任务。每个项目 Train / Validation / Test 为 30 / 10 / 10；五类任务各 20 题。当前共有 246 条事实标注（123 个去重事实定义）和 398 条证据标注（199 个唯一 Fact/Evidence 锚点），数量随任务内容确定。
+
+数据集固定以下源码版本：ShortLink `201fd714a55f04617d5795695690bce906491b04`，SHA-256 `c6ead9c10ff8e2cb95747faea8d8df34201075745d3a5825874a7aba1ecc6bed`；AfterSaleFlow-Agent `73840ea9258010f4c74b4bc049ac8eb755ceaa28`，SHA-256 `d0b75cb4e08a4b50f9d65a2a6166eec2f594884ec94a4885d27ed8c5607a089b`。人工证据核验和相似度分析结果见 [数据集质量报告](benchmarks/agent-task-repository-suite.v1.report.md)、[证据复核清单](benchmarks/agent-task-repository-suite.v1-evidence-review.json) 和 [相似度报告](benchmarks/agent-task-repository-suite.v1-similarity.json)。校验和审计只处理数据集与固定源码，不运行 Agent 或调用模型。
 
 在新的 PowerShell 环境中，可按固定提交准备源码后运行校验：
 

@@ -1,0 +1,454 @@
+{
+  "suiteId": "agent-task-repository-suite",
+  "suiteVersion": "1.0.0",
+  "evidenceReview": {
+    "testSplitStatus": "frozen",
+    "counts": {
+      "expectedRecords": 199,
+      "verified": 199,
+      "pending": 0,
+      "rejected": 0,
+      "testExpectedRecords": 58,
+      "testVerifiedRecords": 58,
+      "byKind": {
+        "implementation": 176,
+        "test": 0,
+        "documentation": 23
+      }
+    }
+  },
+  "similarity": {
+    "algorithm": {
+      "promptCore": "Strip the repository/file boilerplate and compare the task request sentence.",
+      "characterNgramSize": 3,
+      "nearPromptThreshold": 0.3,
+      "exactPromptDuplicatesAreHardFailure": true,
+      "taskFamilySplitLeaksAreHardFailure": true
+    },
+    "promptCount": 100,
+    "uniqueScoringRuleCount": 50,
+    "taskFamilyCount": 25,
+    "familyCountsBySplit": {
+      "train": 15,
+      "validation": 5,
+      "test": 5
+    },
+    "familiesByCategory": {
+      "single-file-analysis": 5,
+      "cross-module-call-chain": 5,
+      "architecture-analysis": 5,
+      "multi-step-debugging": 5,
+      "long-horizon-recovery": 5
+    },
+    "promptVariantGroups": 50,
+    "promptVariantPairs": 50,
+    "inconsistentPromptVariantRuleGroups": 0,
+    "crossProjectTaskFamilies": 25,
+    "crossProjectCorrespondingPromptPairs": 50,
+    "allCrossProjectCasePairsWithinFamilies": 100,
+    "exactPromptDuplicatePairs": [],
+    "nearPromptPairCount": 5,
+    "crossSplitSimilarityAlertCount": 0,
+    "crossSplitSimilarityAlerts": [],
+    "topNearPromptPairs": [
+      {
+        "caseIds": [
+          "shortlink-main-md-version-conflict-01",
+          "aftersale-flow-agent-md-version-conflict-01"
+        ],
+        "taskFamilyIds": [
+          "md-version-conflict",
+          "md-version-conflict"
+        ],
+        "splits": [
+          "validation",
+          "validation"
+        ],
+        "promptNgramJaccard": 1,
+        "factPhraseJaccard": 0,
+        "sharedEvidenceAnchors": 0,
+        "sameTaskFamily": true,
+        "crossSplit": false
+      },
+      {
+        "caseIds": [
+          "shortlink-main-md-version-conflict-02",
+          "aftersale-flow-agent-md-version-conflict-02"
+        ],
+        "taskFamilyIds": [
+          "md-version-conflict",
+          "md-version-conflict"
+        ],
+        "splits": [
+          "validation",
+          "validation"
+        ],
+        "promptNgramJaccard": 1,
+        "factPhraseJaccard": 0,
+        "sharedEvidenceAnchors": 0,
+        "sameTaskFamily": true,
+        "crossSplit": false
+      },
+      {
+        "caseIds": [
+          "aftersale-flow-agent-md-idempotency-replay-01",
+          "aftersale-flow-agent-md-command-replay-persisted-01"
+        ],
+        "taskFamilyIds": [
+          "md-idempotency-replay",
+          "md-command-replay-persisted"
+        ],
+        "splits": [
+          "train",
+          "train"
+        ],
+        "promptNgramJaccard": 0.6341463414634146,
+        "factPhraseJaccard": 0.2,
+        "sharedEvidenceAnchors": 2,
+        "sameTaskFamily": false,
+        "crossSplit": false
+      },
+      {
+        "caseIds": [
+          "aftersale-flow-agent-lh-recovery-policy-01",
+          "aftersale-flow-agent-lh-terminal-reconcile-01"
+        ],
+        "taskFamilyIds": [
+          "lh-recovery-policy",
+          "lh-terminal-reconcile"
+        ],
+        "splits": [
+          "train",
+          "train"
+        ],
+        "promptNgramJaccard": 0.34146341463414637,
+        "factPhraseJaccard": 0,
+        "sharedEvidenceAnchors": 3,
+        "sameTaskFamily": false,
+        "crossSplit": false
+      },
+      {
+        "caseIds": [
+          "shortlink-main-lh-recovery-policy-02",
+          "shortlink-main-sf-checkpoint-version-02"
+        ],
+        "taskFamilyIds": [
+          "lh-recovery-policy",
+          "sf-checkpoint-version"
+        ],
+        "splits": [
+          "train",
+          "train"
+        ],
+        "promptNgramJaccard": 0.30612244897959184,
+        "factPhraseJaccard": 0,
+        "sharedEvidenceAnchors": 3,
+        "sameTaskFamily": false,
+        "crossSplit": false
+      }
+    ],
+    "taskFamilies": [
+      {
+        "taskFamilyId": "sf-create-endpoint",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "single-file-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "sf-redirect-routing",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "single-file-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "sf-background-graph",
+        "split": "validation",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "single-file-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "sf-agent-operations",
+        "split": "test",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "single-file-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "cc-create-publication",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "cross-module-call-chain"
+        ]
+      },
+      {
+        "taskFamilyId": "cc-risk-job-lifecycle",
+        "split": "test",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "cross-module-call-chain"
+        ]
+      },
+      {
+        "taskFamilyId": "cc-redirect-policy",
+        "split": "validation",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "cross-module-call-chain"
+        ]
+      },
+      {
+        "taskFamilyId": "cc-agent-state-publication",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "cross-module-call-chain"
+        ]
+      },
+      {
+        "taskFamilyId": "ar-service-boundaries",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "architecture-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "ar-control-planes",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "architecture-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "ar-agent-topology",
+        "split": "validation",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "architecture-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "ar-authoritative-state",
+        "split": "test",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "architecture-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "md-idempotency-replay",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "multi-step-debugging"
+        ]
+      },
+      {
+        "taskFamilyId": "md-version-conflict",
+        "split": "validation",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "multi-step-debugging"
+        ]
+      },
+      {
+        "taskFamilyId": "md-worker-retry",
+        "split": "test",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "multi-step-debugging"
+        ]
+      },
+      {
+        "taskFamilyId": "md-checkpoint-scope",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "multi-step-debugging"
+        ]
+      },
+      {
+        "taskFamilyId": "lh-persisted-checkpoint",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "long-horizon-recovery"
+        ]
+      },
+      {
+        "taskFamilyId": "lh-risk-job-resume",
+        "split": "test",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "long-horizon-recovery"
+        ]
+      },
+      {
+        "taskFamilyId": "lh-child-workflow-restore",
+        "split": "validation",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "long-horizon-recovery"
+        ]
+      },
+      {
+        "taskFamilyId": "lh-recovery-policy",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "long-horizon-recovery"
+        ]
+      },
+      {
+        "taskFamilyId": "cc-thread-identity",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "cross-module-call-chain"
+        ]
+      },
+      {
+        "taskFamilyId": "sf-checkpoint-version",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "single-file-analysis"
+        ]
+      },
+      {
+        "taskFamilyId": "md-command-replay-persisted",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "multi-step-debugging"
+        ]
+      },
+      {
+        "taskFamilyId": "lh-terminal-reconcile",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "long-horizon-recovery"
+        ]
+      },
+      {
+        "taskFamilyId": "ar-session-write-ownership",
+        "split": "train",
+        "caseCount": 4,
+        "projects": [
+          "aftersale-flow-agent",
+          "shortlink-main"
+        ],
+        "categories": [
+          "architecture-analysis"
+        ]
+      }
+    ],
+    "hardFailures": []
+  }
+}

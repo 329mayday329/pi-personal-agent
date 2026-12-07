@@ -7,6 +7,7 @@
 		"benchmark:tasks": "node --disable-warning=ExperimentalWarning src/agent-task-evaluation-cli.ts",
 		"benchmark:tasks:run": "node --disable-warning=ExperimentalWarning src/agent-task-runner-cli.ts",
 		"benchmark:tasks:validate": "node --disable-warning=ExperimentalWarning src/agent-task-validation-cli.ts",
+		"benchmark:tasks:quality": "node --disable-warning=ExperimentalWarning src/agent-task-quality-cli.ts",
 		"benchmark:memory": "node --disable-warning=ExperimentalWarning src/memory-benchmark-cli.ts",
 		"benchmark:context": "node --disable-warning=ExperimentalWarning src/context-benchmark-cli.ts"
 	},

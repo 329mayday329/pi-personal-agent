@@ -25,7 +25,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析请求入口如何取得或校验业务请求标识，并将其交给后续处理。重点检查文件：services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于固定提交中的 LinkCommandController，说明 requestId 的来源选择，以及控制器如何将创建请求交给异步服务。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -35,41 +35,45 @@
         {
           "id": "sf-create-endpoint-f1",
           "acceptedPhrases": [
-            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头"
+            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+            "未提供请求体 requestId 时使用 Idempotency-Key 请求头"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
               "line": 83,
-              "sourceText": "        String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();"
+              "sourceText": "String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();"
             }
           ]
         },
         {
           "id": "sf-create-endpoint-f2",
           "acceptedPhrases": [
-            "控制器把单个 Creation 放入列表后调用 createManyAsync"
+            "控制器把单个 Creation 放入列表后调用 createManyAsync",
+            "控制器将单个 Creation 交给 createManyAsync"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
               "line": 94,
-              "sourceText": "                links.createManyAsync(p, requestId, List.of(c)),"
+              "sourceText": "links.createManyAsync(p, requestId, List.of(c)),"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+            "未提供请求体 requestId 时使用 Idempotency-Key 请求头"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明标识来源或校验方式，以及其下游用途"
+            "控制器把单个 Creation 放入列表后调用 createManyAsync",
+            "控制器将单个 Creation 交给 createManyAsync"
           ]
         }
       ],
@@ -84,7 +88,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，说明调用方标识如何进入入口，并追踪到下一处理步骤。重点检查文件：services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "按 requestId 选择和 createManyAsync 调用顺序追踪 ShortLink 创建入口。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -94,41 +98,45 @@
         {
           "id": "sf-create-endpoint-f1",
           "acceptedPhrases": [
-            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头"
+            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+            "未提供请求体 requestId 时使用 Idempotency-Key 请求头"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
               "line": 83,
-              "sourceText": "        String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();"
+              "sourceText": "String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();"
             }
           ]
         },
         {
           "id": "sf-create-endpoint-f2",
           "acceptedPhrases": [
-            "控制器把单个 Creation 放入列表后调用 createManyAsync"
+            "控制器把单个 Creation 放入列表后调用 createManyAsync",
+            "控制器将单个 Creation 交给 createManyAsync"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
               "line": 94,
-              "sourceText": "                links.createManyAsync(p, requestId, List.of(c)),"
+              "sourceText": "links.createManyAsync(p, requestId, List.of(c)),"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+            "未提供请求体 requestId 时使用 Idempotency-Key 请求头"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明标识来源或校验方式，以及其下游用途"
+            "控制器把单个 Creation 放入列表后调用 createManyAsync",
+            "控制器将单个 Creation 交给 createManyAsync"
           ]
         }
       ],
@@ -143,7 +151,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析请求入口如何取得或校验业务请求标识，并将其交给后续处理。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 CaseCommandService.accept，说明 commandId 校验、请求摘要构成和重复命令查询键。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -153,13 +161,14 @@
         {
           "id": "sf-create-endpoint-f1",
           "acceptedPhrases": [
-            "accept 方法先校验 commandId 标识"
+            "accept 方法先校验 commandId 标识",
+            "accept 在后续查询前先校验 commandId"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
               "line": 100,
-              "sourceText": "        requireIdentifier(commandId, COMMAND_ID, \"commandId\");"
+              "sourceText": "requireIdentifier(commandId, COMMAND_ID, \"commandId\");"
             }
           ]
         },
@@ -202,15 +211,16 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "accept 方法先校验 commandId 标识",
+            "accept 在后续查询前先校验 commandId"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明标识来源或校验方式，以及其下游用途"
+            "命令查询使用 tenantSurrogate 和 commandId 作为检索键"
           ]
         }
       ],
@@ -225,7 +235,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，说明调用方标识如何进入入口，并追踪到下一处理步骤。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "追踪 CaseCommandService.accept 如何校验 commandId、形成 request hash 并查询已有命令记录。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -235,13 +245,14 @@
         {
           "id": "sf-create-endpoint-f1",
           "acceptedPhrases": [
-            "accept 方法先校验 commandId 标识"
+            "accept 方法先校验 commandId 标识",
+            "accept 在后续查询前先校验 commandId"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
               "line": 100,
-              "sourceText": "        requireIdentifier(commandId, COMMAND_ID, \"commandId\");"
+              "sourceText": "requireIdentifier(commandId, COMMAND_ID, \"commandId\");"
             }
           ]
         },
@@ -284,15 +295,16 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "accept 方法先校验 commandId 标识",
+            "accept 在后续查询前先校验 commandId"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明标识来源或校验方式，以及其下游用途"
+            "命令查询使用 tenantSurrogate 和 commandId 作为检索键"
           ]
         }
       ],
@@ -307,7 +319,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析单个入口文件中的前置检查和状态路由分支。重点检查文件：services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "检查 BatchJobService，说明异步 inline 批量创建的 requestId/授权校验、行数边界及单个 job 的 gid 约束。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -317,13 +329,14 @@
         {
           "id": "sf-redirect-routing-f1",
           "acceptedPhrases": [
-            "批量 inline 输入要求行数在 501 到 50000 之间"
+            "批量 inline 输入要求行数在 501 到 50000 之间",
+            "异步 inline 批量行数须在 501 至 50000 行"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
               "line": 115,
-              "sourceText": "        if (creations == null || creations.size() < 501 || creations.size() > 50000)"
+              "sourceText": "if (creations == null || creations.size() < 501 || creations.size() > 50000)"
             }
           ]
         },
@@ -339,19 +352,38 @@
               "sourceText": "            if (creation == null || !gid.equals(creation.gid()))"
             }
           ]
+        },
+        {
+          "id": "sf-redirect-routing-f0",
+          "acceptedPhrases": [
+            "inline 批量入口先校验 requestId 并检查调用方授权"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+              "line": 113,
+              "sourceText": "requireRequestId(requestId);"
+            },
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+              "line": 114,
+              "sourceText": "auth.check(p, false);"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "批量 inline 输入要求行数在 501 到 50000 之间",
+            "异步 inline 批量行数须在 501 至 50000 行"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出入口校验及后续路由"
+            "inline 批量入口先校验 requestId 并检查调用方授权"
           ]
         }
       ],
@@ -366,7 +398,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，条件满足与不满足时，按代码列出分支选择及其下一步。重点检查文件：services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只分析 BatchJobService 的 inline job 校验条件，并按源码顺序列出请求校验、行数和 gid 规则。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -376,13 +408,14 @@
         {
           "id": "sf-redirect-routing-f1",
           "acceptedPhrases": [
-            "批量 inline 输入要求行数在 501 到 50000 之间"
+            "批量 inline 输入要求行数在 501 到 50000 之间",
+            "异步 inline 批量行数须在 501 至 50000 行"
           ],
           "evidence": [
             {
               "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
               "line": 115,
-              "sourceText": "        if (creations == null || creations.size() < 501 || creations.size() > 50000)"
+              "sourceText": "if (creations == null || creations.size() < 501 || creations.size() > 50000)"
             }
           ]
         },
@@ -398,19 +431,38 @@
               "sourceText": "            if (creation == null || !gid.equals(creation.gid()))"
             }
           ]
+        },
+        {
+          "id": "sf-redirect-routing-f0",
+          "acceptedPhrases": [
+            "inline 批量入口先校验 requestId 并检查调用方授权"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+              "line": 113,
+              "sourceText": "requireRequestId(requestId);"
+            },
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+              "line": 114,
+              "sourceText": "auth.check(p, false);"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "批量 inline 输入要求行数在 501 到 50000 之间",
+            "异步 inline 批量行数须在 501 至 50000 行"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出入口校验及后续路由"
+            "inline 批量入口先校验 requestId 并检查调用方授权"
           ]
         }
       ],
@@ -425,7 +477,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析单个入口文件中的前置检查和状态路由分支。重点检查文件：apps/agent-runtime/app/graphs/intake/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明 Intake graph.py 从哪个节点开始，以及 route_turn 的 replay 分支映射；不要概括其它路由。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -435,41 +487,45 @@
         {
           "id": "sf-redirect-routing-f1",
           "acceptedPhrases": [
-            "Intake 图从 authorize_and_load 节点开始"
+            "Intake 图从 START 连接到 authorize_and_load",
+            "Intake 图的入口节点是 authorize_and_load"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/intake/graph.py",
               "line": 127,
-              "sourceText": "    builder.add_edge(START, \"authorize_and_load\")"
+              "sourceText": "builder.add_edge(START, \"authorize_and_load\")"
             }
           ]
         },
         {
           "id": "sf-redirect-routing-f2",
           "acceptedPhrases": [
-            "Intake 图把 replay 分支路由到 cached_terminal_projection"
+            "route_turn 将 replay 映射到 cached_terminal_projection",
+            "Intake 图的 replay 分支进入 cached_terminal_projection"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/intake/graph.py",
               "line": 140,
-              "sourceText": "                \"replay\": \"cached_terminal_projection\","
+              "sourceText": "\"replay\": \"cached_terminal_projection\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Intake 图从 START 连接到 authorize_and_load",
+            "Intake 图的入口节点是 authorize_and_load"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出入口校验及后续路由"
+            "route_turn 将 replay 映射到 cached_terminal_projection",
+            "Intake 图的 replay 分支进入 cached_terminal_projection"
           ]
         }
       ],
@@ -484,7 +540,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，条件满足与不满足时，按代码列出分支选择及其下一步。重点检查文件：apps/agent-runtime/app/graphs/intake/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "沿 Intake 图的 START 边和 replay 路由，说明这两个具体连接。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -494,41 +550,45 @@
         {
           "id": "sf-redirect-routing-f1",
           "acceptedPhrases": [
-            "Intake 图从 authorize_and_load 节点开始"
+            "Intake 图从 START 连接到 authorize_and_load",
+            "Intake 图的入口节点是 authorize_and_load"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/intake/graph.py",
               "line": 127,
-              "sourceText": "    builder.add_edge(START, \"authorize_and_load\")"
+              "sourceText": "builder.add_edge(START, \"authorize_and_load\")"
             }
           ]
         },
         {
           "id": "sf-redirect-routing-f2",
           "acceptedPhrases": [
-            "Intake 图把 replay 分支路由到 cached_terminal_projection"
+            "route_turn 将 replay 映射到 cached_terminal_projection",
+            "Intake 图的 replay 分支进入 cached_terminal_projection"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/intake/graph.py",
               "line": 140,
-              "sourceText": "                \"replay\": \"cached_terminal_projection\","
+              "sourceText": "\"replay\": \"cached_terminal_projection\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Intake 图从 START 连接到 authorize_and_load",
+            "Intake 图的入口节点是 authorize_and_load"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出入口校验及后续路由"
+            "route_turn 将 replay 映射到 cached_terminal_projection",
+            "Intake 图的 replay 分支进入 cached_terminal_projection"
           ]
         }
       ],
@@ -543,7 +603,7 @@
       "difficulty": "intermediate",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析单个后台运行时或状态图文件的主执行路径。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 QueryJobRuntime 说明后台轮询如何调度工作线程、认领 QueryJob，并在取得租约后执行任务；不要求描述任务终态。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -553,41 +613,64 @@
         {
           "id": "sf-background-graph-f1",
           "acceptedPhrases": [
-            "Analytics QueryJobRuntime 周期性调用 tick"
+            "Analytics QueryJobRuntime 每秒调用 tick"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
               "line": 34,
-              "sourceText": "    @Scheduled(fixedDelay = 1000)"
+              "sourceText": "@Scheduled(fixedDelay = 1000)"
             }
           ]
         },
         {
           "id": "sf-background-graph-f2",
           "acceptedPhrases": [
-            "线程先 claim QueryJob，有租约时才调用 execute"
+            "每次 tick 最多提交两个 worker 任务"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 36,
+              "sourceText": "for (int i = 0; i < 2; i++)"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 38,
+              "sourceText": "workers.execute("
+            }
+          ]
+        },
+        {
+          "id": "sf-background-graph-f3",
+          "acceptedPhrases": [
+            "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 42,
+              "sourceText": "jobs.claim(owner + \":\" + Thread.currentThread().getId());"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
               "line": 43,
-              "sourceText": "                                if (lease != null) jobs.execute(lease);"
+              "sourceText": "if (lease != null) jobs.execute(lease);"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Analytics QueryJobRuntime 每秒调用 tick"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明主执行顺序和结束节点"
+            "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
           ]
         }
       ],
@@ -602,7 +685,7 @@
       "difficulty": "intermediate",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，追踪一次工作轮询或图流经过处理后到达终态的顺序。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "沿 tick 追踪到线程池提交、任务认领和有租约时的执行条件。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -612,41 +695,64 @@
         {
           "id": "sf-background-graph-f1",
           "acceptedPhrases": [
-            "Analytics QueryJobRuntime 周期性调用 tick"
+            "Analytics QueryJobRuntime 每秒调用 tick"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
               "line": 34,
-              "sourceText": "    @Scheduled(fixedDelay = 1000)"
+              "sourceText": "@Scheduled(fixedDelay = 1000)"
             }
           ]
         },
         {
           "id": "sf-background-graph-f2",
           "acceptedPhrases": [
-            "线程先 claim QueryJob，有租约时才调用 execute"
+            "每次 tick 最多提交两个 worker 任务"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 36,
+              "sourceText": "for (int i = 0; i < 2; i++)"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 38,
+              "sourceText": "workers.execute("
+            }
+          ]
+        },
+        {
+          "id": "sf-background-graph-f3",
+          "acceptedPhrases": [
+            "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+              "line": 42,
+              "sourceText": "jobs.claim(owner + \":\" + Thread.currentThread().getId());"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
               "line": 43,
-              "sourceText": "                                if (lease != null) jobs.execute(lease);"
+              "sourceText": "if (lease != null) jobs.execute(lease);"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Analytics QueryJobRuntime 每秒调用 tick"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明主执行顺序和结束节点"
+            "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
           ]
         }
       ],
@@ -707,15 +813,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明主执行顺序和结束节点"
+            "Outcome 图将 project_proposal 连接到 END"
           ]
         }
       ],
@@ -776,15 +882,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明主执行顺序和结束节点"
+            "Outcome 图将 project_proposal 连接到 END"
           ]
         }
       ],
@@ -799,7 +905,7 @@
       "difficulty": "intermediate",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析一个控制器或图工厂公开的操作及其委派目标。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只检查 QueryJobController 的 POST /recover-existing 入口：说明前置校验和服务委派目标，不要求列出其它操作。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -809,41 +915,51 @@
         {
           "id": "sf-agent-operations-f1",
           "acceptedPhrases": [
-            "QueryJobController 提供 recover-existing 入口"
+            "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
               "line": 38,
-              "sourceText": "    @PostMapping(\"/recover-existing\")"
+              "sourceText": "@PostMapping(\"/recover-existing\")"
             }
           ]
         },
         {
           "id": "sf-agent-operations-f2",
           "acceptedPhrases": [
-            "recover-existing 入口委派给 QueryJobService.recoverExisting"
+            "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+              "line": 42,
+              "sourceText": "token(token);"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+              "line": 43,
+              "sourceText": "scopeProtocol(request, false);"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
               "line": 44,
-              "sourceText": "        return ok(jobs.recoverExisting(request));"
+              "sourceText": "return ok(jobs.recoverExisting(request));"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "指出公开操作与它们委派的服务或图节点"
+            "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
           ]
         }
       ],
@@ -858,7 +974,7 @@
       "difficulty": "intermediate",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，列出该文件暴露的操作或路由，以及各操作把工作交给哪个目标。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "按调用顺序描述 /recover-existing 如何校验请求并委派给 QueryJobService。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -868,41 +984,51 @@
         {
           "id": "sf-agent-operations-f1",
           "acceptedPhrases": [
-            "QueryJobController 提供 recover-existing 入口"
+            "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
               "line": 38,
-              "sourceText": "    @PostMapping(\"/recover-existing\")"
+              "sourceText": "@PostMapping(\"/recover-existing\")"
             }
           ]
         },
         {
           "id": "sf-agent-operations-f2",
           "acceptedPhrases": [
-            "recover-existing 入口委派给 QueryJobService.recoverExisting"
+            "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
           ],
           "evidence": [
             {
               "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+              "line": 42,
+              "sourceText": "token(token);"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+              "line": 43,
+              "sourceText": "scopeProtocol(request, false);"
+            },
+            {
+              "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
               "line": 44,
-              "sourceText": "        return ok(jobs.recoverExisting(request));"
+              "sourceText": "return ok(jobs.recoverExisting(request));"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "指出公开操作与它们委派的服务或图节点"
+            "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
           ]
         }
       ],
@@ -917,7 +1043,7 @@
       "difficulty": "intermediate",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析一个控制器或图工厂公开的操作及其委派目标。重点检查文件：apps/agent-runtime/app/graphs/hearing/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 Hearing graph.py 与 contracts.py，仅分析 hearing.intake.v4 的操作集合、START/条件路由，以及操作节点到 proposal 和 END 的连接。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -927,41 +1053,84 @@
         {
           "id": "sf-agent-operations-f1",
           "acceptedPhrases": [
-            "Hearing 图构造器把 validate_and_route 注册为首个路由节点"
+            "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
           ],
           "evidence": [
             {
-              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
-              "line": 39,
-              "sourceText": "        \"validate_and_route\","
+              "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+              "line": 59,
+              "sourceText": "HearingOperation.INTAKE_QUESTIONS,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+              "line": 60,
+              "sourceText": "HearingOperation.INTAKE_SYNTHESIS,"
             }
           ]
         },
         {
           "id": "sf-agent-operations-f2",
           "acceptedPhrases": [
-            "Hearing 图把 project_proposal 作为公共提案节点"
+            "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
-              "line": 52,
-              "sourceText": "    builder.add_node(\"project_proposal\", project_proposal)"
+              "line": 71,
+              "sourceText": "builder.add_edge(START, \"validate_and_route\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 72,
+              "sourceText": "builder.add_conditional_edges("
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 76,
+              "sourceText": "operation.value: ("
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 79,
+              "sourceText": "else operation.value"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 81,
+              "sourceText": "for operation in identity.operations"
+            }
+          ]
+        },
+        {
+          "id": "sf-agent-operations-f3",
+          "acceptedPhrases": [
+            "intake operation 节点连接到 project_proposal，随后连接 END"
+          ],
+          "evidence": [
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 88,
+              "sourceText": "builder.add_edge(operation.value, \"project_proposal\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 95,
+              "sourceText": "builder.add_edge(\"project_proposal\", END)"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "指出公开操作与它们委派的服务或图节点"
+            "intake operation 节点连接到 project_proposal，随后连接 END"
           ]
         }
       ],
@@ -976,7 +1145,7 @@
       "difficulty": "intermediate",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，列出该文件暴露的操作或路由，以及各操作把工作交给哪个目标。重点检查文件：apps/agent-runtime/app/graphs/hearing/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "说明 hearing.intake.v4 能接收哪些操作，以及图如何把操作路由到 proposal 终点。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -986,41 +1155,84 @@
         {
           "id": "sf-agent-operations-f1",
           "acceptedPhrases": [
-            "Hearing 图构造器把 validate_and_route 注册为首个路由节点"
+            "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
           ],
           "evidence": [
             {
-              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
-              "line": 39,
-              "sourceText": "        \"validate_and_route\","
+              "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+              "line": 59,
+              "sourceText": "HearingOperation.INTAKE_QUESTIONS,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+              "line": 60,
+              "sourceText": "HearingOperation.INTAKE_SYNTHESIS,"
             }
           ]
         },
         {
           "id": "sf-agent-operations-f2",
           "acceptedPhrases": [
-            "Hearing 图把 project_proposal 作为公共提案节点"
+            "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
-              "line": 52,
-              "sourceText": "    builder.add_node(\"project_proposal\", project_proposal)"
+              "line": 71,
+              "sourceText": "builder.add_edge(START, \"validate_and_route\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 72,
+              "sourceText": "builder.add_conditional_edges("
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 76,
+              "sourceText": "operation.value: ("
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 79,
+              "sourceText": "else operation.value"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 81,
+              "sourceText": "for operation in identity.operations"
+            }
+          ]
+        },
+        {
+          "id": "sf-agent-operations-f3",
+          "acceptedPhrases": [
+            "intake operation 节点连接到 project_proposal，随后连接 END"
+          ],
+          "evidence": [
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 88,
+              "sourceText": "builder.add_edge(operation.value, \"project_proposal\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+              "line": 95,
+              "sourceText": "builder.add_edge(\"project_proposal\", END)"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "指出公开操作与它们委派的服务或图节点"
+            "intake operation 节点连接到 project_proposal，随后连接 END"
           ]
         }
       ],
@@ -1089,15 +1301,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "控制器把创建请求交给异步 createManyAsync"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "按组件顺序描述创建、持久化和发布"
+            "创建结果在事务中写入 t_command_result"
           ]
         }
       ],
@@ -1166,15 +1378,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "控制器把创建请求交给异步 createManyAsync"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "按组件顺序描述创建、持久化和发布"
+            "创建结果在事务中写入 t_command_result"
           ]
         }
       ],
@@ -1189,7 +1401,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，追踪写入命令从入口到发布事务或 outbox 的调用链。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java、README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 CaseCommandService.accept，追踪事务内命令记录保存、outbox 保存和 delivery trigger 请求的顺序；只依据 Java 实现。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1199,59 +1411,61 @@
         {
           "id": "cc-create-publication-f1",
           "acceptedPhrases": [
-            "CaseCommandService 保存待投递的 outbox 记录"
+            "CaseCommandService.accept 在事务内执行",
+            "accept 方法带有事务边界"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
-              "line": 195,
-              "sourceText": "        outboxRepository.save(outbox);"
+              "line": 90,
+              "sourceText": "@Transactional(noRollbackFor = IdempotencyConflictException.class)"
             }
           ]
         },
         {
           "id": "cc-create-publication-f2",
           "acceptedPhrases": [
-            "outbox 保存后触发投递请求"
+            "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
-              "line": 196,
-              "sourceText": "        deliveryTrigger.deliveryRequested(outbox.getId());"
+              "line": 184,
+              "sourceText": "commandRepository.save(commandEntity);"
+            },
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 195,
+              "sourceText": "outboxRepository.save(outbox);"
             }
           ]
         },
         {
           "id": "cc-create-publication-f3",
           "acceptedPhrases": [
-            "README 描述命令先交给 Temporal 再由其调用 Python Runtime"
+            "outbox 保存后通过 deliveryRequested 发出投递请求"
           ],
           "evidence": [
             {
-              "path": "README.md",
-              "line": 205,
-              "sourceText": "    J->>T: 调度持久任务或当前执行器"
-            },
-            {
-              "path": "README.md",
-              "line": 206,
-              "sourceText": "    T->>P: 受约束的结构化请求"
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 196,
+              "sourceText": "deliveryTrigger.deliveryRequested(outbox.getId());"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService.accept 在事务内执行",
+            "accept 方法带有事务边界"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "按组件顺序描述创建、持久化和发布"
+            "outbox 保存后通过 deliveryRequested 发出投递请求"
           ]
         }
       ],
@@ -1266,7 +1480,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，入口收到命令后，按组件说明如何发布、持久化并返回接受结果。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java、README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "说明 accept 如何在事务中保存命令与 outbox，并触发后续 delivery 请求，不讨论下游 Temporal/Python 执行。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1276,59 +1490,61 @@
         {
           "id": "cc-create-publication-f1",
           "acceptedPhrases": [
-            "CaseCommandService 保存待投递的 outbox 记录"
+            "CaseCommandService.accept 在事务内执行",
+            "accept 方法带有事务边界"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
-              "line": 195,
-              "sourceText": "        outboxRepository.save(outbox);"
+              "line": 90,
+              "sourceText": "@Transactional(noRollbackFor = IdempotencyConflictException.class)"
             }
           ]
         },
         {
           "id": "cc-create-publication-f2",
           "acceptedPhrases": [
-            "outbox 保存后触发投递请求"
+            "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
-              "line": 196,
-              "sourceText": "        deliveryTrigger.deliveryRequested(outbox.getId());"
+              "line": 184,
+              "sourceText": "commandRepository.save(commandEntity);"
+            },
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 195,
+              "sourceText": "outboxRepository.save(outbox);"
             }
           ]
         },
         {
           "id": "cc-create-publication-f3",
           "acceptedPhrases": [
-            "README 描述命令先交给 Temporal 再由其调用 Python Runtime"
+            "outbox 保存后通过 deliveryRequested 发出投递请求"
           ],
           "evidence": [
             {
-              "path": "README.md",
-              "line": 205,
-              "sourceText": "    J->>T: 调度持久任务或当前执行器"
-            },
-            {
-              "path": "README.md",
-              "line": 206,
-              "sourceText": "    T->>P: 受约束的结构化请求"
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 196,
+              "sourceText": "deliveryTrigger.deliveryRequested(outbox.getId());"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService.accept 在事务内执行",
+            "accept 方法带有事务边界"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "按组件顺序描述创建、持久化和发布"
+            "outbox 保存后通过 deliveryRequested 发出投递请求"
           ]
         }
       ],
@@ -1343,7 +1559,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，追踪后台工作从定时唤醒或 Workflow 启动到执行器的链路。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobScheduler.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "追踪 RiskAnalysisJobScheduler 的定时唤醒、Worker 认领持久任务以及调用风险图执行器的源码链路。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1379,28 +1595,51 @@
         {
           "id": "cc-risk-job-lifecycle-f3",
           "acceptedPhrases": [
-            "Worker 认领任务后调用风险图执行器"
+            "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 140,
+              "sourceText": "jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 141,
+              "sourceText": "if (claimed.isEmpty()) {"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 142,
+              "sourceText": "return false;"
+            }
+          ]
+        },
+        {
+          "id": "cc-risk-job-lifecycle-f4",
+          "acceptedPhrases": [
+            "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
               "line": 149,
-              "sourceText": "                graphExecutor.execute(graphRequest(job));"
+              "sourceText": "graphExecutor.execute(graphRequest(job));"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "调度器按配置的固定延迟调用 runNextJob"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从调度或启动入口追踪到执行器"
+            "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute"
           ]
         }
       ],
@@ -1415,7 +1654,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，没有待处理任务或首次 Workflow 启动时，按每层组件说明调用边界。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobScheduler.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "说明 scheduler 如何进入 Worker，Worker 如何取得任务并调用 graphExecutor。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1451,28 +1690,51 @@
         {
           "id": "cc-risk-job-lifecycle-f3",
           "acceptedPhrases": [
-            "Worker 认领任务后调用风险图执行器"
+            "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 140,
+              "sourceText": "jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 141,
+              "sourceText": "if (claimed.isEmpty()) {"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 142,
+              "sourceText": "return false;"
+            }
+          ]
+        },
+        {
+          "id": "cc-risk-job-lifecycle-f4",
+          "acceptedPhrases": [
+            "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
               "line": 149,
-              "sourceText": "                graphExecutor.execute(graphRequest(job));"
+              "sourceText": "graphExecutor.execute(graphRequest(job));"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "调度器按配置的固定延迟调用 runNextJob"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从调度或启动入口追踪到执行器"
+            "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute"
           ]
         }
       ],
@@ -1487,7 +1749,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，追踪后台工作从定时唤醒或 Workflow 启动到执行器的链路。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/TemporalAgentRunV2WorkflowLauncher.java、README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 TemporalAgentRunV2WorkflowLauncher 实现及 README 架构图，说明首次 AgentRun 的 Workflow 启动调用，以及文档所述 Temporal 到 Python Runtime 的组件交互；把 README 标为架构文档证据。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1523,15 +1785,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "首次 AgentRun 通过 Temporal WorkflowClient.start 启动 Workflow"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从调度或启动入口追踪到执行器"
+            "README 描述 Temporal 将受约束的结构化请求发送到 Python Runtime"
           ]
         }
       ],
@@ -1546,7 +1808,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，没有待处理任务或首次 Workflow 启动时，按每层组件说明调用边界。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/TemporalAgentRunV2WorkflowLauncher.java、README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "指出代码中的 WorkflowClient.start 启动点，以及 README 架构图中 Temporal 向 Python Runtime 发送结构化请求的描述。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1582,15 +1844,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "首次 AgentRun 通过 Temporal WorkflowClient.start 启动 Workflow"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从调度或启动入口追踪到执行器"
+            "README 描述 Temporal 将受约束的结构化请求发送到 Python Runtime"
           ]
         }
       ],
@@ -1654,15 +1916,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "跳转控制器通过 routes.resolveGuarded 查询受保护路由"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "覆盖解析、策略或评估结果的跨组件路径"
+            "策略结果交给 RiskEvaluator 计算访问决策"
           ]
         }
       ],
@@ -1726,15 +1988,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "跳转控制器通过 routes.resolveGuarded 查询受保护路由"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "覆盖解析、策略或评估结果的跨组件路径"
+            "策略结果交给 RiskEvaluator 计算访问决策"
           ]
         }
       ],
@@ -1749,7 +2011,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，追踪系统从输入解析进入策略决策或图评估的链路。重点检查文件：apps/agent-runtime/app/graphs/evidence/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 AfterSale Evidence graph.py，说明工作流如何从授权/manifest 校验进入 wave 分派，经过评估校验与 keyed fan-in，再到 coverage gate、提案和终止检查点。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1759,54 +2021,89 @@
         {
           "id": "cc-redirect-policy-f1",
           "acceptedPhrases": [
-            "Evidence 图先规划确定性批次，再分派并行 wave"
+            "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
-              "line": 84,
-              "sourceText": "    builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)"
+              "line": 79,
+              "sourceText": "builder.add_edge(START, \"authorize_registration_and_manifest\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 82,
+              "sourceText": "\"plan_next_deterministic_wave\","
             }
           ]
         },
         {
           "id": "cc-redirect-policy-f2",
           "acceptedPhrases": [
-            "每条证据评估结果经过 validate_item_assessment 和 keyed_fan_in"
+            "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 84,
+              "sourceText": "builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
               "line": 85,
-              "sourceText": "    builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")"
+              "sourceText": "builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 86,
+              "sourceText": "builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 87,
+              "sourceText": "builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)"
             }
           ]
         },
         {
           "id": "cc-redirect-policy-f3",
           "acceptedPhrases": [
-            "完成覆盖检查后才构建矩阵和评审提案"
+            "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
-              "line": 70,
-              "sourceText": "        \"build_matrix_and_review_proposal\","
+              "line": 89,
+              "sourceText": "\"require_complete_valid_coverage\","
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 90,
+              "sourceText": "\"build_matrix_and_review_proposal\","
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 96,
+              "sourceText": "builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 97,
+              "sourceText": "builder.add_edge(\"checkpoint_terminal\", END)"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "覆盖解析、策略或评估结果的跨组件路径"
+            "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
           ]
         }
       ],
@@ -1821,7 +2118,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，从路由结果追踪到业务决策或图评估提案的步骤。重点检查文件：apps/agent-runtime/app/graphs/evidence/graph.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "沿 Evidence graph 节点连接说明评估 wave、结果 fan-in、完整性检查与提案终点。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1831,54 +2128,89 @@
         {
           "id": "cc-redirect-policy-f1",
           "acceptedPhrases": [
-            "Evidence 图先规划确定性批次，再分派并行 wave"
+            "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
-              "line": 84,
-              "sourceText": "    builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)"
+              "line": 79,
+              "sourceText": "builder.add_edge(START, \"authorize_registration_and_manifest\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 82,
+              "sourceText": "\"plan_next_deterministic_wave\","
             }
           ]
         },
         {
           "id": "cc-redirect-policy-f2",
           "acceptedPhrases": [
-            "每条证据评估结果经过 validate_item_assessment 和 keyed_fan_in"
+            "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 84,
+              "sourceText": "builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
               "line": 85,
-              "sourceText": "    builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")"
+              "sourceText": "builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 86,
+              "sourceText": "builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 87,
+              "sourceText": "builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)"
             }
           ]
         },
         {
           "id": "cc-redirect-policy-f3",
           "acceptedPhrases": [
-            "完成覆盖检查后才构建矩阵和评审提案"
+            "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
-              "line": 70,
-              "sourceText": "        \"build_matrix_and_review_proposal\","
+              "line": 89,
+              "sourceText": "\"require_complete_valid_coverage\","
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 90,
+              "sourceText": "\"build_matrix_and_review_proposal\","
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 96,
+              "sourceText": "builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")"
+            },
+            {
+              "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+              "line": 97,
+              "sourceText": "builder.add_edge(\"checkpoint_terminal\", END)"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "覆盖解析、策略或评估结果的跨组件路径"
+            "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
           ]
         }
       ],
@@ -1893,7 +2225,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，追踪 Agent 检查点从接口到持久存储再到恢复读取的链路。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 GraphCheckpointStore 与 JdbcGraphCheckpointStore，说明存储接口提供的操作，以及 loadLatest 如何按身份选择最新检查点；不扩展到运行时调用方。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -1921,23 +2253,23 @@
         {
           "id": "cc-agent-state-publication-f2",
           "acceptedPhrases": [
-            "JDBC Store 按 thread、graph name 和 graph version 查询最新检查点"
+            "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 33,
-              "sourceText": "                        where thread_id = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 34,
-              "sourceText": "                          and graph_name = ?"
+              "line": 85,
+              "sourceText": "and graph_name = ?"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 35,
-              "sourceText": "                          and graph_version = ?"
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         },
@@ -1957,15 +2289,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明状态写入和恢复读取的边界"
+            "检查点查询按版本和更新时间降序取一条"
           ]
         }
       ],
@@ -1980,7 +2312,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，进程重启后需要找回同一图版本的最新状态，说明保存与读取的键。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "按接口声明、JDBC 查询条件和排序说明检查点读取边界。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2008,23 +2340,23 @@
         {
           "id": "cc-agent-state-publication-f2",
           "acceptedPhrases": [
-            "JDBC Store 按 thread、graph name 和 graph version 查询最新检查点"
+            "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 33,
-              "sourceText": "                        where thread_id = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 34,
-              "sourceText": "                          and graph_name = ?"
+              "line": 85,
+              "sourceText": "and graph_name = ?"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 35,
-              "sourceText": "                          and graph_version = ?"
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         },
@@ -2044,15 +2376,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明状态写入和恢复读取的边界"
+            "检查点查询按版本和更新时间降序取一条"
           ]
         }
       ],
@@ -2067,7 +2399,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，追踪 Agent 检查点从接口到持久存储再到恢复读取的链路。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py、apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 compiled_executor.py 和 checkpoint.py，说明运行时如何读取图状态、写入终态状态，以及 saver 在读取检查点前校验当前 fence。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2116,15 +2448,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "编译图执行器从 saver 绑定的图配置中读取检查点状态"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明状态写入和恢复读取的边界"
+            "FencedPostgresSaver 读取检查点前先从配置验证 fence"
           ]
         }
       ],
@@ -2139,7 +2471,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，进程重启后需要找回同一图版本的最新状态，说明保存与读取的键。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py、apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "分别追踪 aget_state、aupdate_state 和 fence 校验这三个源码位置。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2188,15 +2520,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "编译图执行器从 saver 绑定的图配置中读取检查点状态"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明状态写入和恢复读取的边界"
+            "FencedPostgresSaver 读取检查点前先从配置验证 fence"
           ]
         }
       ],
@@ -2211,7 +2543,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，概括本项目的入口、业务控制、Agent 执行和持久化服务边界。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 ShortLink README 架构表说明接入/跳转层、业务与智能服务层、数据/外部能力层职责，并举出 Redirect 模块职责。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2221,13 +2553,23 @@
         {
           "id": "ar-service-boundaries-f1",
           "acceptedPhrases": [
-            "ShortLink 分为入口跳转、业务智能、统计服务和数据外部能力层"
+            "README 将接入跳转、业务智能和数据外部能力分为不同层"
           ],
           "evidence": [
             {
               "path": "README.md",
               "line": 150,
               "sourceText": "| 接入与跳转层 | APISIX、Redirect | 统一公网边界、缓存解析、策略执行与 302 响应 |"
+            },
+            {
+              "path": "README.md",
+              "line": 151,
+              "sourceText": "| 业务与智能服务层 | Command、Admin、Agent Service | 业务事实、账号与授权、管理适配、Graph、画像与审核 |"
+            },
+            {
+              "path": "README.md",
+              "line": 153,
+              "sourceText": "| 数据与外部能力 | 业务/统计控制/Agent MySQL、Redis、Kafka、ClickHouse、对象存储、LLM | 独立数据职责、事件传输、查询存储与模型推理 |"
             }
           ]
         },
@@ -2247,15 +2589,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "README 将接入跳转、业务智能和数据外部能力分为不同层"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明服务职责和状态归属"
+            "ShortLink Redirect 模块负责独立跳转、缓存和策略执行"
           ]
         }
       ],
@@ -2270,7 +2612,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，从入口、业务控制、Agent 执行和持久化角度画出文字版组件图。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "总结 README 所列服务层次与 shortlink-redirect 职责，并标明这是文档描述。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2280,13 +2622,23 @@
         {
           "id": "ar-service-boundaries-f1",
           "acceptedPhrases": [
-            "ShortLink 分为入口跳转、业务智能、统计服务和数据外部能力层"
+            "README 将接入跳转、业务智能和数据外部能力分为不同层"
           ],
           "evidence": [
             {
               "path": "README.md",
               "line": 150,
               "sourceText": "| 接入与跳转层 | APISIX、Redirect | 统一公网边界、缓存解析、策略执行与 302 响应 |"
+            },
+            {
+              "path": "README.md",
+              "line": 151,
+              "sourceText": "| 业务与智能服务层 | Command、Admin、Agent Service | 业务事实、账号与授权、管理适配、Graph、画像与审核 |"
+            },
+            {
+              "path": "README.md",
+              "line": 153,
+              "sourceText": "| 数据与外部能力 | 业务/统计控制/Agent MySQL、Redis、Kafka、ClickHouse、对象存储、LLM | 独立数据职责、事件传输、查询存储与模型推理 |"
             }
           ]
         },
@@ -2306,15 +2658,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "README 将接入跳转、业务智能和数据外部能力分为不同层"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明服务职责和状态归属"
+            "ShortLink Redirect 模块负责独立跳转、缓存和策略执行"
           ]
         }
       ],
@@ -2329,7 +2681,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，概括本项目的入口、业务控制、Agent 执行和持久化服务边界。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 README 职责表比较 java-api-service、java-control-worker、java-agent-worker，并说明正式领域事实的存储归属；标注架构文档证据。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2361,19 +2713,45 @@
               "sourceText": "| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |"
             }
           ]
+        },
+        {
+          "id": "ar-service-boundaries-f3",
+          "acceptedPhrases": [
+            "README 将正式领域事实的权威写入归属为 Java 与 Domain PostgreSQL"
+          ],
+          "evidence": [
+            {
+              "path": "README.md",
+              "line": 223,
+              "sourceText": "| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |"
+            }
+          ]
+        },
+        {
+          "id": "ar-service-boundaries-f4",
+          "acceptedPhrases": [
+            "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker"
+          ],
+          "evidence": [
+            {
+              "path": "README.md",
+              "line": 240,
+              "sourceText": "| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale 的 java-api-service 负责 HTTP、权限校验、命令接收、查询和 SSE"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明服务职责和状态归属"
+            "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker"
           ]
         }
       ],
@@ -2388,7 +2766,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，从入口、业务控制、Agent 执行和持久化角度画出文字版组件图。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "依据 README 概括 API、控制、Agent 执行及领域数据边界。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2420,19 +2798,45 @@
               "sourceText": "| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |"
             }
           ]
+        },
+        {
+          "id": "ar-service-boundaries-f3",
+          "acceptedPhrases": [
+            "README 将正式领域事实的权威写入归属为 Java 与 Domain PostgreSQL"
+          ],
+          "evidence": [
+            {
+              "path": "README.md",
+              "line": 223,
+              "sourceText": "| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |"
+            }
+          ]
+        },
+        {
+          "id": "ar-service-boundaries-f4",
+          "acceptedPhrases": [
+            "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker"
+          ],
+          "evidence": [
+            {
+              "path": "README.md",
+              "line": 240,
+              "sourceText": "| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale 的 java-api-service 负责 HTTP、权限校验、命令接收、查询和 SSE"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "分别说明服务职责和状态归属"
+            "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker"
           ]
         }
       ],
@@ -2447,7 +2851,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析本项目的流程控制平面和 Agent 执行平面如何隔离。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 ShortLink README 模块表概括 agent-service 与 shortlink-command 的职责边界；只陈述文档职责，不推断故障隔离效果。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2483,15 +2887,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink Agent Service 承担 Harness、Graph、Tools、画像、审核和 Checkpoint"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明职责拆分以及故障隔离效果"
+            "ShortLink Command 模块负责分组、创建、生命周期、授权和 Outbox"
           ]
         }
       ],
@@ -2506,7 +2910,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，模型变慢时，解释哪些控制职责仍可由独立 Worker 承担。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "对照 README 的 agent-service 和 shortlink-command 两行说明职责。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2542,15 +2946,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink Agent Service 承担 Harness、Graph、Tools、画像、审核和 Checkpoint"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明职责拆分以及故障隔离效果"
+            "ShortLink Command 模块负责分组、创建、生命周期、授权和 Outbox"
           ]
         }
       ],
@@ -2565,7 +2969,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析本项目的流程控制平面和 Agent 执行平面如何隔离。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 AfterSale README 说明 java-control-worker 与 java-agent-worker 的职责，以及文档声明的 Provider 故障隔离效果；标注为架构设计说明。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2601,15 +3005,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "java-control-worker 负责 Case/Room Workflow、Timer、Activity 和恢复协调"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明职责拆分以及故障隔离效果"
+            "java-agent-worker 隔离 AgentRun 与模型 Activity 的执行容量"
           ]
         }
       ],
@@ -2624,7 +3028,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，模型变慢时，解释哪些控制职责仍可由独立 Worker 承担。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "比较 README 中两个 Worker 的职责及对模型故障/队列隔离的描述。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2660,15 +3064,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "java-control-worker 负责 Case/Room Workflow、Timer、Activity 和恢复协调"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明职责拆分以及故障隔离效果"
+            "java-agent-worker 隔离 AgentRun 与模型 Activity 的执行容量"
           ]
         }
       ],
@@ -2683,7 +3087,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析当前仓库的 Agent 图运行时和状态持久化拓扑。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/MysqlGraphSaverConfiguration.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "分析 MysqlGraphSaverConfiguration 如何配置 ShortLink Agent checkpoint saver：构建器、DataSource 和建表策略。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2724,15 +3128,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 使用 MysqlSaver 配置原生 Agent graph checkpoint 存储"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图的职责分组、路由和持久化关系"
+            "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表"
           ]
         }
       ],
@@ -2747,7 +3151,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，说明图执行节点或运行时与 checkpoint 存储在整体架构中的位置。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/MysqlGraphSaverConfiguration.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "仅说明此配置类选择的 saver、数据源和表创建选项，不要求概括 Agent Graph 路由。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2788,15 +3192,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 使用 MysqlSaver 配置原生 Agent graph checkpoint 存储"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图的职责分组、路由和持久化关系"
+            "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表"
           ]
         }
       ],
@@ -2811,7 +3215,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析当前仓库的 Agent 图运行时和状态持久化拓扑。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 README 的 Hearing graph 列表与说明，概括 hearing.intake.v1 职责及拓扑类型/未知路由策略；明确这是文档证据。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2834,7 +3238,7 @@
         {
           "id": "ar-agent-topology-f2",
           "acceptedPhrases": [
-            "每个 Hearing 拓扑是显式 typed StateGraph，未知路由失败关闭"
+            "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭"
           ],
           "evidence": [
             {
@@ -2847,15 +3251,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Hearing 的 intake 图负责 intake questions 与 intake synthesis"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图的职责分组、路由和持久化关系"
+            "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭"
           ]
         }
       ],
@@ -2870,7 +3274,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，说明图执行节点或运行时与 checkpoint 存储在整体架构中的位置。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "复述 README 对 Hearing intake 图职责和拓扑共性的说明，不推断持久化实现。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2893,7 +3297,7 @@
         {
           "id": "ar-agent-topology-f2",
           "acceptedPhrases": [
-            "每个 Hearing 拓扑是显式 typed StateGraph，未知路由失败关闭"
+            "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭"
           ],
           "evidence": [
             {
@@ -2906,15 +3310,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Hearing 的 intake 图负责 intake questions 与 intake synthesis"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图的职责分组、路由和持久化关系"
+            "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭"
           ]
         }
       ],
@@ -2929,7 +3333,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析系统如何避免多个组件同时成为业务状态真相。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 ShortLink README 说明 Agent Graph 部署位置，以及业务、统计控制和 Agent MySQL schema 职责边界；不讨论 Redis/cache 或 graph state 运行时行为。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2939,7 +3343,7 @@
         {
           "id": "ar-authoritative-state-f1",
           "acceptedPhrases": [
-            "ShortLink 的业务、统计控制和 Agent MySQL schema 承担不同职责"
+            "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部"
           ],
           "evidence": [
             {
@@ -2952,7 +3356,7 @@
         {
           "id": "ar-authoritative-state-f2",
           "acceptedPhrases": [
-            "统计任务租约和归档进度不写入 ShortLink 业务库"
+            "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库"
           ],
           "evidence": [
             {
@@ -2965,15 +3369,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出正式事实、图状态和缓存的权威边界"
+            "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库"
           ]
         }
       ],
@@ -2988,7 +3392,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分别判断正式业务事实、执行状态和缓存的权威边界。重点检查文件：README.md。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "依据 README 中 MySQL schema 职责边界和 Agent Graph 部署描述作答。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -2998,7 +3402,7 @@
         {
           "id": "ar-authoritative-state-f1",
           "acceptedPhrases": [
-            "ShortLink 的业务、统计控制和 Agent MySQL schema 承担不同职责"
+            "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部"
           ],
           "evidence": [
             {
@@ -3011,7 +3415,7 @@
         {
           "id": "ar-authoritative-state-f2",
           "acceptedPhrases": [
-            "统计任务租约和归档进度不写入 ShortLink 业务库"
+            "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库"
           ],
           "evidence": [
             {
@@ -3024,15 +3428,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出正式事实、图状态和缓存的权威边界"
+            "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库"
           ]
         }
       ],
@@ -3096,15 +3500,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "正式领域事实由 Java 和 Domain PostgreSQL 权威写入"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出正式事实、图状态和缓存的权威边界"
+            "Python 只提交 proposal，不拥有正式领域写权限"
           ]
         }
       ],
@@ -3168,15 +3572,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "正式领域事实由 Java 和 Domain PostgreSQL 权威写入"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出正式事实、图状态和缓存的权威边界"
+            "Python 只提交 proposal，不拥有正式领域写权限"
           ]
         }
       ],
@@ -3227,15 +3631,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "短链服务先查询同一请求标识的历史创建结果"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "给出重放条件及拒绝不一致重试的证据"
+            "请求摘要不同会抛出 Request ID 已用于其他输入的冲突"
           ]
         }
       ],
@@ -3286,15 +3690,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "短链服务先查询同一请求标识的历史创建结果"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "给出重放条件及拒绝不一致重试的证据"
+            "请求摘要不同会抛出 Request ID 已用于其他输入的冲突"
           ]
         }
       ],
@@ -3309,7 +3713,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，定位重复命令为何返回旧结果或产生冲突。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 CaseCommandService，说明既有 commandId 如何进入 replayOrReject、相同 request hash 如何返回既有 acceptance、不同 hash 如何抛冲突；不推断服务重启语义。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3351,19 +3755,37 @@
               "sourceText": "                true);"
             }
           ]
+        },
+        {
+          "id": "md-idempotency-replay-f3",
+          "acceptedPhrases": [
+            "不同 request hash 会抛出 IdempotencyConflictException"
+          ],
+          "evidence": [
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 244,
+              "sourceText": "throw new IdempotencyConflictException("
+            },
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 245,
+              "sourceText": "\"command id is already bound to a different authorized request\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "案件命令通过 findByTenantSurrogateAndCommandId 查询既有记录"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "给出重放条件及拒绝不一致重试的证据"
+            "不同 request hash 会抛出 IdempotencyConflictException"
           ]
         }
       ],
@@ -3378,7 +3800,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，相同 id 重试应复用结果，但若请求内容变化则必须说明冲突点。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "解释重复 commandId 查询、相同请求重放和不一致请求拒绝条件。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3420,19 +3842,37 @@
               "sourceText": "                true);"
             }
           ]
+        },
+        {
+          "id": "md-idempotency-replay-f3",
+          "acceptedPhrases": [
+            "不同 request hash 会抛出 IdempotencyConflictException"
+          ],
+          "evidence": [
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 244,
+              "sourceText": "throw new IdempotencyConflictException("
+            },
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 245,
+              "sourceText": "\"command id is already bound to a different authorized request\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "案件命令通过 findByTenantSurrogateAndCommandId 查询既有记录"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "给出重放条件及拒绝不一致重试的证据"
+            "不同 request hash 会抛出 IdempotencyConflictException"
           ]
         }
       ],
@@ -3479,19 +3919,32 @@
               "sourceText": "                q.expectedVersion(),"
             }
           ]
+        },
+        {
+          "id": "md-version-conflict-f3",
+          "acceptedPhrases": [
+            "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+              "line": 440,
+              "sourceText": "if (old.version() != expectedVersion) conflict(\"Route changed\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "短链 update 接口要求调用方提供 expectedVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明冲突发生点、返回原因和版本依据"
+            "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突"
           ]
         }
       ],
@@ -3538,19 +3991,32 @@
               "sourceText": "                q.expectedVersion(),"
             }
           ]
+        },
+        {
+          "id": "md-version-conflict-f3",
+          "acceptedPhrases": [
+            "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突"
+          ],
+          "evidence": [
+            {
+              "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+              "line": 440,
+              "sourceText": "if (old.version() != expectedVersion) conflict(\"Route changed\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "短链 update 接口要求调用方提供 expectedVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明冲突发生点、返回原因和版本依据"
+            "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突"
           ]
         }
       ],
@@ -3601,15 +4067,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService 遇到流程 revision 已被活动命令占用时返回状态冲突"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明冲突发生点、返回原因和版本依据"
+            "revision 保留冲突由 OptimisticLockingFailureException 分支捕获"
           ]
         }
       ],
@@ -3660,15 +4126,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService 遇到流程 revision 已被活动命令占用时返回状态冲突"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明冲突发生点、返回原因和版本依据"
+            "revision 保留冲突由 OptimisticLockingFailureException 分支捕获"
           ]
         }
       ],
@@ -3683,7 +4149,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，诊断后台任务失败后如何记录重试和恢复。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "诊断 RiskAnalysisJob 失败重试策略：Worker 的 claim budget 与 failure 记录、Repository 可再次认领状态/时间、指数退避和预算耗尽终态。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3693,41 +4159,97 @@
         {
           "id": "md-worker-retry-f1",
           "acceptedPhrases": [
-            "短链 Worker 在图执行异常时向仓储记录失败"
+            "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
               "line": 169,
-              "sourceText": "                        jobRepository.recordFailure("
+              "sourceText": "jobRepository.recordFailure("
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 174,
+              "sourceText": "maxAttempts,"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 176,
+              "sourceText": "failureTime.plus(retryBackoff(job.attemptCount())),"
             }
           ]
         },
         {
           "id": "md-worker-retry-f2",
           "acceptedPhrases": [
-            "下一次执行时间由当前失败时间加 retryBackoff 决定"
+            "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
-              "line": 176,
-              "sourceText": "                                failureTime.plus(retryBackoff(job.attemptCount())),"
+              "line": 248,
+              "sourceText": "long multiplier = 1L << Math.min(30, Math.max(0, attemptCount - 1));"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 255,
+              "sourceText": "return calculated.compareTo(maxBackoff) > 0 ? maxBackoff : calculated;"
+            }
+          ]
+        },
+        {
+          "id": "md-worker-retry-f3",
+          "acceptedPhrases": [
+            "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 139,
+              "sourceText": "and job.attempt_count < ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 142,
+              "sourceText": "or (job.status = ? and job.next_retry_time <= ?)"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 143,
+              "sourceText": "or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))"
+            }
+          ]
+        },
+        {
+          "id": "md-worker-retry-f4",
+          "acceptedPhrases": [
+            "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 303,
+              "sourceText": "RiskAnalysisJobStatus nextStatus = expectedAttemptCount >= safeMaxAttempts"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 305,
+              "sourceText": ": RiskAnalysisJobStatus.RETRY_WAIT;"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分失败记录、重试预算和恢复决策"
+            "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
           ]
         }
       ],
@@ -3742,7 +4264,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，图执行抛出 RuntimeException 时，判断任务是否还能重试以及何时再次可执行。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "结合 Worker 与 JdbcRiskAnalysisJobRepository，说明可重认领条件、失败后 RETRY_WAIT/FAILED 判定及 backoff。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3752,41 +4274,97 @@
         {
           "id": "md-worker-retry-f1",
           "acceptedPhrases": [
-            "短链 Worker 在图执行异常时向仓储记录失败"
+            "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
               "line": 169,
-              "sourceText": "                        jobRepository.recordFailure("
+              "sourceText": "jobRepository.recordFailure("
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 174,
+              "sourceText": "maxAttempts,"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 176,
+              "sourceText": "failureTime.plus(retryBackoff(job.attemptCount())),"
             }
           ]
         },
         {
           "id": "md-worker-retry-f2",
           "acceptedPhrases": [
-            "下一次执行时间由当前失败时间加 retryBackoff 决定"
+            "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
-              "line": 176,
-              "sourceText": "                                failureTime.plus(retryBackoff(job.attemptCount())),"
+              "line": 248,
+              "sourceText": "long multiplier = 1L << Math.min(30, Math.max(0, attemptCount - 1));"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+              "line": 255,
+              "sourceText": "return calculated.compareTo(maxBackoff) > 0 ? maxBackoff : calculated;"
+            }
+          ]
+        },
+        {
+          "id": "md-worker-retry-f3",
+          "acceptedPhrases": [
+            "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 139,
+              "sourceText": "and job.attempt_count < ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 142,
+              "sourceText": "or (job.status = ? and job.next_retry_time <= ?)"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 143,
+              "sourceText": "or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))"
+            }
+          ]
+        },
+        {
+          "id": "md-worker-retry-f4",
+          "acceptedPhrases": [
+            "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 303,
+              "sourceText": "RiskAnalysisJobStatus nextStatus = expectedAttemptCount >= safeMaxAttempts"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+              "line": 305,
+              "sourceText": ": RiskAnalysisJobStatus.RETRY_WAIT;"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分失败记录、重试预算和恢复决策"
+            "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
           ]
         }
       ],
@@ -3801,7 +4379,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，诊断后台任务失败后如何记录重试和恢复。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只分析 recovery.py 对 REGISTERED command 的重试预算分支：何时拒绝恢复、何时以什么 action/原因从模型调用前继续。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3834,38 +4412,48 @@
         {
           "id": "md-worker-retry-f2",
           "acceptedPhrases": [
-            "有重试预算且尚未启动 attempt 时恢复原因为 NO_MODEL_CALL_DURABLY_STARTED"
+            "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
-              "line": 112,
-              "sourceText": "        if latest_attempt is not None:"
+              "line": 111,
+              "sourceText": "if command.status is CommandStatus.REGISTERED:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
-              "line": 55,
-              "sourceText": "        should_invoke_model = self.action is RecoveryAction.RESUME_BEFORE_MODEL"
+              "line": 112,
+              "sourceText": "if latest_attempt is not None:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 114,
+              "sourceText": "if not retry_allowed:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 117,
+              "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 120,
-              "sourceText": "            reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\","
+              "sourceText": "reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分失败记录、重试预算和恢复决策"
+            "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
           ]
         }
       ],
@@ -3880,7 +4468,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，图执行抛出 RuntimeException 时，判断任务是否还能重试以及何时再次可执行。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "解释 REGISTERED 状态在 latest_attempt 与 retry_allowed 条件下的恢复判断。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3913,38 +4501,48 @@
         {
           "id": "md-worker-retry-f2",
           "acceptedPhrases": [
-            "有重试预算且尚未启动 attempt 时恢复原因为 NO_MODEL_CALL_DURABLY_STARTED"
+            "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
-              "line": 112,
-              "sourceText": "        if latest_attempt is not None:"
+              "line": 111,
+              "sourceText": "if command.status is CommandStatus.REGISTERED:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
-              "line": 55,
-              "sourceText": "        should_invoke_model = self.action is RecoveryAction.RESUME_BEFORE_MODEL"
+              "line": 112,
+              "sourceText": "if latest_attempt is not None:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 114,
+              "sourceText": "if not retry_allowed:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 117,
+              "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 120,
-              "sourceText": "            reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\","
+              "sourceText": "reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分失败记录、重试预算和恢复决策"
+            "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
           ]
         }
       ],
@@ -3959,7 +4557,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，诊断加载到了其他图版本或会话的旧检查点。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "依据 GraphCheckpointStore 与 JdbcGraphCheckpointStore 的 loadLatest 实现，说明检查点读取按哪些 thread/graph 身份字段过滤。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -3982,28 +4580,38 @@
         {
           "id": "md-checkpoint-scope-f2",
           "acceptedPhrases": [
-            "JDBC 查询按 thread_id、graph_name 和 graph_version 限定检查点"
+            "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 35,
-              "sourceText": "                          and graph_version = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 85,
+              "sourceText": "and graph_name = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 检查点读取使用 threadId、graphName 和 graphVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从恢复身份约束解释旧状态为何不能直接复用"
+            "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
           ]
         }
       ],
@@ -4018,7 +4626,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，检查点内容存在但恢复结果不对应当前图版本时，分析读取键与绑定校验。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "解释当前读取查询如何限制 thread、graph name 和 graph version。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4041,28 +4649,38 @@
         {
           "id": "md-checkpoint-scope-f2",
           "acceptedPhrases": [
-            "JDBC 查询按 thread_id、graph_name 和 graph_version 限定检查点"
+            "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 35,
-              "sourceText": "                          and graph_version = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 85,
+              "sourceText": "and graph_name = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 检查点读取使用 threadId、graphName 和 graphVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从恢复身份约束解释旧状态为何不能直接复用"
+            "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
           ]
         }
       ],
@@ -4113,15 +4731,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale checkpoint restore 会先解析当前 fence 的恢复选择"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从恢复身份约束解释旧状态为何不能直接复用"
+            "读取后的检查点身份必须与被选中的 restore identity 一致"
           ]
         }
       ],
@@ -4172,15 +4790,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale checkpoint restore 会先解析当前 fence 的恢复选择"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "从恢复身份约束解释旧状态为何不能直接复用"
+            "读取后的检查点身份必须与被选中的 restore identity 一致"
           ]
         }
       ],
@@ -4195,7 +4813,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，设计一次 Agent 进程重启后的检查点恢复说明。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 GraphCheckpoint 与 JdbcGraphCheckpointStore，说明持久模型字段、loadLatest 查询身份和最新记录排序；不推断上层重启调度。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4218,13 +4836,23 @@
         {
           "id": "lh-persisted-checkpoint-f2",
           "acceptedPhrases": [
-            "JDBC Store 的 loadLatest 用线程、图名和图版本作为查询键"
+            "loadLatest 按 thread_id、graph_name 和 graph_version 查询"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 33,
-              "sourceText": "                        where thread_id = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 85,
+              "sourceText": "and graph_name = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         },
@@ -4244,15 +4872,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 模型包含 checkpointVersion 字段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出恢复身份、最新检查点选择和缺失状态处理"
+            "恢复时优先选 checkpoint_version 和更新时间最新的记录"
           ]
         }
       ],
@@ -4267,7 +4895,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，执行中断后，从持久层查找最近一次同图同线程检查点。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只覆盖检查点数据字段、读取筛选键和 JDBC 最新记录排序。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4290,13 +4918,23 @@
         {
           "id": "lh-persisted-checkpoint-f2",
           "acceptedPhrases": [
-            "JDBC Store 的 loadLatest 用线程、图名和图版本作为查询键"
+            "loadLatest 按 thread_id、graph_name 和 graph_version 查询"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 33,
-              "sourceText": "                        where thread_id = ?"
+              "line": 84,
+              "sourceText": "where thread_id = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 85,
+              "sourceText": "and graph_name = ?"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 86,
+              "sourceText": "and graph_version = ?"
             }
           ]
         },
@@ -4316,15 +4954,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 模型包含 checkpointVersion 字段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出恢复身份、最新检查点选择和缺失状态处理"
+            "恢复时优先选 checkpoint_version 和更新时间最新的记录"
           ]
         }
       ],
@@ -4339,7 +4977,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，设计一次 Agent 进程重启后的检查点恢复说明。重点检查文件：apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 FencedPostgresSaver 的代码说明恢复选择、权威恢复记录缺失对应检查点时的处理；不推断进程重启触发机制。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4375,15 +5013,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "FencedPostgresSaver 从当前 fence 选择可恢复检查点"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出恢复身份、最新检查点选择和缺失状态处理"
+            "有权威 restore 记录但找不到检查点时抛出 GraphBindingError"
           ]
         }
       ],
@@ -4398,7 +5036,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，执行中断后，从持久层查找最近一次同图同线程检查点。重点检查文件：apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明当前 fence 如何选择恢复记录，以及缺少权威检查点时的错误行为。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4434,15 +5072,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "FencedPostgresSaver 从当前 fence 选择可恢复检查点"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "列出恢复身份、最新检查点选择和缺失状态处理"
+            "有权威 restore 记录但找不到检查点时抛出 GraphBindingError"
           ]
         }
       ],
@@ -4457,7 +5095,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析异步任务或 Agent 命令如何用持久身份复用结果并继续处理。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "仅分析 RiskAnalysisJobService 的幂等创建身份：scopeKey/jobId 如何构成、如何在 batch ownership 条件下创建并取回唯一任务。不扩展到 Worker 恢复执行。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4467,61 +5105,79 @@
         {
           "id": "lh-risk-job-resume-f1",
           "acceptedPhrases": [
-            "风险任务 scopeKey 拼接 batchId、gid、graphName 和 graphVersion"
+            "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 58,
-              "sourceText": "        String scopeKey = String.join("
+              "sourceText": "String scopeKey = String.join("
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 60,
-              "sourceText": "                safeBatchId,"
+              "sourceText": "safeBatchId,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 61,
-              "sourceText": "                safeGid,"
+              "sourceText": "safeGid,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 62,
-              "sourceText": "                scope.graphName(),"
+              "sourceText": "scope.graphName(),"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 63,
-              "sourceText": "                scope.graphVersion()"
+              "sourceText": "scope.graphVersion()"
             }
           ]
         },
         {
           "id": "lh-risk-job-resume-f2",
           "acceptedPhrases": [
-            "任务使用 repository.createIfAbsentIfBatchOwned 持久化创建"
+            "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 87,
-              "sourceText": "        boolean created = repository.createIfAbsentIfBatchOwned("
+              "sourceText": "boolean created = repository.createIfAbsentIfBatchOwned("
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+              "line": 95,
+              "sourceText": "return repository.findByUniqueKey("
+            }
+          ]
+        },
+        {
+          "id": "lh-risk-job-resume-f3",
+          "acceptedPhrases": [
+            "jobId 由固定前缀和 scopeKey 的 nameUUID 生成"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+              "line": 71,
+              "sourceText": "\"risk-job-\" + nameUuid(scopeKey),"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久任务身份、再次唤醒及恢复前置条件"
+            "jobId 由固定前缀和 scopeKey 的 nameUUID 生成"
           ]
         }
       ],
@@ -4536,7 +5192,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，任务已创建或命令已登记但本轮未完成图执行时，说明后续查询和恢复条件。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "说明 batch、gid、graph identity 如何参与幂等任务创建，以及如何取回已存在记录。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4546,61 +5202,79 @@
         {
           "id": "lh-risk-job-resume-f1",
           "acceptedPhrases": [
-            "风险任务 scopeKey 拼接 batchId、gid、graphName 和 graphVersion"
+            "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 58,
-              "sourceText": "        String scopeKey = String.join("
+              "sourceText": "String scopeKey = String.join("
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 60,
-              "sourceText": "                safeBatchId,"
+              "sourceText": "safeBatchId,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 61,
-              "sourceText": "                safeGid,"
+              "sourceText": "safeGid,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 62,
-              "sourceText": "                scope.graphName(),"
+              "sourceText": "scope.graphName(),"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 63,
-              "sourceText": "                scope.graphVersion()"
+              "sourceText": "scope.graphVersion()"
             }
           ]
         },
         {
           "id": "lh-risk-job-resume-f2",
           "acceptedPhrases": [
-            "任务使用 repository.createIfAbsentIfBatchOwned 持久化创建"
+            "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
               "line": 87,
-              "sourceText": "        boolean created = repository.createIfAbsentIfBatchOwned("
+              "sourceText": "boolean created = repository.createIfAbsentIfBatchOwned("
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+              "line": 95,
+              "sourceText": "return repository.findByUniqueKey("
+            }
+          ]
+        },
+        {
+          "id": "lh-risk-job-resume-f3",
+          "acceptedPhrases": [
+            "jobId 由固定前缀和 scopeKey 的 nameUUID 生成"
+          ],
+          "evidence": [
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+              "line": 71,
+              "sourceText": "\"risk-job-\" + nameUuid(scopeKey),"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久任务身份、再次唤醒及恢复前置条件"
+            "jobId 由固定前缀和 scopeKey 的 nameUUID 生成"
           ]
         }
       ],
@@ -4615,7 +5289,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析异步任务或 Agent 命令如何用持久身份复用结果并继续处理。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只分析 recovery.py 中 REGISTERED command 的恢复判定：允许恢复时的条件与 action，以及执行态缺少 latest_attempt 时的错误；不要求任务身份或结果复用。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4625,56 +5299,63 @@
         {
           "id": "lh-risk-job-resume-f1",
           "acceptedPhrases": [
-            "REGISTERED 命令经检查重试预算后可从模型调用前恢复"
+            "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 111,
-              "sourceText": "    if command.status is CommandStatus.REGISTERED:"
+              "sourceText": "if command.status is CommandStatus.REGISTERED:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 112,
+              "sourceText": "if latest_attempt is not None:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 114,
-              "sourceText": "        if not retry_allowed:"
+              "sourceText": "if not retry_allowed:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 117,
-              "sourceText": "            RecoveryAction.RESUME_BEFORE_MODEL,"
+              "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,"
             }
           ]
         },
         {
           "id": "lh-risk-job-resume-f2",
           "acceptedPhrases": [
-            "恢复前发现 Agent attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
+            "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+            "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 122,
-              "sourceText": "    if latest_attempt is None:"
+              "sourceText": "if latest_attempt is None:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 123,
-              "sourceText": "        raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")"
+              "sourceText": "raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久任务身份、再次唤醒及恢复前置条件"
+            "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+            "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
           ]
         }
       ],
@@ -4689,7 +5370,7 @@
       "difficulty": "advanced",
       "split": "test",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，任务已创建或命令已登记但本轮未完成图执行时，说明后续查询和恢复条件。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "按状态说明何时能在模型调用前恢复，及执行态缺少 attempt 时返回的错误。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4699,56 +5380,63 @@
         {
           "id": "lh-risk-job-resume-f1",
           "acceptedPhrases": [
-            "REGISTERED 命令经检查重试预算后可从模型调用前恢复"
+            "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 111,
-              "sourceText": "    if command.status is CommandStatus.REGISTERED:"
+              "sourceText": "if command.status is CommandStatus.REGISTERED:"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 112,
+              "sourceText": "if latest_attempt is not None:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 114,
-              "sourceText": "        if not retry_allowed:"
+              "sourceText": "if not retry_allowed:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 117,
-              "sourceText": "            RecoveryAction.RESUME_BEFORE_MODEL,"
+              "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,"
             }
           ]
         },
         {
           "id": "lh-risk-job-resume-f2",
           "acceptedPhrases": [
-            "恢复前发现 Agent attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
+            "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+            "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 122,
-              "sourceText": "    if latest_attempt is None:"
+              "sourceText": "if latest_attempt is None:"
             },
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 123,
-              "sourceText": "        raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")"
+              "sourceText": "raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久任务身份、再次唤醒及恢复前置条件"
+            "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+            "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
           ]
         }
       ],
@@ -4763,7 +5451,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析长程恢复如何维持执行身份并避免并发重复恢复。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "依据 QueryJobRuntime 的类注释和调度代码，说明本地 worker submission 被拒绝后的持久轮询恢复说明，以及 tick 周期；区分注释与可执行调度代码。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4773,7 +5461,7 @@
         {
           "id": "lh-child-workflow-restore-f1",
           "acceptedPhrases": [
-            "短链 Analytics Runtime 在本地 submission 被拒绝时允许持久轮询于重启后继续"
+            "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询"
           ],
           "evidence": [
             {
@@ -4799,15 +5487,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分首次创建与历史子流程恢复"
+            "Analytics Runtime 每秒调用 tick 继续检查任务"
           ]
         }
       ],
@@ -4822,7 +5510,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，父流程或图执行恢复后，说明当前实现如何恢复既有执行链或串行化同一 thread 的执行。重点检查文件：services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只复述 QueryJobRuntime 注释中的重启轮询行为和 fixedDelay 调度周期。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4832,7 +5520,7 @@
         {
           "id": "lh-child-workflow-restore-f1",
           "acceptedPhrases": [
-            "短链 Analytics Runtime 在本地 submission 被拒绝时允许持久轮询于重启后继续"
+            "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询"
           ],
           "evidence": [
             {
@@ -4858,15 +5546,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分首次创建与历史子流程恢复"
+            "Analytics Runtime 每秒调用 tick 继续检查任务"
           ]
         }
       ],
@@ -4881,7 +5569,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析长程恢复如何维持执行身份并避免并发重复恢复。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "分析 TargetTypedRoomCaseProcessWorkflow 声明的启动 child 与恢复 active child 两个抽象扩展点；仅描述接口契约。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4891,18 +5579,18 @@
         {
           "id": "lh-child-workflow-restore-f1",
           "acceptedPhrases": [
-            "生产 typed-room Workflow 要求实现启动 child 和恢复 child 两个操作"
+            "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
               "line": 14,
-              "sourceText": "    protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild("
+              "sourceText": "protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild("
             },
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
               "line": 18,
-              "sourceText": "    protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild("
+              "sourceText": "protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild("
             }
           ]
         },
@@ -4922,15 +5610,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分首次创建与历史子流程恢复"
+            "restore 操作以 ActiveChildDescriptor 作为已活动子流程描述"
           ]
         }
       ],
@@ -4945,7 +5633,7 @@
       "difficulty": "advanced",
       "split": "validation",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，父流程或图执行恢复后，说明当前实现如何恢复既有执行链或串行化同一 thread 的执行。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "区分 startTargetTypedRoomChild 和 restoreTargetTypedRoomChild 的职责参数，不推断具体实现细节。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -4955,18 +5643,18 @@
         {
           "id": "lh-child-workflow-restore-f1",
           "acceptedPhrases": [
-            "生产 typed-room Workflow 要求实现启动 child 和恢复 child 两个操作"
+            "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
           ],
           "evidence": [
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
               "line": 14,
-              "sourceText": "    protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild("
+              "sourceText": "protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild("
             },
             {
               "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
               "line": 18,
-              "sourceText": "    protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild("
+              "sourceText": "protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild("
             }
           ]
         },
@@ -4986,15 +5674,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分首次创建与历史子流程恢复"
+            "restore 操作以 ActiveChildDescriptor 作为已活动子流程描述"
           ]
         }
       ],
@@ -5009,7 +5697,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析长流程完成、终态检查点和重新运行请求的恢复策略。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只描述 GraphCheckpoint 持久模型保存的图名/版本、JSON state、checkpointVersion 与 status 字段；不要从字段推断恢复策略。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5019,23 +5707,28 @@
         {
           "id": "lh-recovery-policy-f1",
           "acceptedPhrases": [
-            "短链 GraphCheckpoint 记录图版本、检查点版本和状态"
+            "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+              "line": 8,
+              "sourceText": "String graphName,"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 9,
-              "sourceText": "        String graphVersion,"
+              "sourceText": "String graphVersion,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 11,
-              "sourceText": "        long checkpointVersion,"
+              "sourceText": "long checkpointVersion,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 12,
-              "sourceText": "        String status,"
+              "sourceText": "String status,"
             }
           ]
         },
@@ -5055,15 +5748,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分继续执行、返回缓存和终态对账"
+            "持久化 GraphCheckpoint 包含检查点 JSON"
           ]
         }
       ],
@@ -5078,7 +5771,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，工作进程重启后状态为 completed 或 result_checkpointed 时，说明是否重跑模型。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "列出 GraphCheckpoint 可用于后续状态检查的关键持久字段。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5088,23 +5781,28 @@
         {
           "id": "lh-recovery-policy-f1",
           "acceptedPhrases": [
-            "短链 GraphCheckpoint 记录图版本、检查点版本和状态"
+            "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+              "line": 8,
+              "sourceText": "String graphName,"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 9,
-              "sourceText": "        String graphVersion,"
+              "sourceText": "String graphVersion,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 11,
-              "sourceText": "        long checkpointVersion,"
+              "sourceText": "long checkpointVersion,"
             },
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
               "line": 12,
-              "sourceText": "        String status,"
+              "sourceText": "String status,"
             }
           ]
         },
@@ -5124,15 +5822,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分继续执行、返回缓存和终态对账"
+            "持久化 GraphCheckpoint 包含检查点 JSON"
           ]
         }
       ],
@@ -5147,7 +5845,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析长流程完成、终态检查点和重新运行请求的恢复策略。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 recovery.py 区分 COMPLETED 与 RESULT_CHECKPOINTED 的恢复动作、是否调用模型及对应原因码。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5157,41 +5855,61 @@
         {
           "id": "lh-recovery-policy-f1",
           "acceptedPhrases": [
-            "COMPLETED 命令直接返回缓存结果且不调用模型"
+            "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 78,
+              "sourceText": "RecoveryAction.RETURN_CACHED,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 79,
+              "sourceText": "invoke_model=False,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 81,
-              "sourceText": "            reason_code=\"COMMAND_ALREADY_COMPLETED\","
+              "sourceText": "reason_code=\"COMMAND_ALREADY_COMPLETED\","
             }
           ]
         },
         {
           "id": "lh-recovery-policy-f2",
           "acceptedPhrases": [
-            "RESULT_CHECKPOINTED 命令进入终态对账且不调用模型"
+            "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 92,
+              "sourceText": "RecoveryAction.RECONCILE_TERMINAL,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 93,
+              "sourceText": "invoke_model=False,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 95,
-              "sourceText": "            reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\","
+              "sourceText": "reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分继续执行、返回缓存和终态对账"
+            "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ]
         }
       ],
@@ -5206,7 +5924,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，工作进程重启后状态为 completed 或 result_checkpointed 时，说明是否重跑模型。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "说明已完成命令返回缓存结果、终态检查点走对账分支的行为和原因码。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5216,41 +5934,61 @@
         {
           "id": "lh-recovery-policy-f1",
           "acceptedPhrases": [
-            "COMPLETED 命令直接返回缓存结果且不调用模型"
+            "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 78,
+              "sourceText": "RecoveryAction.RETURN_CACHED,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 79,
+              "sourceText": "invoke_model=False,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 81,
-              "sourceText": "            reason_code=\"COMMAND_ALREADY_COMPLETED\","
+              "sourceText": "reason_code=\"COMMAND_ALREADY_COMPLETED\","
             }
           ]
         },
         {
           "id": "lh-recovery-policy-f2",
           "acceptedPhrases": [
-            "RESULT_CHECKPOINTED 命令进入终态对账且不调用模型"
+            "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 92,
+              "sourceText": "RecoveryAction.RECONCILE_TERMINAL,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 93,
+              "sourceText": "invoke_model=False,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 95,
-              "sourceText": "            reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\","
+              "sourceText": "reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\","
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "区分继续执行、返回缓存和终态对账"
+            "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ]
         }
       ],
@@ -5265,7 +6003,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，追踪业务 session 如何映射到可恢复的 Agent thread 身份。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "依据 AgentGraphThreadKeyFactory 的实现与类注释，说明 thread key 的三个输入，以及图名或图版本变化会产生独立 checkpoint chain；区分代码和注释证据。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5311,15 +6049,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明会话身份组成和跨请求隔离依据"
+            "图名或版本变化会形成不同 checkpoint chain"
           ]
         }
       ],
@@ -5334,7 +6072,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，同一业务 session 的相同图应命中同一检查点链，不同图版本应隔离。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明 thread key material 构成和注释记录的 checkpoint chain 身份规则。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5380,15 +6118,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明会话身份组成和跨请求隔离依据"
+            "图名或版本变化会形成不同 checkpoint chain"
           ]
         }
       ],
@@ -5403,7 +6141,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，追踪业务 session 如何映射到可恢复的 Agent thread 身份。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py、apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "追踪 execution.fence.thread_id 如何进入 compiled graph 配置，以及 checkpoint saver 如何用当前 fence 选择恢复状态。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5452,15 +6190,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale GraphFenceContext 将 thread_id 作为命令执行身份"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明会话身份组成和跨请求隔离依据"
+            "checkpoint saver 使用当前 fence 选择可恢复的状态"
           ]
         }
       ],
@@ -5475,7 +6213,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，同一业务 session 的相同图应命中同一检查点链，不同图版本应隔离。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py、apps/agent-runtime/app/graph_runtime/checkpoint.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "仅说明 thread_id 进入运行配置与 saver 使用 fence 选择检查点的源码关系。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5524,15 +6262,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale GraphFenceContext 将 thread_id 作为命令执行身份"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明会话身份组成和跨请求隔离依据"
+            "checkpoint saver 使用当前 fence 选择可恢复的状态"
           ]
         }
       ],
@@ -5547,7 +6285,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析检查点模型如何区分图版本和检查点版本。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 GraphCheckpoint record 说明 graphVersion、checkpointVersion 与 status 这几个字段各自存在于模型中；不延伸到版本迁移策略。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5588,15 +6326,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图版本、检查点版本或 cognitive revision 的分工"
+            "同一 GraphCheckpoint 还记录 status 用于标记检查点状态"
           ]
         }
       ],
@@ -5611,7 +6349,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，若同一 session 有多版图代码或多次执行，说明如何避免读取错误状态。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "列出 GraphCheckpoint 模型保存的图版本、检查点版本和状态字段。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5652,15 +6390,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图版本、检查点版本或 cognitive revision 的分工"
+            "同一 GraphCheckpoint 还记录 status 用于标记检查点状态"
           ]
         }
       ],
@@ -5675,7 +6413,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析检查点模型如何区分图版本和检查点版本。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 compiled_executor.py 说明终态绑定中的 cognitive_revision 与 checkpoint_id 两个字段；明确它们是终态配置字段，不声称是 graph/checkpoint schema version。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5711,15 +6449,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale 的图执行终态绑定 cognitive_revision"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图版本、检查点版本或 cognitive revision 的分工"
+            "执行器终态配置包含 checkpoint_id"
           ]
         }
       ],
@@ -5734,7 +6472,7 @@
       "difficulty": "intermediate",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，若同一 session 有多版图代码或多次执行，说明如何避免读取错误状态。重点检查文件：apps/agent-runtime/app/graph_runtime/compiled_executor.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明 AfterSale 终态配置写入 cognitive_revision 与 checkpoint_id。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5770,15 +6508,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "AfterSale 的图执行终态绑定 cognitive_revision"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明图版本、检查点版本或 cognitive revision 的分工"
+            "执行器终态配置包含 checkpoint_id"
           ]
         }
       ],
@@ -5839,15 +6577,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 将创建结果 JSON 存入 t_command_result"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明结果持久化位置及重放判定依据"
+            "重放读取 result_json 并按 List<Created> 反序列化"
           ]
         }
       ],
@@ -5908,15 +6646,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink 将创建结果 JSON 存入 t_command_result"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明结果持久化位置及重放判定依据"
+            "重放读取 result_json 并按 List<Created> 反序列化"
           ]
         }
       ],
@@ -5931,7 +6669,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，定位服务重启后重复命令如何复用持久结果。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "基于 CaseCommandService，说明重复 commandId 如何查询、相同 request hash 如何返回既有 acceptance、不同 hash 如何抛冲突；不推断服务重启语义。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -5963,19 +6701,32 @@
               "sourceText": "                CaseCommandReferenceMapper.fromEntity(existing, objectMapper),"
             }
           ]
+        },
+        {
+          "id": "md-command-replay-persisted-f3",
+          "acceptedPhrases": [
+            "不同 request hash 会抛出 IdempotencyConflictException"
+          ],
+          "evidence": [
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 245,
+              "sourceText": "\"command id is already bound to a different authorized request\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService 对已有 commandId 进入 replayOrReject"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明结果持久化位置及重放判定依据"
+            "不同 request hash 会抛出 IdempotencyConflictException"
           ]
         }
       ],
@@ -5990,7 +6741,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，服务重启后同一命令再次到达，说明从持久记录复用结果的路径。重点检查文件：apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只分析 CaseCommandService 的 commandId replay 与 mismatch rejection。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6022,19 +6773,32 @@
               "sourceText": "                CaseCommandReferenceMapper.fromEntity(existing, objectMapper),"
             }
           ]
+        },
+        {
+          "id": "md-command-replay-persisted-f3",
+          "acceptedPhrases": [
+            "不同 request hash 会抛出 IdempotencyConflictException"
+          ],
+          "evidence": [
+            {
+              "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+              "line": 245,
+              "sourceText": "\"command id is already bound to a different authorized request\");"
+            }
+          ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "CaseCommandService 对已有 commandId 进入 replayOrReject"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明结果持久化位置及重放判定依据"
+            "不同 request hash 会抛出 IdempotencyConflictException"
           ]
         }
       ],
@@ -6049,7 +6813,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析终态检查点怎样跨进程恢复而不重复调用模型。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 GraphCheckpoint 与 JdbcGraphCheckpointStore 说明 status 字段和 loadLatest 的查询排序，不推断模型是否会再次调用。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6072,28 +6836,33 @@
         {
           "id": "lh-terminal-reconcile-f2",
           "acceptedPhrases": [
-            "JDBC Store 支持按会话和图版本读取最近检查点"
+            "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 72,
-              "sourceText": "    public Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion) {"
+              "line": 87,
+              "sourceText": "order by checkpoint_version desc, update_time desc"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 88,
+              "sourceText": "limit 1"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 的状态字段用于保存检查点阶段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明终态持久化、读取和重复执行保护"
+            "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
           ]
         }
       ],
@@ -6108,7 +6877,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，系统看到已提交终态检查点时，说明结果缓存和对账行为。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java、services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明 ShortLink 检查点状态字段及其 JDBC 最新记录查询。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6131,28 +6900,33 @@
         {
           "id": "lh-terminal-reconcile-f2",
           "acceptedPhrases": [
-            "JDBC Store 支持按会话和图版本读取最近检查点"
+            "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
           ],
           "evidence": [
             {
               "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
-              "line": 72,
-              "sourceText": "    public Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion) {"
+              "line": 87,
+              "sourceText": "order by checkpoint_version desc, update_time desc"
+            },
+            {
+              "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+              "line": 88,
+              "sourceText": "limit 1"
             }
           ]
         }
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "GraphCheckpoint 的状态字段用于保存检查点阶段"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明终态持久化、读取和重复执行保护"
+            "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
           ]
         }
       ],
@@ -6167,7 +6941,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析终态检查点怎样跨进程恢复而不重复调用模型。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 recovery.py 说明 RESULT_CHECKPOINTED 的 action、invoke_model 标记和原因码。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6177,13 +6951,18 @@
         {
           "id": "lh-terminal-reconcile-f1",
           "acceptedPhrases": [
-            "RESULT_CHECKPOINTED 恢复为 RECONCILE_TERMINAL"
+            "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 92,
-              "sourceText": "            RecoveryAction.RECONCILE_TERMINAL,"
+              "sourceText": "RecoveryAction.RECONCILE_TERMINAL,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 93,
+              "sourceText": "invoke_model=False,"
             }
           ]
         },
@@ -6203,15 +6982,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明终态持久化、读取和重复执行保护"
+            "终态检查点恢复的原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ]
         }
       ],
@@ -6226,7 +7005,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，系统看到已提交终态检查点时，说明结果缓存和对账行为。重点检查文件：apps/agent-runtime/app/graph_runtime/recovery.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明终态检查点采用的恢复 action、模型调用标记及原因码。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6236,13 +7015,18 @@
         {
           "id": "lh-terminal-reconcile-f1",
           "acceptedPhrases": [
-            "RESULT_CHECKPOINTED 恢复为 RECONCILE_TERMINAL"
+            "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
           ],
           "evidence": [
             {
               "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
               "line": 92,
-              "sourceText": "            RecoveryAction.RECONCILE_TERMINAL,"
+              "sourceText": "RecoveryAction.RECONCILE_TERMINAL,"
+            },
+            {
+              "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+              "line": 93,
+              "sourceText": "invoke_model=False,"
             }
           ]
         },
@@ -6262,15 +7046,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "说明终态持久化、读取和重复执行保护"
+            "终态检查点恢复的原因码为 TERMINAL_CHECKPOINT_COMMITTED"
           ]
         }
       ],
@@ -6285,7 +7069,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，分析同一 Agent session 的检查点写入权和顺序如何保障。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphSessionExecutionCoordinator.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 GraphSessionExecutionCoordinator 说明同一进程内执行如何通过 thread key 对应的 striped ReentrantLock 串行化，以及 finally 如何释放锁；不声称跨进程互斥。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6321,15 +7105,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink GraphSessionExecutionCoordinator 为每个执行选取 thread key 对应的锁"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久上下文的并发顺序和写入权约束"
+            "执行完成或失败时 finally 释放 session 锁"
           ]
         }
       ],
@@ -6344,7 +7128,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "201fd714a55f04617d5795695690bce906491b04",
-      "prompt": "基于 ShortLink 固定提交中的真实源码，两个请求并发恢复并写入相同 Agent session 时，说明如何避免检查点链交错。重点检查文件：services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphSessionExecutionCoordinator.java。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "只说明本进程的 striped lock 获取与释放行为。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6380,15 +7164,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "ShortLink GraphSessionExecutionCoordinator 为每个执行选取 thread key 对应的锁"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久上下文的并发顺序和写入权约束"
+            "执行完成或失败时 finally 释放 session 锁"
           ]
         }
       ],
@@ -6403,7 +7187,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，分析同一 Agent session 的检查点写入权和顺序如何保障。重点检查文件：apps/agent-runtime/app/graph_runtime/checkpoint.py、apps/agent-runtime/app/graph_runtime/lease.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "根据 checkpoint.py 与 lease.py 说明同一 thread 的写入串行化，以及 fencing_token 字段；不推断不同实例锁机制。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6444,15 +7228,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "FencedPostgresSaver 对同一 thread 的写入进入 serialized thread write"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久上下文的并发顺序和写入权约束"
+            "AfterSale lease 模型使用 fencing_token 表示执行权版本"
           ]
         }
       ],
@@ -6467,7 +7251,7 @@
       "difficulty": "advanced",
       "split": "train",
       "revision": "73840ea9258010f4c74b4bc049ac8eb755ceaa28",
-      "prompt": "基于 AfterSaleFlow-Agent 固定提交中的真实源码，两个请求并发恢复并写入相同 Agent session 时，说明如何避免检查点链交错。重点检查文件：apps/agent-runtime/app/graph_runtime/checkpoint.py、apps/agent-runtime/app/graph_runtime/lease.py。请按执行顺序给出结论，只引用源码能够支持的内容。每条事实需在同一行标注证据，格式为 [仓库相对路径:行号]。",
+      "prompt": "解释代码中的 serialized thread write 和 fencing token 字段。",
       "constraints": [
         "仅依据该仓库固定提交中的源码和文档。",
         "不要将推测写成事实；每条事实的证据必须与事实位于同一答案行。",
@@ -6508,15 +7292,15 @@
       ],
       "requiredElements": [
         {
-          "id": "execution-trace",
+          "id": "primary-answer-element",
           "acceptedPhrases": [
-            "说明关键执行顺序"
+            "FencedPostgresSaver 对同一 thread 的写入进入 serialized thread write"
           ]
         },
         {
-          "id": "task-specific",
+          "id": "task-outcome-element",
           "acceptedPhrases": [
-            "解释持久上下文的并发顺序和写入权约束"
+            "AfterSale lease 模型使用 fencing_token 表示执行权版本"
           ]
         }
       ],

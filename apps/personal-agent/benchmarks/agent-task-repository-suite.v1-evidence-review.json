@@ -1,0 +1,4196 @@
+{
+  "suiteId": "agent-task-repository-suite",
+  "suiteVersion": "1.0.0",
+  "reviewMethod": "单人逐条复核：对每个去重后的 Fact/Evidence 锚点检查固定提交中的原文与相邻实现；核对事实范围和证据类型；文档证据按文档主张标记。未进行第二位标注者的独立复核。",
+  "testSplitFrozen": true,
+  "records": [
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f1",
+      "factText": "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+      "acceptedPhrases": [
+        "请求体 requestId 缺省时接口回退读取 Idempotency-Key 请求头",
+        "未提供请求体 requestId 时使用 Idempotency-Key 请求头"
+      ],
+      "evidenceId": "sf-create-endpoint-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
+      "line": 83,
+      "sourceText": "String requestId = q.requestId() == null ? r.getHeader(\"Idempotency-Key\") : q.requestId();",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-create-endpoint-01",
+        "shortlink-main-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f2",
+      "factText": "控制器把单个 Creation 放入列表后调用 createManyAsync",
+      "acceptedPhrases": [
+        "控制器把单个 Creation 放入列表后调用 createManyAsync",
+        "控制器将单个 Creation 交给 createManyAsync"
+      ],
+      "evidenceId": "sf-create-endpoint-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
+      "line": 94,
+      "sourceText": "links.createManyAsync(p, requestId, List.of(c)),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-create-endpoint-01",
+        "shortlink-main-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f1",
+      "factText": "accept 方法先校验 commandId 标识",
+      "acceptedPhrases": [
+        "accept 方法先校验 commandId 标识",
+        "accept 在后续查询前先校验 commandId"
+      ],
+      "evidenceId": "sf-create-endpoint-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 100,
+      "sourceText": "requireIdentifier(commandId, COMMAND_ID, \"commandId\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-create-endpoint-01",
+        "aftersale-flow-agent-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f2",
+      "factText": "请求摘要将租户、案件、commandId、命令和已授权 actor 绑定",
+      "acceptedPhrases": [
+        "请求摘要将租户、案件、commandId、命令和已授权 actor 绑定"
+      ],
+      "evidenceId": "sf-create-endpoint-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 111,
+      "sourceText": "            CaseCommandRequestHasher.hash(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-create-endpoint-01",
+        "aftersale-flow-agent-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f2",
+      "factText": "请求摘要将租户、案件、commandId、命令和已授权 actor 绑定",
+      "acceptedPhrases": [
+        "请求摘要将租户、案件、commandId、命令和已授权 actor 绑定"
+      ],
+      "evidenceId": "sf-create-endpoint-f2-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 112,
+      "sourceText": "                tenantSurrogate, caseId, commandId, command, actorRef);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-create-endpoint-01",
+        "aftersale-flow-agent-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f3",
+      "factText": "命令查询使用 tenantSurrogate 和 commandId 作为检索键",
+      "acceptedPhrases": [
+        "命令查询使用 tenantSurrogate 和 commandId 作为检索键"
+      ],
+      "evidenceId": "sf-create-endpoint-f3-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 115,
+      "sourceText": "            commandRepository.findByTenantSurrogateAndCommandId(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-create-endpoint-01",
+        "aftersale-flow-agent-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-create-endpoint",
+      "factId": "sf-create-endpoint-f3",
+      "factText": "命令查询使用 tenantSurrogate 和 commandId 作为检索键",
+      "acceptedPhrases": [
+        "命令查询使用 tenantSurrogate 和 commandId 作为检索键"
+      ],
+      "evidenceId": "sf-create-endpoint-f3-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 116,
+      "sourceText": "                tenantSurrogate, commandId);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-create-endpoint-01",
+        "aftersale-flow-agent-sf-create-endpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f1",
+      "factText": "批量 inline 输入要求行数在 501 到 50000 之间",
+      "acceptedPhrases": [
+        "批量 inline 输入要求行数在 501 到 50000 之间",
+        "异步 inline 批量行数须在 501 至 50000 行"
+      ],
+      "evidenceId": "sf-redirect-routing-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+      "line": 115,
+      "sourceText": "if (creations == null || creations.size() < 501 || creations.size() > 50000)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-redirect-routing-01",
+        "shortlink-main-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f2",
+      "factText": "同一个 inline job 的所有行必须属于一个 gid",
+      "acceptedPhrases": [
+        "同一个 inline job 的所有行必须属于一个 gid"
+      ],
+      "evidenceId": "sf-redirect-routing-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+      "line": 121,
+      "sourceText": "            if (creation == null || !gid.equals(creation.gid()))",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-redirect-routing-01",
+        "shortlink-main-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f0",
+      "factText": "inline 批量入口先校验 requestId 并检查调用方授权",
+      "acceptedPhrases": [
+        "inline 批量入口先校验 requestId 并检查调用方授权"
+      ],
+      "evidenceId": "sf-redirect-routing-f0-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+      "line": 113,
+      "sourceText": "requireRequestId(requestId);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-redirect-routing-01",
+        "shortlink-main-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f0",
+      "factText": "inline 批量入口先校验 requestId 并检查调用方授权",
+      "acceptedPhrases": [
+        "inline 批量入口先校验 requestId 并检查调用方授权"
+      ],
+      "evidenceId": "sf-redirect-routing-f0-e2",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/batch/BatchJobService.java",
+      "line": 114,
+      "sourceText": "auth.check(p, false);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-redirect-routing-01",
+        "shortlink-main-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f1",
+      "factText": "Intake 图从 START 连接到 authorize_and_load",
+      "acceptedPhrases": [
+        "Intake 图从 START 连接到 authorize_and_load",
+        "Intake 图的入口节点是 authorize_and_load"
+      ],
+      "evidenceId": "sf-redirect-routing-f1-e1",
+      "path": "apps/agent-runtime/app/graphs/intake/graph.py",
+      "line": 127,
+      "sourceText": "builder.add_edge(START, \"authorize_and_load\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-redirect-routing-01",
+        "aftersale-flow-agent-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-redirect-routing",
+      "factId": "sf-redirect-routing-f2",
+      "factText": "route_turn 将 replay 映射到 cached_terminal_projection",
+      "acceptedPhrases": [
+        "route_turn 将 replay 映射到 cached_terminal_projection",
+        "Intake 图的 replay 分支进入 cached_terminal_projection"
+      ],
+      "evidenceId": "sf-redirect-routing-f2-e1",
+      "path": "apps/agent-runtime/app/graphs/intake/graph.py",
+      "line": 140,
+      "sourceText": "\"replay\": \"cached_terminal_projection\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-redirect-routing-01",
+        "aftersale-flow-agent-sf-redirect-routing-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f1",
+      "factText": "Analytics QueryJobRuntime 每秒调用 tick",
+      "acceptedPhrases": [
+        "Analytics QueryJobRuntime 每秒调用 tick"
+      ],
+      "evidenceId": "sf-background-graph-f1-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 34,
+      "sourceText": "@Scheduled(fixedDelay = 1000)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-background-graph-01",
+        "shortlink-main-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f2",
+      "factText": "每次 tick 最多提交两个 worker 任务",
+      "acceptedPhrases": [
+        "每次 tick 最多提交两个 worker 任务"
+      ],
+      "evidenceId": "sf-background-graph-f2-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 36,
+      "sourceText": "for (int i = 0; i < 2; i++)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-background-graph-01",
+        "shortlink-main-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f2",
+      "factText": "每次 tick 最多提交两个 worker 任务",
+      "acceptedPhrases": [
+        "每次 tick 最多提交两个 worker 任务"
+      ],
+      "evidenceId": "sf-background-graph-f2-e2",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 38,
+      "sourceText": "workers.execute(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-background-graph-01",
+        "shortlink-main-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f3",
+      "factText": "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute",
+      "acceptedPhrases": [
+        "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
+      ],
+      "evidenceId": "sf-background-graph-f3-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 42,
+      "sourceText": "jobs.claim(owner + \":\" + Thread.currentThread().getId());",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-background-graph-01",
+        "shortlink-main-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f3",
+      "factText": "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute",
+      "acceptedPhrases": [
+        "worker 调用 jobs.claim；取得非空 lease 后才调用 jobs.execute"
+      ],
+      "evidenceId": "sf-background-graph-f3-e2",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 43,
+      "sourceText": "if (lease != null) jobs.execute(lease);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-background-graph-01",
+        "shortlink-main-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f1",
+      "factText": "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点",
+      "acceptedPhrases": [
+        "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点"
+      ],
+      "evidenceId": "sf-background-graph-f1-e1",
+      "path": "apps/agent-runtime/app/graphs/outcome/graph.py",
+      "line": 19,
+      "sourceText": "    builder.add_edge(START, \"validate_scope_packet\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-background-graph-01",
+        "aftersale-flow-agent-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f1",
+      "factText": "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点",
+      "acceptedPhrases": [
+        "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点"
+      ],
+      "evidenceId": "sf-background-graph-f1-e2",
+      "path": "apps/agent-runtime/app/graphs/outcome/graph.py",
+      "line": 20,
+      "sourceText": "    builder.add_edge(\"validate_scope_packet\", \"compose_advisory\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-background-graph-01",
+        "aftersale-flow-agent-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f1",
+      "factText": "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点",
+      "acceptedPhrases": [
+        "Outcome 图按 validate_scope_packet、compose_advisory、project_proposal 顺序连接节点"
+      ],
+      "evidenceId": "sf-background-graph-f1-e3",
+      "path": "apps/agent-runtime/app/graphs/outcome/graph.py",
+      "line": 21,
+      "sourceText": "    builder.add_edge(\"compose_advisory\", \"project_proposal\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-background-graph-01",
+        "aftersale-flow-agent-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-background-graph",
+      "factId": "sf-background-graph-f2",
+      "factText": "Outcome 图将 project_proposal 连接到 END",
+      "acceptedPhrases": [
+        "Outcome 图将 project_proposal 连接到 END"
+      ],
+      "evidenceId": "sf-background-graph-f2-e1",
+      "path": "apps/agent-runtime/app/graphs/outcome/graph.py",
+      "line": 22,
+      "sourceText": "    builder.add_edge(\"project_proposal\", END)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-background-graph-01",
+        "aftersale-flow-agent-sf-background-graph-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f1",
+      "factText": "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法",
+      "acceptedPhrases": [
+        "QueryJobController 的 POST /recover-existing 映射到 recoverExisting 方法"
+      ],
+      "evidenceId": "sf-agent-operations-f1-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+      "line": 38,
+      "sourceText": "@PostMapping(\"/recover-existing\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-agent-operations-01",
+        "shortlink-main-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting",
+      "acceptedPhrases": [
+        "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+      "line": 42,
+      "sourceText": "token(token);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-agent-operations-01",
+        "shortlink-main-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting",
+      "acceptedPhrases": [
+        "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e2",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+      "line": 43,
+      "sourceText": "scopeProtocol(request, false);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-agent-operations-01",
+        "shortlink-main-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting",
+      "acceptedPhrases": [
+        "recoverExisting 先校验 token 和 scope protocol，再调用 QueryJobService.recoverExisting"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e3",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobController.java",
+      "line": 44,
+      "sourceText": "return ok(jobs.recoverExisting(request));",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-agent-operations-01",
+        "shortlink-main-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f1",
+      "factText": "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis",
+      "acceptedPhrases": [
+        "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
+      ],
+      "evidenceId": "sf-agent-operations-f1-e1",
+      "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+      "line": 59,
+      "sourceText": "HearingOperation.INTAKE_QUESTIONS,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f1",
+      "factText": "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis",
+      "acceptedPhrases": [
+        "hearing.intake.v4 的操作集合是 intake_questions 和 intake_synthesis"
+      ],
+      "evidenceId": "sf-agent-operations-f1-e2",
+      "path": "apps/agent-runtime/app/graphs/hearing/contracts.py",
+      "line": 60,
+      "sourceText": "HearingOperation.INTAKE_SYNTHESIS,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由",
+      "acceptedPhrases": [
+        "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e1",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 71,
+      "sourceText": "builder.add_edge(START, \"validate_and_route\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由",
+      "acceptedPhrases": [
+        "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e2",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 72,
+      "sourceText": "builder.add_conditional_edges(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由",
+      "acceptedPhrases": [
+        "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e3",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 76,
+      "sourceText": "operation.value: (",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由",
+      "acceptedPhrases": [
+        "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e4",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 79,
+      "sourceText": "else operation.value",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f2",
+      "factText": "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由",
+      "acceptedPhrases": [
+        "Hearing 图从 START 进入 validate_and_route，再按 identity.operations 条件路由"
+      ],
+      "evidenceId": "sf-agent-operations-f2-e5",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 81,
+      "sourceText": "for operation in identity.operations",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f3",
+      "factText": "intake operation 节点连接到 project_proposal，随后连接 END",
+      "acceptedPhrases": [
+        "intake operation 节点连接到 project_proposal，随后连接 END"
+      ],
+      "evidenceId": "sf-agent-operations-f3-e1",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 88,
+      "sourceText": "builder.add_edge(operation.value, \"project_proposal\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-agent-operations",
+      "factId": "sf-agent-operations-f3",
+      "factText": "intake operation 节点连接到 project_proposal，随后连接 END",
+      "acceptedPhrases": [
+        "intake operation 节点连接到 project_proposal，随后连接 END"
+      ],
+      "evidenceId": "sf-agent-operations-f3-e2",
+      "path": "apps/agent-runtime/app/graphs/hearing/graph.py",
+      "line": 95,
+      "sourceText": "builder.add_edge(\"project_proposal\", END)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-agent-operations-01",
+        "aftersale-flow-agent-sf-agent-operations-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f1",
+      "factText": "控制器把创建请求交给异步 createManyAsync",
+      "acceptedPhrases": [
+        "控制器把创建请求交给异步 createManyAsync"
+      ],
+      "evidenceId": "cc-create-publication-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
+      "line": 94,
+      "sourceText": "                links.createManyAsync(p, requestId, List.of(c)),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-create-publication-01",
+        "shortlink-main-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f2",
+      "factText": "创建服务通过 publication.publish 执行准备与提交",
+      "acceptedPhrases": [
+        "创建服务通过 publication.publish 执行准备与提交"
+      ],
+      "evidenceId": "cc-create-publication-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 146,
+      "sourceText": "        return publication.publish(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-create-publication-01",
+        "shortlink-main-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f3",
+      "factText": "创建结果在事务中写入 t_command_result",
+      "acceptedPhrases": [
+        "创建结果在事务中写入 t_command_result"
+      ],
+      "evidenceId": "cc-create-publication-f3-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 174,
+      "sourceText": "                                                jdbc.update(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-create-publication-01",
+        "shortlink-main-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f3",
+      "factText": "创建结果在事务中写入 t_command_result",
+      "acceptedPhrases": [
+        "创建结果在事务中写入 t_command_result"
+      ],
+      "evidenceId": "cc-create-publication-f3-e2",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 176,
+      "sourceText": "                                                            + \" t_command_result(tenant_id,command_id,request_digest,result_json,created_at)\"",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-create-publication-01",
+        "shortlink-main-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f1",
+      "factText": "CaseCommandService.accept 在事务内执行",
+      "acceptedPhrases": [
+        "CaseCommandService.accept 在事务内执行",
+        "accept 方法带有事务边界"
+      ],
+      "evidenceId": "cc-create-publication-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 90,
+      "sourceText": "@Transactional(noRollbackFor = IdempotencyConflictException.class)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-create-publication-01",
+        "aftersale-flow-agent-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f2",
+      "factText": "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录",
+      "acceptedPhrases": [
+        "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录"
+      ],
+      "evidenceId": "cc-create-publication-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 184,
+      "sourceText": "commandRepository.save(commandEntity);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-create-publication-01",
+        "aftersale-flow-agent-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f2",
+      "factText": "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录",
+      "acceptedPhrases": [
+        "CaseCommandService 先保存 CaseCommandEntity，再保存对应 outbox 记录"
+      ],
+      "evidenceId": "cc-create-publication-f2-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 195,
+      "sourceText": "outboxRepository.save(outbox);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-create-publication-01",
+        "aftersale-flow-agent-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-create-publication",
+      "factId": "cc-create-publication-f3",
+      "factText": "outbox 保存后通过 deliveryRequested 发出投递请求",
+      "acceptedPhrases": [
+        "outbox 保存后通过 deliveryRequested 发出投递请求"
+      ],
+      "evidenceId": "cc-create-publication-f3-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 196,
+      "sourceText": "deliveryTrigger.deliveryRequested(outbox.getId());",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-create-publication-01",
+        "aftersale-flow-agent-cc-create-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f1",
+      "factText": "调度器按配置的固定延迟调用 runNextJob",
+      "acceptedPhrases": [
+        "调度器按配置的固定延迟调用 runNextJob"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobScheduler.java",
+      "line": 16,
+      "sourceText": "            fixedDelayString = \"${short-link.agent.risk.analysis.worker-interval-millis:5000}\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f2",
+      "factText": "调度器把执行交给 Worker.runNext",
+      "acceptedPhrases": [
+        "调度器把执行交给 Worker.runNext"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobScheduler.java",
+      "line": 20,
+      "sourceText": "        worker.runNext();",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f3",
+      "factText": "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false",
+      "acceptedPhrases": [
+        "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f3-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 140,
+      "sourceText": "jobRepository.claimNext(ownerToken, traceId, now, leaseDuration, maxAttempts);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f3",
+      "factText": "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false",
+      "acceptedPhrases": [
+        "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f3-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 141,
+      "sourceText": "if (claimed.isEmpty()) {",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f3",
+      "factText": "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false",
+      "acceptedPhrases": [
+        "Worker 将 maxAttempts 传给 claimNext；没有可认领任务时返回 false"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f3-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 142,
+      "sourceText": "return false;",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f4",
+      "factText": "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute",
+      "acceptedPhrases": [
+        "成功认领后 Worker 调用 SecurityRiskGraphExecutor.execute"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f4-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 149,
+      "sourceText": "graphExecutor.execute(graphRequest(job));",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-risk-job-lifecycle-01",
+        "shortlink-main-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f1",
+      "factText": "首次 AgentRun 通过 Temporal WorkflowClient.start 启动 Workflow",
+      "acceptedPhrases": [
+        "首次 AgentRun 通过 Temporal WorkflowClient.start 启动 Workflow"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/TemporalAgentRunV2WorkflowLauncher.java",
+      "line": 56,
+      "sourceText": "            WorkflowExecution execution = WorkflowClient.start(workflow::run, request);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-risk-job-lifecycle-01",
+        "aftersale-flow-agent-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-risk-job-lifecycle",
+      "factId": "cc-risk-job-lifecycle-f2",
+      "factText": "README 描述 Temporal 将受约束的结构化请求发送到 Python Runtime",
+      "acceptedPhrases": [
+        "README 描述 Temporal 将受约束的结构化请求发送到 Python Runtime"
+      ],
+      "evidenceId": "cc-risk-job-lifecycle-f2-e1",
+      "path": "README.md",
+      "line": 206,
+      "sourceText": "    T->>P: 受约束的结构化请求",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-risk-job-lifecycle-01",
+        "aftersale-flow-agent-cc-risk-job-lifecycle-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f1",
+      "factText": "跳转控制器通过 routes.resolveGuarded 查询受保护路由",
+      "acceptedPhrases": [
+        "跳转控制器通过 routes.resolveGuarded 查询受保护路由"
+      ],
+      "evidenceId": "cc-redirect-policy-f1-e1",
+      "path": "services/shortlink-redirect/src/main/java/com/jupiter/shortlink/redirect/web/RedirectController.java",
+      "line": 101,
+      "sourceText": "                        return routes.resolveGuarded(context.domain, shortUri)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-redirect-policy-01",
+        "shortlink-main-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f2",
+      "factText": "有效路由继续向 policies.resolve 查询策略",
+      "acceptedPhrases": [
+        "有效路由继续向 policies.resolve 查询策略"
+      ],
+      "evidenceId": "cc-redirect-policy-f2-e1",
+      "path": "services/shortlink-redirect/src/main/java/com/jupiter/shortlink/redirect/web/RedirectController.java",
+      "line": 130,
+      "sourceText": "        return policies.resolve(route.tenantId(), route.linkId())",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-redirect-policy-01",
+        "shortlink-main-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f3",
+      "factText": "策略结果交给 RiskEvaluator 计算访问决策",
+      "acceptedPhrases": [
+        "策略结果交给 RiskEvaluator 计算访问决策"
+      ],
+      "evidenceId": "cc-redirect-policy-f3-e1",
+      "path": "services/shortlink-redirect/src/main/java/com/jupiter/shortlink/redirect/web/RedirectController.java",
+      "line": 136,
+      "sourceText": "                                    evaluator.evaluate(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-redirect-policy-01",
+        "shortlink-main-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f1",
+      "factText": "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave",
+      "acceptedPhrases": [
+        "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
+      ],
+      "evidenceId": "cc-redirect-policy-f1-e1",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 79,
+      "sourceText": "builder.add_edge(START, \"authorize_registration_and_manifest\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f1",
+      "factText": "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave",
+      "acceptedPhrases": [
+        "Evidence graph 从 START 进入授权和 manifest 校验，再规划下一批 wave"
+      ],
+      "evidenceId": "cc-redirect-policy-f1-e2",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 82,
+      "sourceText": "\"plan_next_deterministic_wave\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f2",
+      "factText": "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in",
+      "acceptedPhrases": [
+        "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
+      ],
+      "evidenceId": "cc-redirect-policy-f2-e1",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 84,
+      "sourceText": "builder.add_conditional_edges(\"plan_next_deterministic_wave\", dispatch_wave)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f2",
+      "factText": "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in",
+      "acceptedPhrases": [
+        "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
+      ],
+      "evidenceId": "cc-redirect-policy-f2-e2",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 85,
+      "sourceText": "builder.add_edge(\"assess_evidence_item\", \"validate_item_assessment\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f2",
+      "factText": "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in",
+      "acceptedPhrases": [
+        "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
+      ],
+      "evidenceId": "cc-redirect-policy-f2-e3",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 86,
+      "sourceText": "builder.add_edge(\"validate_item_assessment\", \"keyed_fan_in\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f2",
+      "factText": "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in",
+      "acceptedPhrases": [
+        "wave 分派后评估结果依次经过 validate_item_assessment 和 keyed_fan_in"
+      ],
+      "evidenceId": "cc-redirect-policy-f2-e4",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 87,
+      "sourceText": "builder.add_conditional_edges(\"keyed_fan_in\", route_after_fan_in)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f3",
+      "factText": "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点",
+      "acceptedPhrases": [
+        "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
+      ],
+      "evidenceId": "cc-redirect-policy-f3-e1",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 89,
+      "sourceText": "\"require_complete_valid_coverage\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f3",
+      "factText": "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点",
+      "acceptedPhrases": [
+        "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
+      ],
+      "evidenceId": "cc-redirect-policy-f3-e2",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 90,
+      "sourceText": "\"build_matrix_and_review_proposal\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f3",
+      "factText": "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点",
+      "acceptedPhrases": [
+        "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
+      ],
+      "evidenceId": "cc-redirect-policy-f3-e3",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 96,
+      "sourceText": "builder.add_edge(\"project_evidence_batch_proposal\", \"checkpoint_terminal\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-redirect-policy",
+      "factId": "cc-redirect-policy-f3",
+      "factText": "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点",
+      "acceptedPhrases": [
+        "coverage 校验后依次构建评审提案、投影 proposal 并写入终止检查点"
+      ],
+      "evidenceId": "cc-redirect-policy-f3-e4",
+      "path": "apps/agent-runtime/app/graphs/evidence/graph.py",
+      "line": 97,
+      "sourceText": "builder.add_edge(\"checkpoint_terminal\", END)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-redirect-policy-01",
+        "aftersale-flow-agent-cc-redirect-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f1",
+      "factText": "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作",
+      "acceptedPhrases": [
+        "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作"
+      ],
+      "evidenceId": "cc-agent-state-publication-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java",
+      "line": 7,
+      "sourceText": "    void save(GraphCheckpoint checkpoint);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f1",
+      "factText": "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作",
+      "acceptedPhrases": [
+        "GraphCheckpointStore 暴露 save 和 loadLatest 两个持久化操作"
+      ],
+      "evidenceId": "cc-agent-state-publication-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java",
+      "line": 9,
+      "sourceText": "    Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f2",
+      "factText": "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选",
+      "acceptedPhrases": [
+        "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选"
+      ],
+      "evidenceId": "cc-agent-state-publication-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 84,
+      "sourceText": "where thread_id = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f2",
+      "factText": "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选",
+      "acceptedPhrases": [
+        "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选"
+      ],
+      "evidenceId": "cc-agent-state-publication-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 85,
+      "sourceText": "and graph_name = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f2",
+      "factText": "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选",
+      "acceptedPhrases": [
+        "loadLatest 的 JDBC 查询按 thread_id、graph_name 和 graph_version 筛选"
+      ],
+      "evidenceId": "cc-agent-state-publication-f2-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 86,
+      "sourceText": "and graph_version = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f3",
+      "factText": "检查点查询按版本和更新时间降序取一条",
+      "acceptedPhrases": [
+        "检查点查询按版本和更新时间降序取一条"
+      ],
+      "evidenceId": "cc-agent-state-publication-f3-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 87,
+      "sourceText": "                        order by checkpoint_version desc, update_time desc",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-agent-state-publication-01",
+        "shortlink-main-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f1",
+      "factText": "编译图执行器从 saver 绑定的图配置中读取检查点状态",
+      "acceptedPhrases": [
+        "编译图执行器从 saver 绑定的图配置中读取检查点状态"
+      ],
+      "evidenceId": "cc-agent-state-publication-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 226,
+      "sourceText": "        snapshot = await self._graph.aget_state(config)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-agent-state-publication-01",
+        "aftersale-flow-agent-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f2",
+      "factText": "执行器通过 aupdate_state 写入终态检查点",
+      "acceptedPhrases": [
+        "执行器通过 aupdate_state 写入终态检查点"
+      ],
+      "evidenceId": "cc-agent-state-publication-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 237,
+      "sourceText": "        saved = await self._graph.aupdate_state(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-agent-state-publication-01",
+        "aftersale-flow-agent-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-agent-state-publication",
+      "factId": "cc-agent-state-publication-f3",
+      "factText": "FencedPostgresSaver 读取检查点前先从配置验证 fence",
+      "acceptedPhrases": [
+        "FencedPostgresSaver 读取检查点前先从配置验证 fence"
+      ],
+      "evidenceId": "cc-agent-state-publication-f3-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 665,
+      "sourceText": "        fence = self._require_fence(config)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-agent-state-publication-01",
+        "aftersale-flow-agent-cc-agent-state-publication-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f1",
+      "factText": "README 将接入跳转、业务智能和数据外部能力分为不同层",
+      "acceptedPhrases": [
+        "README 将接入跳转、业务智能和数据外部能力分为不同层"
+      ],
+      "evidenceId": "ar-service-boundaries-f1-e1",
+      "path": "README.md",
+      "line": 150,
+      "sourceText": "| 接入与跳转层 | APISIX、Redirect | 统一公网边界、缓存解析、策略执行与 302 响应 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-service-boundaries-01",
+        "shortlink-main-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f1",
+      "factText": "README 将接入跳转、业务智能和数据外部能力分为不同层",
+      "acceptedPhrases": [
+        "README 将接入跳转、业务智能和数据外部能力分为不同层"
+      ],
+      "evidenceId": "ar-service-boundaries-f1-e2",
+      "path": "README.md",
+      "line": 151,
+      "sourceText": "| 业务与智能服务层 | Command、Admin、Agent Service | 业务事实、账号与授权、管理适配、Graph、画像与审核 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-service-boundaries-01",
+        "shortlink-main-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f1",
+      "factText": "README 将接入跳转、业务智能和数据外部能力分为不同层",
+      "acceptedPhrases": [
+        "README 将接入跳转、业务智能和数据外部能力分为不同层"
+      ],
+      "evidenceId": "ar-service-boundaries-f1-e3",
+      "path": "README.md",
+      "line": 153,
+      "sourceText": "| 数据与外部能力 | 业务/统计控制/Agent MySQL、Redis、Kafka、ClickHouse、对象存储、LLM | 独立数据职责、事件传输、查询存储与模型推理 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-service-boundaries-01",
+        "shortlink-main-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f2",
+      "factText": "ShortLink Redirect 模块负责独立跳转、缓存和策略执行",
+      "acceptedPhrases": [
+        "ShortLink Redirect 模块负责独立跳转、缓存和策略执行"
+      ],
+      "evidenceId": "ar-service-boundaries-f2-e1",
+      "path": "README.md",
+      "line": 164,
+      "sourceText": "| `shortlink-redirect` | `shortlink-redirect` | 独立跳转、缓存、策略执行与有界异步事件生产 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-service-boundaries-01",
+        "shortlink-main-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f1",
+      "factText": "AfterSale 的 java-api-service 负责 HTTP、权限校验、命令接收、查询和 SSE",
+      "acceptedPhrases": [
+        "AfterSale 的 java-api-service 负责 HTTP、权限校验、命令接收、查询和 SSE"
+      ],
+      "evidenceId": "ar-service-boundaries-f1-e1",
+      "path": "README.md",
+      "line": 239,
+      "sourceText": "| `java-api-service` | HTTP、身份与参与关系校验、领域事务、命令接收、查询、SSE | API 扩缩容不与长任务 Worker 绑定 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-service-boundaries-01",
+        "aftersale-flow-agent-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f2",
+      "factText": "AfterSale 的 java-agent-worker 隔离 AgentRun 和模型 Activity 容量",
+      "acceptedPhrases": [
+        "AfterSale 的 java-agent-worker 隔离 AgentRun 和模型 Activity 容量"
+      ],
+      "evidenceId": "ar-service-boundaries-f2-e1",
+      "path": "README.md",
+      "line": 241,
+      "sourceText": "| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-service-boundaries-01",
+        "aftersale-flow-agent-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f3",
+      "factText": "README 将正式领域事实的权威写入归属为 Java 与 Domain PostgreSQL",
+      "acceptedPhrases": [
+        "README 将正式领域事实的权威写入归属为 Java 与 Domain PostgreSQL"
+      ],
+      "evidenceId": "ar-service-boundaries-f3-e1",
+      "path": "README.md",
+      "line": 223,
+      "sourceText": "| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-service-boundaries-01",
+        "aftersale-flow-agent-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-service-boundaries",
+      "factId": "ar-service-boundaries-f4",
+      "factText": "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker",
+      "acceptedPhrases": [
+        "README 将 Case/Room Workflow、Timer、领域 Activity、恢复和协调职责分配给 java-control-worker"
+      ],
+      "evidenceId": "ar-service-boundaries-f4-e1",
+      "path": "README.md",
+      "line": 240,
+      "sourceText": "| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-service-boundaries-01",
+        "aftersale-flow-agent-ar-service-boundaries-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-control-planes",
+      "factId": "ar-control-planes-f1",
+      "factText": "ShortLink Agent Service 承担 Harness、Graph、Tools、画像、审核和 Checkpoint",
+      "acceptedPhrases": [
+        "ShortLink Agent Service 承担 Harness、Graph、Tools、画像、审核和 Checkpoint"
+      ],
+      "evidenceId": "ar-control-planes-f1-e1",
+      "path": "README.md",
+      "line": 166,
+      "sourceText": "| `agent-service` | `shortlink-agent-service` | Harness、两条 Graph、Tools、画像、审核与 Checkpoint |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-control-planes-01",
+        "shortlink-main-ar-control-planes-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-control-planes",
+      "factId": "ar-control-planes-f2",
+      "factText": "ShortLink Command 模块负责分组、创建、生命周期、授权和 Outbox",
+      "acceptedPhrases": [
+        "ShortLink Command 模块负责分组、创建、生命周期、授权和 Outbox"
+      ],
+      "evidenceId": "ar-control-planes-f2-e1",
+      "path": "README.md",
+      "line": 163,
+      "sourceText": "| `shortlink-command` | `shortlink-command` | 分组、创建、生命周期、批量任务、元数据、策略事实、授权与 Outbox |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-control-planes-01",
+        "shortlink-main-ar-control-planes-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-control-planes",
+      "factId": "ar-control-planes-f1",
+      "factText": "java-control-worker 负责 Case/Room Workflow、Timer、Activity 和恢复协调",
+      "acceptedPhrases": [
+        "java-control-worker 负责 Case/Room Workflow、Timer、Activity 和恢复协调"
+      ],
+      "evidenceId": "ar-control-planes-f1-e1",
+      "path": "README.md",
+      "line": 240,
+      "sourceText": "| `java-control-worker` | Case/Room Workflow、Timer、领域 Activity、投影 Activity、恢复与协调 | 模型故障不阻断计时、取消和流程控制 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-control-planes-01",
+        "aftersale-flow-agent-ar-control-planes-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-control-planes",
+      "factId": "ar-control-planes-f2",
+      "factText": "java-agent-worker 隔离 AgentRun 与模型 Activity 的执行容量",
+      "acceptedPhrases": [
+        "java-agent-worker 隔离 AgentRun 与模型 Activity 的执行容量"
+      ],
+      "evidenceId": "ar-control-planes-f2-e1",
+      "path": "README.md",
+      "line": 241,
+      "sourceText": "| `java-agent-worker` | AgentRun 与模型相关 Activity，隔离模型执行容量 | Provider 变慢不会占满控制面队列 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-control-planes-01",
+        "aftersale-flow-agent-ar-control-planes-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-agent-topology",
+      "factId": "ar-agent-topology-f1",
+      "factText": "ShortLink 使用 MysqlSaver 配置原生 Agent graph checkpoint 存储",
+      "acceptedPhrases": [
+        "ShortLink 使用 MysqlSaver 配置原生 Agent graph checkpoint 存储"
+      ],
+      "evidenceId": "ar-agent-topology-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/MysqlGraphSaverConfiguration.java",
+      "line": 20,
+      "sourceText": "        return MysqlSaver.builder()",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-agent-topology-01",
+        "shortlink-main-ar-agent-topology-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-agent-topology",
+      "factId": "ar-agent-topology-f2",
+      "factText": "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表",
+      "acceptedPhrases": [
+        "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表"
+      ],
+      "evidenceId": "ar-agent-topology-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/MysqlGraphSaverConfiguration.java",
+      "line": 22,
+      "sourceText": "                .dataSource(dataSource)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-agent-topology-01",
+        "shortlink-main-ar-agent-topology-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-agent-topology",
+      "factId": "ar-agent-topology-f2",
+      "factText": "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表",
+      "acceptedPhrases": [
+        "MysqlSaver 使用应用 DataSource 并按配置创建其检查点表"
+      ],
+      "evidenceId": "ar-agent-topology-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/MysqlGraphSaverConfiguration.java",
+      "line": 23,
+      "sourceText": "                .createOption(CreateOption.CREATE_IF_NOT_EXISTS)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-agent-topology-01",
+        "shortlink-main-ar-agent-topology-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-agent-topology",
+      "factId": "ar-agent-topology-f1",
+      "factText": "Hearing 的 intake 图负责 intake questions 与 intake synthesis",
+      "acceptedPhrases": [
+        "Hearing 的 intake 图负责 intake questions 与 intake synthesis"
+      ],
+      "evidenceId": "ar-agent-topology-f1-e1",
+      "path": "README.md",
+      "line": 265,
+      "sourceText": "hearing.intake.v1   -> intake questions / intake synthesis",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-agent-topology-01",
+        "aftersale-flow-agent-ar-agent-topology-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-agent-topology",
+      "factId": "ar-agent-topology-f2",
+      "factText": "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭",
+      "acceptedPhrases": [
+        "README 将 Hearing 拓扑描述为显式 typed StateGraph，且未知路由失败关闭"
+      ],
+      "evidenceId": "ar-agent-topology-f2-e1",
+      "path": "README.md",
+      "line": 271,
+      "sourceText": "每个拓扑都是显式 typed `StateGraph`，未知路由失败关闭；证据 fan-out 使用稳定键 reducer 和有界并发，不允许最后写入覆盖冲突。",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-agent-topology-01",
+        "aftersale-flow-agent-ar-agent-topology-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-authoritative-state",
+      "factId": "ar-authoritative-state-f1",
+      "factText": "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部",
+      "acceptedPhrases": [
+        "README 说明 Spring AI Alibaba Graph 运行在 Agent Service 内部"
+      ],
+      "evidenceId": "ar-authoritative-state-f1-e1",
+      "path": "README.md",
+      "line": 155,
+      "sourceText": "Spring AI Alibaba Graph 运行在 Agent Service 内部。MySQL 的业务、统计控制、Agent schema 承担不同职责；统计任务租约和归档进度不写入业务库。",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-authoritative-state-01",
+        "shortlink-main-ar-authoritative-state-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-authoritative-state",
+      "factId": "ar-authoritative-state-f2",
+      "factText": "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库",
+      "acceptedPhrases": [
+        "README 区分 MySQL 业务、统计控制和 Agent schema，并说明统计租约与归档进度不写入业务库"
+      ],
+      "evidenceId": "ar-authoritative-state-f2-e1",
+      "path": "README.md",
+      "line": 155,
+      "sourceText": "Spring AI Alibaba Graph 运行在 Agent Service 内部。MySQL 的业务、统计控制、Agent schema 承担不同职责；统计任务租约和归档进度不写入业务库。",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-authoritative-state-01",
+        "shortlink-main-ar-authoritative-state-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-authoritative-state",
+      "factId": "ar-authoritative-state-f1",
+      "factText": "正式领域事实由 Java 和 Domain PostgreSQL 权威写入",
+      "acceptedPhrases": [
+        "正式领域事实由 Java 和 Domain PostgreSQL 权威写入"
+      ],
+      "evidenceId": "ar-authoritative-state-f1-e1",
+      "path": "README.md",
+      "line": 223,
+      "sourceText": "| 正式领域事实 | **Java + Domain PostgreSQL** | 身份、权限、消息、证据、提交、冻结工件、审核决定、执行记录和查询投影 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-authoritative-state-01",
+        "aftersale-flow-agent-ar-authoritative-state-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-authoritative-state",
+      "factId": "ar-authoritative-state-f2",
+      "factText": "Redis 负责缓存和短期加速但不是裁决事实源",
+      "acceptedPhrases": [
+        "Redis 负责缓存和短期加速但不是裁决事实源"
+      ],
+      "evidenceId": "ar-authoritative-state-f2-e1",
+      "path": "README.md",
+      "line": 228,
+      "sourceText": "| 缓存与实时加速 | **Redis** | 缓存、短期状态、实时唤醒和执行锁；永远不是裁决正确性的事实源 |",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-authoritative-state-01",
+        "aftersale-flow-agent-ar-authoritative-state-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-authoritative-state",
+      "factId": "ar-authoritative-state-f3",
+      "factText": "Python 只提交 proposal，不拥有正式领域写权限",
+      "acceptedPhrases": [
+        "Python 只提交 proposal，不拥有正式领域写权限"
+      ],
+      "evidenceId": "ar-authoritative-state-f3-e1",
+      "path": "README.md",
+      "line": 256,
+      "sourceText": "当前生产运行时由 Java 领域状态机、Temporal Case/Room Workflow 和 Python Graph Runtime 共同组成。Temporal 管理等待、Signal、Timer、重试、Continue-As-New 与恢复；Java 继续独占正式领域写入；Python 只提交 proposal。`case-dispute-task-queue` 仅保留给需要迁移的旧 EvidenceWindow History，新建生产环境不得向该兼容队列投递。",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-authoritative-state-01",
+        "aftersale-flow-agent-ar-authoritative-state-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f1",
+      "factText": "短链服务先查询同一请求标识的历史创建结果",
+      "acceptedPhrases": [
+        "短链服务先查询同一请求标识的历史创建结果"
+      ],
+      "evidenceId": "md-idempotency-replay-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 150,
+      "sourceText": "                    List<Created> committed = previousCreate(p, requestId, digest);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-idempotency-replay-01",
+        "shortlink-main-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f2",
+      "factText": "请求摘要不同会抛出 Request ID 已用于其他输入的冲突",
+      "acceptedPhrases": [
+        "请求摘要不同会抛出 Request ID 已用于其他输入的冲突"
+      ],
+      "evidenceId": "md-idempotency-replay-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 234,
+      "sourceText": "            conflict(\"Request ID already used for different input\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-idempotency-replay-01",
+        "shortlink-main-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f1",
+      "factText": "案件命令通过 findByTenantSurrogateAndCommandId 查询既有记录",
+      "acceptedPhrases": [
+        "案件命令通过 findByTenantSurrogateAndCommandId 查询既有记录"
+      ],
+      "evidenceId": "md-idempotency-replay-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 115,
+      "sourceText": "            commandRepository.findByTenantSurrogateAndCommandId(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f2",
+      "factText": "request hash 相同后从既有命令实体映射 acceptance 并标记 replay",
+      "acceptedPhrases": [
+        "request hash 相同后从既有命令实体映射 acceptance 并标记 replay"
+      ],
+      "evidenceId": "md-idempotency-replay-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 217,
+      "sourceText": "        if (existing.getRequestHash().equals(requestHash)) {",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f2",
+      "factText": "request hash 相同后从既有命令实体映射 acceptance 并标记 replay",
+      "acceptedPhrases": [
+        "request hash 相同后从既有命令实体映射 acceptance 并标记 replay"
+      ],
+      "evidenceId": "md-idempotency-replay-f2-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 220,
+      "sourceText": "                CaseCommandReferenceMapper.fromEntity(existing, objectMapper),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f2",
+      "factText": "request hash 相同后从既有命令实体映射 acceptance 并标记 replay",
+      "acceptedPhrases": [
+        "request hash 相同后从既有命令实体映射 acceptance 并标记 replay"
+      ],
+      "evidenceId": "md-idempotency-replay-f2-e3",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 221,
+      "sourceText": "                true);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f3",
+      "factText": "不同 request hash 会抛出 IdempotencyConflictException",
+      "acceptedPhrases": [
+        "不同 request hash 会抛出 IdempotencyConflictException"
+      ],
+      "evidenceId": "md-idempotency-replay-f3-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 244,
+      "sourceText": "throw new IdempotencyConflictException(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-idempotency-replay",
+      "factId": "md-idempotency-replay-f3",
+      "factText": "不同 request hash 会抛出 IdempotencyConflictException",
+      "acceptedPhrases": [
+        "不同 request hash 会抛出 IdempotencyConflictException"
+      ],
+      "evidenceId": "md-idempotency-replay-f3-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 245,
+      "sourceText": "\"command id is already bound to a different authorized request\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-idempotency-replay-01",
+        "aftersale-flow-agent-md-idempotency-replay-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-version-conflict",
+      "factId": "md-version-conflict-f1",
+      "factText": "短链 update 接口要求调用方提供 expectedVersion",
+      "acceptedPhrases": [
+        "短链 update 接口要求调用方提供 expectedVersion"
+      ],
+      "evidenceId": "md-version-conflict-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
+      "line": 103,
+      "sourceText": "            throw new IllegalArgumentException(\"expectedVersion required\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-version-conflict-01",
+        "shortlink-main-md-version-conflict-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-version-conflict",
+      "factId": "md-version-conflict-f2",
+      "factText": "更新调用将 expectedVersion 传给 LinkCommandService",
+      "acceptedPhrases": [
+        "更新调用将 expectedVersion 传给 LinkCommandService"
+      ],
+      "evidenceId": "md-version-conflict-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/api/LinkCommandController.java",
+      "line": 109,
+      "sourceText": "                q.expectedVersion(),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-version-conflict-01",
+        "shortlink-main-md-version-conflict-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-version-conflict",
+      "factId": "md-version-conflict-f3",
+      "factText": "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突",
+      "acceptedPhrases": [
+        "LinkCommandService 在 old.version 与 expectedVersion 不一致时返回 Route changed 冲突"
+      ],
+      "evidenceId": "md-version-conflict-f3-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 440,
+      "sourceText": "if (old.version() != expectedVersion) conflict(\"Route changed\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-version-conflict-01",
+        "shortlink-main-md-version-conflict-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-version-conflict",
+      "factId": "md-version-conflict-f1",
+      "factText": "CaseCommandService 遇到流程 revision 已被活动命令占用时返回状态冲突",
+      "acceptedPhrases": [
+        "CaseCommandService 遇到流程 revision 已被活动命令占用时返回状态冲突"
+      ],
+      "evidenceId": "md-version-conflict-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 144,
+      "sourceText": "                \"expected process revision is already reserved by an active command\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-version-conflict-01",
+        "aftersale-flow-agent-md-version-conflict-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-version-conflict",
+      "factId": "md-version-conflict-f2",
+      "factText": "revision 保留冲突由 OptimisticLockingFailureException 分支捕获",
+      "acceptedPhrases": [
+        "revision 保留冲突由 OptimisticLockingFailureException 分支捕获"
+      ],
+      "evidenceId": "md-version-conflict-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 142,
+      "sourceText": "        } catch (OptimisticLockingFailureException exception) {",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-version-conflict-01",
+        "aftersale-flow-agent-md-version-conflict-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间",
+      "acceptedPhrases": [
+        "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
+      ],
+      "evidenceId": "md-worker-retry-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 169,
+      "sourceText": "jobRepository.recordFailure(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间",
+      "acceptedPhrases": [
+        "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
+      ],
+      "evidenceId": "md-worker-retry-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 174,
+      "sourceText": "maxAttempts,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间",
+      "acceptedPhrases": [
+        "Worker 在异常分支调用 recordFailure，并传入 maxAttempts 和下一次重试时间"
+      ],
+      "evidenceId": "md-worker-retry-f1-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 176,
+      "sourceText": "failureTime.plus(retryBackoff(job.attemptCount())),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内",
+      "acceptedPhrases": [
+        "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内"
+      ],
+      "evidenceId": "md-worker-retry-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 248,
+      "sourceText": "long multiplier = 1L << Math.min(30, Math.max(0, attemptCount - 1));",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内",
+      "acceptedPhrases": [
+        "retryBackoff 按 attemptCount 指数增加 initialBackoff，并限制在 maxBackoff 以内"
+      ],
+      "evidenceId": "md-worker-retry-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobWorker.java",
+      "line": 255,
+      "sourceText": "return calculated.compareTo(maxBackoff) > 0 ? maxBackoff : calculated;",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f3",
+      "factText": "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务",
+      "acceptedPhrases": [
+        "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务"
+      ],
+      "evidenceId": "md-worker-retry-f3-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+      "line": 139,
+      "sourceText": "and job.attempt_count < ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f3",
+      "factText": "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务",
+      "acceptedPhrases": [
+        "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务"
+      ],
+      "evidenceId": "md-worker-retry-f3-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+      "line": 142,
+      "sourceText": "or (job.status = ? and job.next_retry_time <= ?)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f3",
+      "factText": "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务",
+      "acceptedPhrases": [
+        "claimNext 将 maxAttempts 作为 attempt_count 上限，并筛选待运行、到期重试或租约过期的任务"
+      ],
+      "evidenceId": "md-worker-retry-f3-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+      "line": 143,
+      "sourceText": "or (job.status = ? and (job.lease_until is null or job.lease_until <= ?))",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f4",
+      "factText": "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT",
+      "acceptedPhrases": [
+        "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
+      ],
+      "evidenceId": "md-worker-retry-f4-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+      "line": 303,
+      "sourceText": "RiskAnalysisJobStatus nextStatus = expectedAttemptCount >= safeMaxAttempts",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f4",
+      "factText": "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT",
+      "acceptedPhrases": [
+        "recordFailure 在 attempt budget 耗尽时标记 FAILED，否则进入 RETRY_WAIT"
+      ],
+      "evidenceId": "md-worker-retry-f4-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/JdbcRiskAnalysisJobRepository.java",
+      "line": 305,
+      "sourceText": ": RiskAnalysisJobStatus.RETRY_WAIT;",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-worker-retry-01",
+        "shortlink-main-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError",
+      "acceptedPhrases": [
+        "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError"
+      ],
+      "evidenceId": "md-worker-retry-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 111,
+      "sourceText": "    if command.status is CommandStatus.REGISTERED:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError",
+      "acceptedPhrases": [
+        "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError"
+      ],
+      "evidenceId": "md-worker-retry-f1-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 114,
+      "sourceText": "        if not retry_allowed:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f1",
+      "factText": "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError",
+      "acceptedPhrases": [
+        "REGISTERED 命令在重试预算耗尽时抛出 GraphRecoveryError"
+      ],
+      "evidenceId": "md-worker-retry-f1-e3",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 115,
+      "sourceText": "            raise GraphRecoveryError(\"GRAPH_RETRY_BUDGET_EXHAUSTED\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED",
+      "acceptedPhrases": [
+        "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
+      ],
+      "evidenceId": "md-worker-retry-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 111,
+      "sourceText": "if command.status is CommandStatus.REGISTERED:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED",
+      "acceptedPhrases": [
+        "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
+      ],
+      "evidenceId": "md-worker-retry-f2-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 112,
+      "sourceText": "if latest_attempt is not None:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED",
+      "acceptedPhrases": [
+        "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
+      ],
+      "evidenceId": "md-worker-retry-f2-e3",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 114,
+      "sourceText": "if not retry_allowed:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED",
+      "acceptedPhrases": [
+        "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
+      ],
+      "evidenceId": "md-worker-retry-f2-e4",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 117,
+      "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-worker-retry",
+      "factId": "md-worker-retry-f2",
+      "factText": "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED",
+      "acceptedPhrases": [
+        "REGISTERED command 在没有 latest_attempt 且 retry_allowed 时以 RESUME_BEFORE_MODEL 恢复，原因是 NO_MODEL_CALL_DURABLY_STARTED"
+      ],
+      "evidenceId": "md-worker-retry-f2-e5",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 120,
+      "sourceText": "reason_code=\"NO_MODEL_CALL_DURABLY_STARTED\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-worker-retry-01",
+        "aftersale-flow-agent-md-worker-retry-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f1",
+      "factText": "ShortLink 检查点读取使用 threadId、graphName 和 graphVersion",
+      "acceptedPhrases": [
+        "ShortLink 检查点读取使用 threadId、graphName 和 graphVersion"
+      ],
+      "evidenceId": "md-checkpoint-scope-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpointStore.java",
+      "line": 9,
+      "sourceText": "    Optional<GraphCheckpoint> loadLatest(String threadId, String graphName, String graphVersion);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-checkpoint-scope-01",
+        "shortlink-main-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f2",
+      "factText": "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点",
+      "acceptedPhrases": [
+        "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
+      ],
+      "evidenceId": "md-checkpoint-scope-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 84,
+      "sourceText": "where thread_id = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-checkpoint-scope-01",
+        "shortlink-main-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f2",
+      "factText": "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点",
+      "acceptedPhrases": [
+        "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
+      ],
+      "evidenceId": "md-checkpoint-scope-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 85,
+      "sourceText": "and graph_name = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-checkpoint-scope-01",
+        "shortlink-main-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f2",
+      "factText": "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点",
+      "acceptedPhrases": [
+        "loadLatest 的 SELECT 按 thread_id、graph_name 和 graph_version 限定检查点"
+      ],
+      "evidenceId": "md-checkpoint-scope-f2-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 86,
+      "sourceText": "and graph_version = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-checkpoint-scope-01",
+        "shortlink-main-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f1",
+      "factText": "AfterSale checkpoint restore 会先解析当前 fence 的恢复选择",
+      "acceptedPhrases": [
+        "AfterSale checkpoint restore 会先解析当前 fence 的恢复选择"
+      ],
+      "evidenceId": "md-checkpoint-scope-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 675,
+      "sourceText": "        selection = await self._checkpoint_restore_selection(config, fence)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-checkpoint-scope-01",
+        "aftersale-flow-agent-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-checkpoint-scope",
+      "factId": "md-checkpoint-scope-f2",
+      "factText": "读取后的检查点身份必须与被选中的 restore identity 一致",
+      "acceptedPhrases": [
+        "读取后的检查点身份必须与被选中的 restore identity 一致"
+      ],
+      "evidenceId": "md-checkpoint-scope-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 684,
+      "sourceText": "        if self._require_checkpoint_tuple_identity(found) != selected_identity:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-checkpoint-scope-01",
+        "aftersale-flow-agent-md-checkpoint-scope-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f1",
+      "factText": "GraphCheckpoint 模型包含 checkpointVersion 字段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 模型包含 checkpointVersion 字段"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 11,
+      "sourceText": "        long checkpointVersion,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-persisted-checkpoint-01",
+        "shortlink-main-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f2",
+      "factText": "loadLatest 按 thread_id、graph_name 和 graph_version 查询",
+      "acceptedPhrases": [
+        "loadLatest 按 thread_id、graph_name 和 graph_version 查询"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 84,
+      "sourceText": "where thread_id = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-persisted-checkpoint-01",
+        "shortlink-main-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f2",
+      "factText": "loadLatest 按 thread_id、graph_name 和 graph_version 查询",
+      "acceptedPhrases": [
+        "loadLatest 按 thread_id、graph_name 和 graph_version 查询"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 85,
+      "sourceText": "and graph_name = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-persisted-checkpoint-01",
+        "shortlink-main-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f2",
+      "factText": "loadLatest 按 thread_id、graph_name 和 graph_version 查询",
+      "acceptedPhrases": [
+        "loadLatest 按 thread_id、graph_name 和 graph_version 查询"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f2-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 86,
+      "sourceText": "and graph_version = ?",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-persisted-checkpoint-01",
+        "shortlink-main-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f3",
+      "factText": "恢复时优先选 checkpoint_version 和更新时间最新的记录",
+      "acceptedPhrases": [
+        "恢复时优先选 checkpoint_version 和更新时间最新的记录"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f3-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 87,
+      "sourceText": "                        order by checkpoint_version desc, update_time desc",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-persisted-checkpoint-01",
+        "shortlink-main-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f1",
+      "factText": "FencedPostgresSaver 从当前 fence 选择可恢复检查点",
+      "acceptedPhrases": [
+        "FencedPostgresSaver 从当前 fence 选择可恢复检查点"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 675,
+      "sourceText": "        selection = await self._checkpoint_restore_selection(config, fence)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-persisted-checkpoint-01",
+        "aftersale-flow-agent-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-persisted-checkpoint",
+      "factId": "lh-persisted-checkpoint-f2",
+      "factText": "有权威 restore 记录但找不到检查点时抛出 GraphBindingError",
+      "acceptedPhrases": [
+        "有权威 restore 记录但找不到检查点时抛出 GraphBindingError"
+      ],
+      "evidenceId": "lh-persisted-checkpoint-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 682,
+      "sourceText": "                raise GraphBindingError(\"authoritative restore checkpoint is missing\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-persisted-checkpoint-01",
+        "aftersale-flow-agent-lh-persisted-checkpoint-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键",
+      "acceptedPhrases": [
+        "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 58,
+      "sourceText": "String scopeKey = String.join(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键",
+      "acceptedPhrases": [
+        "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 60,
+      "sourceText": "safeBatchId,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键",
+      "acceptedPhrases": [
+        "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 61,
+      "sourceText": "safeGid,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键",
+      "acceptedPhrases": [
+        "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e4",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 62,
+      "sourceText": "scope.graphName(),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键",
+      "acceptedPhrases": [
+        "scopeKey 将 batchId、gid、graphName 和 graphVersion 组合为任务范围键"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e5",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 63,
+      "sourceText": "scope.graphVersion()",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f2",
+      "factText": "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务",
+      "acceptedPhrases": [
+        "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务"
+      ],
+      "evidenceId": "lh-risk-job-resume-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 87,
+      "sourceText": "boolean created = repository.createIfAbsentIfBatchOwned(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f2",
+      "factText": "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务",
+      "acceptedPhrases": [
+        "服务以 createIfAbsentIfBatchOwned 创建任务，并用唯一键读取已保存任务"
+      ],
+      "evidenceId": "lh-risk-job-resume-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 95,
+      "sourceText": "return repository.findByUniqueKey(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f3",
+      "factText": "jobId 由固定前缀和 scopeKey 的 nameUUID 生成",
+      "acceptedPhrases": [
+        "jobId 由固定前缀和 scopeKey 的 nameUUID 生成"
+      ],
+      "evidenceId": "lh-risk-job-resume-f3-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/riskanalysis/job/RiskAnalysisJobService.java",
+      "line": 71,
+      "sourceText": "\"risk-job-\" + nameUuid(scopeKey),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-risk-job-resume-01",
+        "shortlink-main-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL",
+      "acceptedPhrases": [
+        "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 111,
+      "sourceText": "if command.status is CommandStatus.REGISTERED:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL",
+      "acceptedPhrases": [
+        "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 112,
+      "sourceText": "if latest_attempt is not None:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL",
+      "acceptedPhrases": [
+        "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e3",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 114,
+      "sourceText": "if not retry_allowed:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f1",
+      "factText": "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL",
+      "acceptedPhrases": [
+        "REGISTERED command 仅在没有 latest_attempt 且 retry_allowed 时返回 RESUME_BEFORE_MODEL"
+      ],
+      "evidenceId": "lh-risk-job-resume-f1-e4",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 117,
+      "sourceText": "RecoveryAction.RESUME_BEFORE_MODEL,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f2",
+      "factText": "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+      "acceptedPhrases": [
+        "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+        "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
+      ],
+      "evidenceId": "lh-risk-job-resume-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 122,
+      "sourceText": "if latest_attempt is None:",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-risk-job-resume",
+      "factId": "lh-risk-job-resume-f2",
+      "factText": "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+      "acceptedPhrases": [
+        "非 REGISTERED 执行态在没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING",
+        "没有 latest_attempt 时抛出 GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING"
+      ],
+      "evidenceId": "lh-risk-job-resume-f2-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 123,
+      "sourceText": "raise GraphRecoveryError(\"GRAPH_EXECUTING_COMMAND_ATTEMPT_MISSING\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-risk-job-resume-01",
+        "aftersale-flow-agent-lh-risk-job-resume-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-child-workflow-restore",
+      "factId": "lh-child-workflow-restore-f1",
+      "factText": "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询",
+      "acceptedPhrases": [
+        "QueryJobRuntime 的类注释称本地 submission 被拒绝时没有 lease，重启后会恢复持久轮询"
+      ],
+      "evidenceId": "lh-child-workflow-restore-f1-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 10,
+      "sourceText": "/** A rejected local submission owns no lease; durable polling resumes after restart. */",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-child-workflow-restore-01",
+        "shortlink-main-lh-child-workflow-restore-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-child-workflow-restore",
+      "factId": "lh-child-workflow-restore-f2",
+      "factText": "Analytics Runtime 每秒调用 tick 继续检查任务",
+      "acceptedPhrases": [
+        "Analytics Runtime 每秒调用 tick 继续检查任务"
+      ],
+      "evidenceId": "lh-child-workflow-restore-f2-e1",
+      "path": "services/shortlink-analytics-api/src/main/java/com/jupiter/shortlink/analytics/api/job/QueryJobRuntime.java",
+      "line": 34,
+      "sourceText": "    @Scheduled(fixedDelay = 1000)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-child-workflow-restore-01",
+        "shortlink-main-lh-child-workflow-restore-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-child-workflow-restore",
+      "factId": "lh-child-workflow-restore-f1",
+      "factText": "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法",
+      "acceptedPhrases": [
+        "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
+      ],
+      "evidenceId": "lh-child-workflow-restore-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
+      "line": 14,
+      "sourceText": "protected abstract TargetTypedRoomChildHandle startTargetTypedRoomChild(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-child-workflow-restore-01",
+        "aftersale-flow-agent-lh-child-workflow-restore-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-child-workflow-restore",
+      "factId": "lh-child-workflow-restore-f1",
+      "factText": "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法",
+      "acceptedPhrases": [
+        "Workflow 定义了独立的 startTargetTypedRoomChild 与 restoreTargetTypedRoomChild 抽象方法"
+      ],
+      "evidenceId": "lh-child-workflow-restore-f1-e2",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
+      "line": 18,
+      "sourceText": "protected abstract TargetTypedRoomChildHandle restoreTargetTypedRoomChild(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-child-workflow-restore-01",
+        "aftersale-flow-agent-lh-child-workflow-restore-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-child-workflow-restore",
+      "factId": "lh-child-workflow-restore-f2",
+      "factText": "restore 操作以 ActiveChildDescriptor 作为已活动子流程描述",
+      "acceptedPhrases": [
+        "restore 操作以 ActiveChildDescriptor 作为已活动子流程描述"
+      ],
+      "evidenceId": "lh-child-workflow-restore-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/runtime/temporal/TargetTypedRoomCaseProcessWorkflow.java",
+      "line": 19,
+      "sourceText": "            ActiveChildDescriptor descriptor);",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-child-workflow-restore-01",
+        "aftersale-flow-agent-lh-child-workflow-restore-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 8,
+      "sourceText": "String graphName,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-recovery-policy-01",
+        "shortlink-main-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 9,
+      "sourceText": "String graphVersion,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-recovery-policy-01",
+        "shortlink-main-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 11,
+      "sourceText": "long checkpointVersion,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-recovery-policy-01",
+        "shortlink-main-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 保存 graphName、graphVersion、checkpointVersion 和 status 字段"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e4",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 12,
+      "sourceText": "String status,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-recovery-policy-01",
+        "shortlink-main-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f2",
+      "factText": "持久化 GraphCheckpoint 包含检查点 JSON",
+      "acceptedPhrases": [
+        "持久化 GraphCheckpoint 包含检查点 JSON"
+      ],
+      "evidenceId": "lh-recovery-policy-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 10,
+      "sourceText": "        String checkpointJson,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-recovery-policy-01",
+        "shortlink-main-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED",
+      "acceptedPhrases": [
+        "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 78,
+      "sourceText": "RecoveryAction.RETURN_CACHED,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED",
+      "acceptedPhrases": [
+        "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 79,
+      "sourceText": "invoke_model=False,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f1",
+      "factText": "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED",
+      "acceptedPhrases": [
+        "COMPLETED 命令返回缓存结果且 invoke_model 为 false，原因码是 COMMAND_ALREADY_COMPLETED"
+      ],
+      "evidenceId": "lh-recovery-policy-f1-e3",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 81,
+      "sourceText": "reason_code=\"COMMAND_ALREADY_COMPLETED\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f2",
+      "factText": "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED",
+      "acceptedPhrases": [
+        "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
+      ],
+      "evidenceId": "lh-recovery-policy-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 92,
+      "sourceText": "RecoveryAction.RECONCILE_TERMINAL,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f2",
+      "factText": "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED",
+      "acceptedPhrases": [
+        "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
+      ],
+      "evidenceId": "lh-recovery-policy-f2-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 93,
+      "sourceText": "invoke_model=False,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-recovery-policy",
+      "factId": "lh-recovery-policy-f2",
+      "factText": "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED",
+      "acceptedPhrases": [
+        "RESULT_CHECKPOINTED 命令进入 RECONCILE_TERMINAL，invoke_model 为 false，原因码为 TERMINAL_CHECKPOINT_COMMITTED"
+      ],
+      "evidenceId": "lh-recovery-policy-f2-e3",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 95,
+      "sourceText": "reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-recovery-policy-01",
+        "aftersale-flow-agent-lh-recovery-policy-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f1",
+      "factText": "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId",
+      "acceptedPhrases": [
+        "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId"
+      ],
+      "evidenceId": "cc-thread-identity-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java",
+      "line": 26,
+      "sourceText": "        return requireText(graphName, \"graphName\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-thread-identity-01",
+        "shortlink-main-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f1",
+      "factText": "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId",
+      "acceptedPhrases": [
+        "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId"
+      ],
+      "evidenceId": "cc-thread-identity-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java",
+      "line": 28,
+      "sourceText": "                + requireText(graphVersion, \"graphVersion\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-thread-identity-01",
+        "shortlink-main-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f1",
+      "factText": "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId",
+      "acceptedPhrases": [
+        "ShortLink 的 thread key material 包含 graphName、graphVersion 和 sessionId"
+      ],
+      "evidenceId": "cc-thread-identity-f1-e3",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java",
+      "line": 30,
+      "sourceText": "                + requireText(sessionId, \"sessionId\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-thread-identity-01",
+        "shortlink-main-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f2",
+      "factText": "图名或版本变化会形成不同 checkpoint chain",
+      "acceptedPhrases": [
+        "图名或版本变化会形成不同 checkpoint chain"
+      ],
+      "evidenceId": "cc-thread-identity-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/AgentGraphThreadKeyFactory.java",
+      "line": 12,
+      "sourceText": " * material; changing any one of them creates a separate checkpoint chain.</p>",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "shortlink-main-cc-thread-identity-01",
+        "shortlink-main-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f1",
+      "factText": "AfterSale GraphFenceContext 将 thread_id 作为命令执行身份",
+      "acceptedPhrases": [
+        "AfterSale GraphFenceContext 将 thread_id 作为命令执行身份"
+      ],
+      "evidenceId": "cc-thread-identity-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 195,
+      "sourceText": "                    \"thread_id\": execution.fence.thread_id,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-thread-identity-01",
+        "aftersale-flow-agent-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f2",
+      "factText": "图执行上下文绑定当前 fence 后才调用图流",
+      "acceptedPhrases": [
+        "图执行上下文绑定当前 fence 后才调用图流"
+      ],
+      "evidenceId": "cc-thread-identity-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 192,
+      "sourceText": "        config = bind_fence_context(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-thread-identity-01",
+        "aftersale-flow-agent-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "cc-thread-identity",
+      "factId": "cc-thread-identity-f3",
+      "factText": "checkpoint saver 使用当前 fence 选择可恢复的状态",
+      "acceptedPhrases": [
+        "checkpoint saver 使用当前 fence 选择可恢复的状态"
+      ],
+      "evidenceId": "cc-thread-identity-f3-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 675,
+      "sourceText": "        selection = await self._checkpoint_restore_selection(config, fence)",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-cc-thread-identity-01",
+        "aftersale-flow-agent-cc-thread-identity-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-checkpoint-version",
+      "factId": "sf-checkpoint-version-f1",
+      "factText": "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion",
+      "acceptedPhrases": [
+        "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion"
+      ],
+      "evidenceId": "sf-checkpoint-version-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 9,
+      "sourceText": "        String graphVersion,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-checkpoint-version-01",
+        "shortlink-main-sf-checkpoint-version-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-checkpoint-version",
+      "factId": "sf-checkpoint-version-f1",
+      "factText": "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion",
+      "acceptedPhrases": [
+        "GraphCheckpoint 模型同时包含 graphVersion 与 checkpointVersion"
+      ],
+      "evidenceId": "sf-checkpoint-version-f1-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 11,
+      "sourceText": "        long checkpointVersion,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-checkpoint-version-01",
+        "shortlink-main-sf-checkpoint-version-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "sf-checkpoint-version",
+      "factId": "sf-checkpoint-version-f2",
+      "factText": "同一 GraphCheckpoint 还记录 status 用于标记检查点状态",
+      "acceptedPhrases": [
+        "同一 GraphCheckpoint 还记录 status 用于标记检查点状态"
+      ],
+      "evidenceId": "sf-checkpoint-version-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 12,
+      "sourceText": "        String status,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-sf-checkpoint-version-01",
+        "shortlink-main-sf-checkpoint-version-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-checkpoint-version",
+      "factId": "sf-checkpoint-version-f1",
+      "factText": "AfterSale 的图执行终态绑定 cognitive_revision",
+      "acceptedPhrases": [
+        "AfterSale 的图执行终态绑定 cognitive_revision"
+      ],
+      "evidenceId": "sf-checkpoint-version-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 240,
+      "sourceText": "                \"cognitive_revision\": terminal_plan.bindings.cognitive_revision,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-checkpoint-version-01",
+        "aftersale-flow-agent-sf-checkpoint-version-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "sf-checkpoint-version",
+      "factId": "sf-checkpoint-version-f2",
+      "factText": "执行器终态配置包含 checkpoint_id",
+      "acceptedPhrases": [
+        "执行器终态配置包含 checkpoint_id"
+      ],
+      "evidenceId": "sf-checkpoint-version-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/compiled_executor.py",
+      "line": 255,
+      "sourceText": "        checkpoint_id = str(configurable.get(\"checkpoint_id\") or \"\")",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-sf-checkpoint-version-01",
+        "aftersale-flow-agent-sf-checkpoint-version-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f1",
+      "factText": "ShortLink 将创建结果 JSON 存入 t_command_result",
+      "acceptedPhrases": [
+        "ShortLink 将创建结果 JSON 存入 t_command_result"
+      ],
+      "evidenceId": "md-command-replay-persisted-f1-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 176,
+      "sourceText": "                                                            + \" t_command_result(tenant_id,command_id,request_digest,result_json,created_at)\"",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-command-replay-persisted-01",
+        "shortlink-main-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f2",
+      "factText": "重放读取 result_json 并按 List<Created> 反序列化",
+      "acceptedPhrases": [
+        "重放读取 result_json 并按 List<Created> 反序列化"
+      ],
+      "evidenceId": "md-command-replay-persisted-f2-e1",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 236,
+      "sourceText": "            return json.readValue(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-command-replay-persisted-01",
+        "shortlink-main-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f2",
+      "factText": "重放读取 result_json 并按 List<Created> 反序列化",
+      "acceptedPhrases": [
+        "重放读取 result_json 并按 List<Created> 反序列化"
+      ],
+      "evidenceId": "md-command-replay-persisted-f2-e2",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 237,
+      "sourceText": "                    (String) previous.get(0).get(\"result_json\"),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-command-replay-persisted-01",
+        "shortlink-main-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f2",
+      "factText": "重放读取 result_json 并按 List<Created> 反序列化",
+      "acceptedPhrases": [
+        "重放读取 result_json 并按 List<Created> 反序列化"
+      ],
+      "evidenceId": "md-command-replay-persisted-f2-e3",
+      "path": "services/shortlink-command/src/main/java/com/jupiter/shortlink/command/link/LinkCommandService.java",
+      "line": 238,
+      "sourceText": "                    new TypeReference<List<Created>>() {});",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-md-command-replay-persisted-01",
+        "shortlink-main-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f1",
+      "factText": "CaseCommandService 对已有 commandId 进入 replayOrReject",
+      "acceptedPhrases": [
+        "CaseCommandService 对已有 commandId 进入 replayOrReject"
+      ],
+      "evidenceId": "md-command-replay-persisted-f1-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 118,
+      "sourceText": "            return replayOrReject(",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-command-replay-persisted-01",
+        "aftersale-flow-agent-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f2",
+      "factText": "相同 request hash 返回既有实体的命令接受结果",
+      "acceptedPhrases": [
+        "相同 request hash 返回既有实体的命令接受结果"
+      ],
+      "evidenceId": "md-command-replay-persisted-f2-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 220,
+      "sourceText": "                CaseCommandReferenceMapper.fromEntity(existing, objectMapper),",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-command-replay-persisted-01",
+        "aftersale-flow-agent-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "md-command-replay-persisted",
+      "factId": "md-command-replay-persisted-f3",
+      "factText": "不同 request hash 会抛出 IdempotencyConflictException",
+      "acceptedPhrases": [
+        "不同 request hash 会抛出 IdempotencyConflictException"
+      ],
+      "evidenceId": "md-command-replay-persisted-f3-e1",
+      "path": "apps/domain-service/src/main/java/com/example/dispute/workflow/application/command/CaseCommandService.java",
+      "line": 245,
+      "sourceText": "\"command id is already bound to a different authorized request\");",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-md-command-replay-persisted-01",
+        "aftersale-flow-agent-md-command-replay-persisted-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f1",
+      "factText": "GraphCheckpoint 的状态字段用于保存检查点阶段",
+      "acceptedPhrases": [
+        "GraphCheckpoint 的状态字段用于保存检查点阶段"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphCheckpoint.java",
+      "line": 12,
+      "sourceText": "        String status,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-terminal-reconcile-01",
+        "shortlink-main-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f2",
+      "factText": "loadLatest 按 checkpoint_version、update_time 降序并只取一条",
+      "acceptedPhrases": [
+        "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 87,
+      "sourceText": "order by checkpoint_version desc, update_time desc",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-terminal-reconcile-01",
+        "shortlink-main-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f2",
+      "factText": "loadLatest 按 checkpoint_version、update_time 降序并只取一条",
+      "acceptedPhrases": [
+        "loadLatest 按 checkpoint_version、update_time 降序并只取一条"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f2-e2",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/infrastructure/persistence/JdbcGraphCheckpointStore.java",
+      "line": 88,
+      "sourceText": "limit 1",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-lh-terminal-reconcile-01",
+        "shortlink-main-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f1",
+      "factText": "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false",
+      "acceptedPhrases": [
+        "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 92,
+      "sourceText": "RecoveryAction.RECONCILE_TERMINAL,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-terminal-reconcile-01",
+        "aftersale-flow-agent-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f1",
+      "factText": "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false",
+      "acceptedPhrases": [
+        "RESULT_CHECKPOINTED 产生 RECONCILE_TERMINAL action，且 invoke_model 为 false"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f1-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 93,
+      "sourceText": "invoke_model=False,",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-terminal-reconcile-01",
+        "aftersale-flow-agent-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "lh-terminal-reconcile",
+      "factId": "lh-terminal-reconcile-f2",
+      "factText": "终态检查点恢复的原因码为 TERMINAL_CHECKPOINT_COMMITTED",
+      "acceptedPhrases": [
+        "终态检查点恢复的原因码为 TERMINAL_CHECKPOINT_COMMITTED"
+      ],
+      "evidenceId": "lh-terminal-reconcile-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/recovery.py",
+      "line": 95,
+      "sourceText": "            reason_code=\"TERMINAL_CHECKPOINT_COMMITTED\",",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-lh-terminal-reconcile-01",
+        "aftersale-flow-agent-lh-terminal-reconcile-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-session-write-ownership",
+      "factId": "ar-session-write-ownership-f1",
+      "factText": "ShortLink GraphSessionExecutionCoordinator 为每个执行选取 thread key 对应的锁",
+      "acceptedPhrases": [
+        "ShortLink GraphSessionExecutionCoordinator 为每个执行选取 thread key 对应的锁"
+      ],
+      "evidenceId": "ar-session-write-ownership-f1-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphSessionExecutionCoordinator.java",
+      "line": 43,
+      "sourceText": "        ReentrantLock lock = stripes[stripeIndex(threadKey)];",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-session-write-ownership-01",
+        "shortlink-main-ar-session-write-ownership-02"
+      ]
+    },
+    {
+      "projectId": "shortlink-main",
+      "taskFamilyId": "ar-session-write-ownership",
+      "factId": "ar-session-write-ownership-f2",
+      "factText": "执行完成或失败时 finally 释放 session 锁",
+      "acceptedPhrases": [
+        "执行完成或失败时 finally 释放 session 锁"
+      ],
+      "evidenceId": "ar-session-write-ownership-f2-e1",
+      "path": "services/agent-service/src/main/java/com/jupiter/shortlink/agent/harness/checkpoint/GraphSessionExecutionCoordinator.java",
+      "line": 48,
+      "sourceText": "            lock.unlock();",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "shortlink-main-ar-session-write-ownership-01",
+        "shortlink-main-ar-session-write-ownership-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-session-write-ownership",
+      "factId": "ar-session-write-ownership-f1",
+      "factText": "FencedPostgresSaver 对同一 thread 的写入进入 serialized thread write",
+      "acceptedPhrases": [
+        "FencedPostgresSaver 对同一 thread 的写入进入 serialized thread write"
+      ],
+      "evidenceId": "ar-session-write-ownership-f1-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/checkpoint.py",
+      "line": 762,
+      "sourceText": "        async with self._serialized_thread_write(fence.thread_id):",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-session-write-ownership-01",
+        "aftersale-flow-agent-ar-session-write-ownership-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-session-write-ownership",
+      "factId": "ar-session-write-ownership-f2",
+      "factText": "AfterSale lease 模型使用 fencing_token 表示执行权版本",
+      "acceptedPhrases": [
+        "AfterSale lease 模型使用 fencing_token 表示执行权版本"
+      ],
+      "evidenceId": "ar-session-write-ownership-f2-e1",
+      "path": "apps/agent-runtime/app/graph_runtime/lease.py",
+      "line": 1,
+      "sourceText": "\"\"\"Database-clock thread leases with monotonic fencing tokens.\"\"\"",
+      "evidenceKind": "documentation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的 README、注释或 Javadoc；该锚点只支持其明确记载的文档事实，任务表述已限定为文档角色，不据此推断运行时行为。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-session-write-ownership-01",
+        "aftersale-flow-agent-ar-session-write-ownership-02"
+      ]
+    },
+    {
+      "projectId": "aftersale-flow-agent",
+      "taskFamilyId": "ar-session-write-ownership",
+      "factId": "ar-session-write-ownership-f2",
+      "factText": "AfterSale lease 模型使用 fencing_token 表示执行权版本",
+      "acceptedPhrases": [
+        "AfterSale lease 模型使用 fencing_token 表示执行权版本"
+      ],
+      "evidenceId": "ar-session-write-ownership-f2-e2",
+      "path": "apps/agent-runtime/app/graph_runtime/lease.py",
+      "line": 36,
+      "sourceText": "    fencing_token: int",
+      "evidenceKind": "implementation",
+      "status": "verified",
+      "supportAssessment": "supports",
+      "reviewNote": "已核对固定提交中的源码行及关联控制流；该锚点与同一事实的其他锚点共同支持所述事实，任务范围未超出实现证据。",
+      "relatedCaseIds": [
+        "aftersale-flow-agent-ar-session-write-ownership-01",
+        "aftersale-flow-agent-ar-session-write-ownership-02"
+      ]
+    }
+  ]
+}

@@ -233,7 +233,26 @@ npm run benchmark:tasks:validate --workspace=@pi/personal-agent -- `
   --source "aftersale-flow-agent=$aftersale"
 ```
 
-有效结果会输出任务拆分、事实/证据标注数和源码指纹。若源码目录缺失、提交不匹配、工作区有改动、黄金证据指向的文件不是 UTF-8 文本，或证据与源码不一致，命令返回非零状态并列出问题。指纹不匹配时，报告也会显示实际提交和实际指纹，方便审查任务集版本。校验器和命令已就绪；当前仓库尚未包含 `benchmarks/agent-task-repository-suite.v1.json`，也未配置这两个本地源码目录，因此尚未进行真实任务集校验。
+有效结果会输出任务拆分、事实/证据标注数和源码指纹。若源码目录缺失、提交不匹配、工作区有改动、黄金证据指向的文件不是 UTF-8 文本，或证据与源码不一致，命令返回非零状态并列出问题。指纹不匹配时，报告也会显示实际提交和实际指纹，方便审查任务集版本。
+
+v1 数据集已建成于 [`benchmarks/agent-task-repository-suite.v1.json`](benchmarks/agent-task-repository-suite.v1.json)，共 100 题、25 个任务族。每个任务族含两个项目各两种提问表述，整个任务族固定在同一拆分中。每个项目 Train / Validation / Test 为 30 / 10 / 10；五类任务各 20 题。当前共有 222 条标准事实和 286 条源码证据标注，数量随任务内容确定。
+
+数据集固定以下源码版本：ShortLink `201fd714a55f04617d5795695690bce906491b04`，SHA-256 `c6ead9c10ff8e2cb95747faea8d8df34201075745d3a5825874a7aba1ecc6bed`；AfterSaleFlow-Agent `73840ea9258010f4c74b4bc049ac8eb755ceaa28`，SHA-256 `d0b75cb4e08a4b50f9d65a2a6166eec2f594884ec94a4885d27ed8c5607a089b`。完整任务分布和证据检查结果见 [数据集质量报告](benchmarks/agent-task-repository-suite.v1.report.md)。任务校验已在这两个干净提交上通过；该校验只验证数据集和源码锚点，不运行 Agent 或调用模型。
+
+在新的 PowerShell 环境中，可按固定提交准备源码后运行校验：
+
+```powershell
+$shortlink = "C:\work\shortlink-main"
+$aftersale = "C:\work\AfterSaleFlow-Agent-main"
+git clone https://github.com/Jupiter363/shortlink.git $shortlink
+git -C $shortlink checkout 201fd714a55f04617d5795695690bce906491b04
+git clone https://github.com/Jupiter363/AfterSaleFlow-Agent.git $aftersale
+git -C $aftersale checkout 73840ea9258010f4c74b4bc049ac8eb755ceaa28
+npm run benchmark:tasks:validate --workspace=@pi/personal-agent -- `
+  --suite benchmarks/agent-task-repository-suite.v1.json `
+  --source "shortlink-main=$shortlink" `
+  --source "aftersale-flow-agent=$aftersale"
+```
 
 ### Agent Task Benchmark（模拟版）
 
@@ -277,7 +296,7 @@ npm run benchmark:tasks --workspace=@pi/personal-agent -- `
   .artifacts/evaluations/repository-validation-reviewed.json
 ```
 
-模拟来源仍不代表真实仓库评测。当前工作区没有真实 suite 文件，也没有配置两个源码目录；因此真实评测尚未运行，不能报告真实仓库能力分数。
+模拟版仍不代表真实仓库评测。真实仓库任务集已通过源码快照和证据校验，但本阶段没有运行 Agent 性能评测，因此不能据此报告真实仓库能力分数。
 
 答案文件格式示例（仅说明字段，不代表评测结果）：
 

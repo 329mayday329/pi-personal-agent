@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runAgentTaskBenchmark } from "../src/agent-task-execution.ts";
+import { runAgentTaskBenchmark, selectAgentTaskCases } from "../src/agent-task-execution.ts";
 import type { AgentTaskBenchmarkCase, AgentTaskBenchmarkSuite } from "../src/agent-task-evaluator.ts";
 import type { EvaluationRuntime } from "../src/pi-runtime.ts";
 import { REPO_SEARCH } from "../src/runtime-tools.ts";
@@ -72,6 +72,54 @@ test("applies the same finite tool-call budget to every baseline attempt", async
 	assert.equal(report.attempts[0]?.toolBudgetRejections, 2);
 	assert.equal(report.summary.toolBudgetRejections, 2);
 });
+
+test("selects every prompt in a task family and scores only those selected cases", async () => {
+	const familySuite = familySuiteFixture();
+	const selected = selectAgentTaskCases(familySuite, "test", "matched-family");
+	assert.deepEqual(selected.map(({ id }) => id), [
+		"shortlink-family-01", "shortlink-family-02", "aftersale-family-01", "aftersale-family-02",
+	]);
+	let modelCalls = 0;
+	const run: EvaluationRuntime = async () => {
+		modelCalls++;
+		return "Cache TTL is 60 seconds [src/config.ts:1].";
+	};
+	const report = await runAgentTaskBenchmark(familySuite,
+		{ provider: "mock", model: "fixture", split: "test", repetitions: 1, taskFamilyId: "matched-family" }, snapshots, run);
+
+	assert.equal(modelCalls, 4);
+	assert.equal(report.metadata.taskFamilyId, "matched-family");
+	assert.deepEqual(report.metadata.caseIds, selected.map(({ id }) => id));
+	assert.equal(report.trials[0]?.evaluation.summary.cases, 4);
+	assert.equal(report.trials[0]?.evaluation.summary.notRun, 0);
+});
+
+test("rejects unknown or cross-split task families before model calls", async () => {
+	let modelCalls = 0;
+	const run: EvaluationRuntime = async () => {
+		modelCalls++;
+		return "unused";
+	};
+	await assert.rejects(() => runAgentTaskBenchmark(suite,
+		{ provider: "mock", model: "fixture", split: "test", repetitions: 1, taskFamilyId: "unknown-family" }, snapshots, run),
+	/task_family_not_found/);
+	const crossSplitSuite = familySuiteFixture();
+	const familyCase = crossSplitSuite.cases[0]!;
+	const otherSplitCase = { ...familyCase, id: "shortlink-family-validation", split: "validation" as const };
+	const invalidSplitSuite: AgentTaskBenchmarkSuite = { ...crossSplitSuite, cases: [...crossSplitSuite.cases, otherSplitCase] };
+	assert.throws(() => selectAgentTaskCases(invalidSplitSuite, "test", "matched-family"), /task_family_crosses_split/);
+	assert.equal(modelCalls, 0);
+});
+
+function familySuiteFixture(): AgentTaskBenchmarkSuite {
+	const familyCases = [
+		{ ...cases[0]!, id: "shortlink-family-01", taskFamilyId: "matched-family" },
+		{ ...cases[0]!, id: "shortlink-family-02", taskFamilyId: "matched-family" },
+		{ ...cases[1]!, id: "aftersale-family-01", taskFamilyId: "matched-family" },
+		{ ...cases[1]!, id: "aftersale-family-02", taskFamilyId: "matched-family" },
+	];
+	return { ...suite, cases: [...familyCases, ...cases] };
+}
 
 function benchmarkCase(
 	id: string,

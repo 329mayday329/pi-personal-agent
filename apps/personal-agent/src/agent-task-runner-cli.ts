@@ -18,6 +18,7 @@ const { values } = parseArgs({
 		source: { type: "string", multiple: true },
 		repetitions: { type: "string", default: "1" },
 		"max-tool-calls": { type: "string", default: "24" },
+		"task-family-id": { type: "string" },
 		output: { type: "string" },
 	},
 });
@@ -28,8 +29,9 @@ const maxToolCalls = Number(values["max-tool-calls"]);
 if (values["pi-entry"] === undefined || values.provider === undefined || !identifier(values.provider) ||
 	values.model === undefined || !identifier(values.model) || split === undefined ||
 	!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 5 ||
-	!Number.isSafeInteger(maxToolCalls) || maxToolCalls < 1 || values.output === undefined) {
-	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5] [--max-tool-calls <positive integer>] [--suite <suite.json> --source <project-id=directory> ...]");
+	!Number.isSafeInteger(maxToolCalls) || maxToolCalls < 1 ||
+	(values["task-family-id"] !== undefined && !identifier(values["task-family-id"])) || values.output === undefined) {
+	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5] [--max-tool-calls <positive integer>] [--task-family-id <id>] [--suite <suite.json> --source <project-id=directory> ...]");
 }
 
 const selection = await selectAgentTaskBenchmarkSuite(values.suite, values.source ?? []);
@@ -41,7 +43,14 @@ if (selection.kind === "invalid") {
 	await mkdir(dirname(outputPath), { recursive: true });
 	const report = await runAgentTaskBenchmark(
 		selection.suite,
-		{ provider: values.provider, model: values.model, split, repetitions, maxToolCalls },
+		{
+			provider: values.provider,
+			model: values.model,
+			split,
+			repetitions,
+			maxToolCalls,
+			...(values["task-family-id"] === undefined ? {} : { taskFamilyId: values["task-family-id"] }),
+		},
 		selection.snapshots,
 		createPiEvaluationRuntime(resolve(values["pi-entry"]), process.cwd()),
 	);

@@ -21,6 +21,7 @@ import type {
 } from "./agent-task-evaluator.ts";
 import {
 	runAgentTaskBenchmark,
+	selectAgentTaskCases,
 	summarizeAgentTaskExecutionAttempts,
 	taskMessage,
 } from "./agent-task-execution.ts";
@@ -65,6 +66,8 @@ export type AgentTaskHarnessExecutionReport = {
 		provider: string;
 		model: string;
 		repetitions: number;
+		taskFamilyId: string | null;
+		caseIds: readonly string[];
 		sourceRevisions: readonly { projectId: string; revision: string }[];
 		fixedToolPermissions: readonly string[];
 		fixedMaxToolCalls: number;
@@ -115,7 +118,7 @@ export async function runAgentTaskHarnessBenchmark(
 	memoryFixtures: readonly MemoryDraft[],
 	candidateProfile: HarnessProfileConfig,
 ): Promise<AgentTaskHarnessExecutionReport> {
-	const tasks = suite.cases.filter(({ split }) => split === input.split);
+	const tasks = selectAgentTaskCases(suite, input.split, input.taskFamilyId);
 	if (tasks.some(({ taskKind, category }) => taskKind !== "repo-research" || category === "cross-session-memory")) {
 		throw new Error("harness_benchmark_requires_repository_research_cases");
 	}
@@ -140,7 +143,8 @@ async function runHarnessArms(
 	arms: readonly AgentTaskHarnessArm[],
 	sourceDirectory: string,
 ): Promise<AgentTaskHarnessExecutionReport> {
-	const tasks = suite.cases.filter(({ split }) => split === input.split);
+	const tasks = selectAgentTaskCases(suite, input.split, input.taskFamilyId);
+	const executionSuite: AgentTaskBenchmarkSuite = { ...suite, cases: tasks };
 	const repositories = await materializeRepositories(sourceDirectory, tasks, snapshots);
 	const runId = randomUUID();
 	const attempts: AgentTaskHarnessAttempt[] = baseline.attempts.map((attempt) => ({
@@ -200,7 +204,7 @@ async function runHarnessArms(
 				profileVersion: `${arm.id}:isolated-profile`, answers,
 			};
 			trials.push({ armId: arm.id, repetition, answerArtifact,
-				evaluation: evaluateAgentTaskSuite(suite, answerArtifact, snapshots) });
+				evaluation: evaluateAgentTaskSuite(executionSuite, answerArtifact, snapshots) });
 		}
 		attempts.push(...armAttempts);
 		summaries[arm.id] = summarizeAgentTaskExecutionAttempts(armAttempts);
@@ -210,6 +214,7 @@ async function runHarnessArms(
 		metadata: {
 			suiteId: suite.id, suiteVersion: suite.version, suiteOrigin: suite.origin, split: input.split,
 			runId, provider: input.provider, model: input.model, repetitions: input.repetitions,
+			taskFamilyId: input.taskFamilyId ?? null, caseIds: tasks.map(({ id }) => id),
 			sourceRevisions: sourceRevisionsFor(tasks, snapshots),
 			fixedToolPermissions: FIXED_TOOL_PERMISSIONS, fixedMaxToolCalls: FIXED_MAX_TOOL_CALLS, arms: armMetadata,
 		},

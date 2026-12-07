@@ -17,6 +17,7 @@ export type AgentTaskExecutionInput = EvaluationModel & {
 	split: BenchmarkSplit;
 	repetitions: number;
 	maxToolCalls?: number | null;
+	taskFamilyId?: string;
 };
 
 export type AgentTaskExecutionAttempt = {
@@ -72,6 +73,8 @@ export type AgentTaskExecutionReport = {
 		profileVersion: null;
 		repetitions: number;
 		maxToolCalls: number | null;
+		taskFamilyId: string | null;
+		caseIds: readonly string[];
 	};
 	attempts: readonly AgentTaskExecutionAttempt[];
 	trials: readonly {
@@ -83,6 +86,23 @@ export type AgentTaskExecutionReport = {
 };
 
 type ToolUsage = { calls: number; failures: number; budgetRejections: number; elapsedMs: number };
+type AgentTaskExecutionCase = AgentTaskBenchmarkSuite["cases"][number] & { taskFamilyId?: string };
+
+/** Selects all prompts in one family and rejects family IDs outside the requested split. */
+export function selectAgentTaskCases(
+	suite: AgentTaskBenchmarkSuite,
+	split: BenchmarkSplit,
+	taskFamilyId?: string,
+): readonly AgentTaskExecutionCase[] {
+	const cases: readonly AgentTaskExecutionCase[] = suite.cases;
+	if (taskFamilyId === undefined) return cases.filter((task) => task.split === split);
+	const familyCases = cases.filter((task) => task.taskFamilyId === taskFamilyId);
+	if (familyCases.length === 0) throw new Error("task_family_not_found");
+	if (familyCases.some((task) => task.split !== split)) throw new Error("task_family_crosses_split");
+	const selectedCases = familyCases.filter((task) => task.split === split);
+	if (selectedCases.length === 0) throw new Error("task_family_not_in_split");
+	return selectedCases;
+}
 
 /** Runs one isolated Pi task per case and repetition using only benchmark-scoped tools. */
 export async function runAgentTaskBenchmark(
@@ -94,7 +114,8 @@ export async function runAgentTaskBenchmark(
 	const runId = randomUUID();
 	const attempts: AgentTaskExecutionAttempt[] = [];
 	const trials: { repetition: number; answerArtifact: AgentTaskAnswerArtifact; evaluation: AgentTaskEvaluationReport }[] = [];
-	const tasks = suite.cases.filter(({ split }) => split === input.split);
+	const tasks = selectAgentTaskCases(suite, input.split, input.taskFamilyId);
+	const executionSuite: AgentTaskBenchmarkSuite = { ...suite, cases: tasks };
 	for (let repetition = 1; repetition <= input.repetitions; repetition++) {
 		const answers: AgentTaskAnswerArtifact["answers"][number][] = [];
 		for (const benchmark of tasks) {
@@ -128,7 +149,7 @@ export async function runAgentTaskBenchmark(
 			const usage: ModelUsage[] = [];
 			const started = performance.now();
 			try {
-				const answer = await run(input, taskMessage(benchmark), taskContext(suite, benchmark), (sample) => usage.push(sample), tools);
+				const answer = await run(input, taskMessage(benchmark), taskContext(executionSuite, benchmark), (sample) => usage.push(sample), tools);
 				attempts.push({
 					caseId: benchmark.id,
 					projectId: benchmark.projectId,
@@ -182,7 +203,7 @@ export async function runAgentTaskBenchmark(
 		trials.push({
 			repetition,
 			answerArtifact,
-			evaluation: evaluateAgentTaskSuite(suite, answerArtifact, snapshots),
+			evaluation: evaluateAgentTaskSuite(executionSuite, answerArtifact, snapshots),
 		});
 	}
 	return {
@@ -199,6 +220,8 @@ export async function runAgentTaskBenchmark(
 			profileVersion: null,
 			repetitions: input.repetitions,
 			maxToolCalls: input.maxToolCalls ?? null,
+			taskFamilyId: input.taskFamilyId ?? null,
+			caseIds: tasks.map(({ id }) => id),
 		},
 		attempts,
 		trials,

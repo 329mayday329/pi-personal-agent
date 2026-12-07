@@ -41,6 +41,8 @@ test("aggregates execution cost, latency, and tools for each task grouping", asy
 	assert.equal(report.summary.totalCostUsd, 0.02);
 	assert.equal(report.summary.toolCalls, 2);
 	assert.equal(report.summary.toolFailures, 0);
+	assert.equal(report.metadata.maxToolCalls, null);
+	assert.equal(report.summary.toolBudgetRejections, 0);
 	assert.equal(report.summary.byProject["shortlink-main"]?.totalTokens, 10);
 	assert.equal(report.summary.byProject["aftersale-flow-agent"]?.toolCalls, 1);
 	assert.equal(report.summary.byCategory["single-file-analysis"]?.completed, 1);
@@ -66,6 +68,9 @@ test("applies the same finite tool-call budget to every baseline attempt", async
 	assert.equal(rejected, 2);
 	assert.equal(report.summary.toolCalls, 3);
 	assert.equal(report.summary.toolFailures, 2);
+	assert.equal(report.metadata.maxToolCalls, 1);
+	assert.equal(report.attempts[0]?.toolBudgetRejections, 2);
+	assert.equal(report.summary.toolBudgetRejections, 2);
 });
 
 function benchmarkCase(

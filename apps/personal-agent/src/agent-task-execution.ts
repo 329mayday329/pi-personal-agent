@@ -34,6 +34,7 @@ export type AgentTaskExecutionAttempt = {
 	costSource: ModelUsage["costSource"] | "mixed";
 	toolCalls: number;
 	toolFailures: number;
+	toolBudgetRejections: number | null;
 	toolElapsedMs: number;
 };
 export type AgentTaskExecutionAggregate = {
@@ -48,6 +49,7 @@ export type AgentTaskExecutionAggregate = {
 	totalCostUsd: number | null;
 	toolCalls: number;
 	toolFailures: number;
+	toolBudgetRejections: number | null;
 	totalToolElapsedMs: number;
 };
 export type AgentTaskExecutionSummary = AgentTaskExecutionAggregate & {
@@ -69,6 +71,7 @@ export type AgentTaskExecutionReport = {
 		generationSettings: "pi_provider_defaults";
 		profileVersion: null;
 		repetitions: number;
+		maxToolCalls: number | null;
 	};
 	attempts: readonly AgentTaskExecutionAttempt[];
 	trials: readonly {
@@ -79,7 +82,7 @@ export type AgentTaskExecutionReport = {
 	summary: AgentTaskExecutionSummary;
 };
 
-type ToolUsage = { calls: number; failures: number; elapsedMs: number };
+type ToolUsage = { calls: number; failures: number; budgetRejections: number; elapsedMs: number };
 
 /** Runs one isolated Pi task per case and repetition using only benchmark-scoped tools. */
 export async function runAgentTaskBenchmark(
@@ -115,11 +118,12 @@ export async function runAgentTaskBenchmark(
 					costSource: "unavailable",
 					toolCalls: 0,
 					toolFailures: 0,
+					toolBudgetRejections: 0,
 					toolElapsedMs: 0,
 				});
 				continue;
 			}
-			const toolUsage: ToolUsage = { calls: 0, failures: 0, elapsedMs: 0 };
+			const toolUsage: ToolUsage = { calls: 0, failures: 0, budgetRejections: 0, elapsedMs: 0 };
 			const tools = measuredTools(createAgentTaskBenchmarkTools(benchmark.category, snapshot), toolUsage, input.maxToolCalls ?? null);
 			const usage: ModelUsage[] = [];
 			const started = performance.now();
@@ -140,6 +144,7 @@ export async function runAgentTaskBenchmark(
 					costSource: costSource(usage),
 					toolCalls: toolUsage.calls,
 					toolFailures: toolUsage.failures,
+					toolBudgetRejections: toolUsage.budgetRejections,
 					toolElapsedMs: Math.round(toolUsage.elapsedMs),
 				});
 				answers.push({ caseId: benchmark.id, answer });
@@ -159,6 +164,7 @@ export async function runAgentTaskBenchmark(
 					costSource: costSource(usage),
 					toolCalls: toolUsage.calls,
 					toolFailures: toolUsage.failures,
+					toolBudgetRejections: toolUsage.budgetRejections,
 					toolElapsedMs: Math.round(toolUsage.elapsedMs),
 				});
 			}
@@ -192,6 +198,7 @@ export async function runAgentTaskBenchmark(
 			generationSettings: "pi_provider_defaults",
 			profileVersion: null,
 			repetitions: input.repetitions,
+			maxToolCalls: input.maxToolCalls ?? null,
 		},
 		attempts,
 		trials,
@@ -227,6 +234,7 @@ function summarizeAttempts(attempts: readonly AgentTaskExecutionAttempt[]): Agen
 		totalCostUsd: totalCost === null ? null : roundCost(totalCost),
 		toolCalls: sum(attempts.map(({ toolCalls }) => toolCalls)),
 		toolFailures: sum(attempts.map(({ toolFailures }) => toolFailures)),
+		toolBudgetRejections: nullableTotal(attempts.map(({ toolBudgetRejections }) => toolBudgetRejections)),
 		totalToolElapsedMs: sum(attempts.map(({ toolElapsedMs }) => toolElapsedMs)),
 	};
 }
@@ -255,6 +263,7 @@ function measuredTools(tools: TurnTools, usage: ToolUsage, maxToolCalls: number 
 			usage.calls++;
 			if (maxToolCalls !== null && chargedCalls >= maxToolCalls) {
 				usage.failures++;
+				usage.budgetRejections++;
 				return toolError("本轮工具调用预算已用完。");
 			}
 			chargedCalls++;

@@ -17,16 +17,19 @@ const { values } = parseArgs({
 		suite: { type: "string" },
 		source: { type: "string", multiple: true },
 		repetitions: { type: "string", default: "1" },
+		"max-tool-calls": { type: "string", default: "24" },
 		output: { type: "string" },
 	},
 });
 
 const split = benchmarkSplit(values.split);
 const repetitions = Number(values.repetitions);
+const maxToolCalls = Number(values["max-tool-calls"]);
 if (values["pi-entry"] === undefined || values.provider === undefined || !identifier(values.provider) ||
 	values.model === undefined || !identifier(values.model) || split === undefined ||
-	!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 5 || values.output === undefined) {
-	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5] [--suite <suite.json> --source <project-id=directory> ...]");
+	!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 5 ||
+	!Number.isSafeInteger(maxToolCalls) || maxToolCalls < 1 || values.output === undefined) {
+	throw new Error("usage: benchmark:tasks:run --pi-entry <path> --provider <name> --model <name> --split <train|validation|test> --output <file.json> [--repetitions 1..5] [--max-tool-calls <positive integer>] [--suite <suite.json> --source <project-id=directory> ...]");
 }
 
 const selection = await selectAgentTaskBenchmarkSuite(values.suite, values.source ?? []);
@@ -38,7 +41,7 @@ if (selection.kind === "invalid") {
 	await mkdir(dirname(outputPath), { recursive: true });
 	const report = await runAgentTaskBenchmark(
 		selection.suite,
-		{ provider: values.provider, model: values.model, split, repetitions },
+		{ provider: values.provider, model: values.model, split, repetitions, maxToolCalls },
 		selection.snapshots,
 		createPiEvaluationRuntime(resolve(values["pi-entry"]), process.cwd()),
 	);

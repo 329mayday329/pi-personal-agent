@@ -190,7 +190,7 @@ async function runHarnessArms(
 						difficulty: benchmark.difficulty, split: benchmark.split, repetition, armId: arm.id,
 						profileVersion: `${arm.id}:isolated-profile`, status: "failed", errorCode: "agent_execution_failed",
 						elapsedMs: Math.round(performance.now() - started), tokens: null, costUsd: null,
-						costSource: "unavailable", toolCalls: 0, toolFailures: 0, toolElapsedMs: 0,
+						costSource: "unavailable", toolCalls: 0, toolFailures: 0, toolBudgetRejections: null, toolElapsedMs: 0,
 					});
 				}
 			}
@@ -306,6 +306,7 @@ function invalidAttempt(
 		difficulty: benchmark.difficulty, split: benchmark.split, repetition, armId,
 		profileVersion: `${armId}:isolated-profile`, status: "invalid_benchmark", errorCode,
 		elapsedMs: 0, tokens: null, costUsd: null, costSource: "unavailable", toolCalls: 0, toolFailures: 0, toolElapsedMs: 0,
+		toolBudgetRejections: 0,
 	};
 }
 
@@ -331,6 +332,7 @@ function executionAttempt(
 			: costSources.size > 1 ? "mixed" : costSources.values().next().value ?? "unavailable",
 		toolCalls: toolCalls.length,
 		toolFailures: toolCalls.filter(({ outcome }) => outcome === "failed").length,
+		toolBudgetRejections: null,
 		toolElapsedMs: toolCalls.reduce((total, call) => total + call.elapsedMs, 0),
 	};
 }

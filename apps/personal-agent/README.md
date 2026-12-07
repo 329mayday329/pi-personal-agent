@@ -18,6 +18,16 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry
 
 HTTP 客户端用 `Authorization: Bearer <PERSONAL_AGENT_TOKEN>` 认证。`POST /v1/sessions` 返回 `sessionId`，`POST /v1/sessions/<sessionId>/messages` 接收 `{"message":"你好"}` 并返回 `reply`。消息可选携带 `projectId`，用于匹配项目级 Profile。同一会话并行提交会返回 `409`。
 
+## 终端多轮对话
+
+网关运行且 `.artifacts/personal-agent/gateway-token` 存在时，在 PowerShell 运行以下命令，将路径替换为项目目录：
+
+```powershell
+npm --prefix "C:\path\to\pi-personal-agent" run personal-agent:chat
+```
+
+终端创建一个新会话后即可连续输入消息，Agent 会保留本次进程内的对话上下文。输入 `/exit` 结束。再次运行命令会创建新会话。
+
 默认数据目录为 `.artifacts/personal-agent`。网关用 SQLite 保存会话标识，Pi 将会话写入同目录下的 `pi-sessions/`。保留同一数据目录和 Pi 工作目录即可在重启后续接。服务为单用户、单进程。普通对话默认不开放工作工具；需要相关历史且授权范围内存在记忆时，只开放只读记忆搜索和读取。Java 研究与仓库分析可用的仓库工具只读且限于当前任务。
 
 ## 仓库代码编辑

@@ -25,6 +25,12 @@ node apps/personal-agent/src/main.ts --pi-entry $piEntry
 
 打开 [本地 Web 页面](http://127.0.0.1:8795/)，填入当前终端的 `PERSONAL_AGENT_TOKEN`，发送一条普通对话。首次留空会话 ID，之后可用返回的 ID 继续。API 客户端用 `Authorization: Bearer <令牌>` 调用。重启时使用同一数据目录和启动工作目录即可续接。
 
+网关启动后，可在 PowerShell 运行以下命令进入终端多轮对话（将路径替换为项目目录，可从任意目录执行）。每次启动创建一个会话，期间连续输入消息会复用该会话；输入 `/exit` 结束。
+
+```powershell
+npm --prefix "C:\path\to\pi-personal-agent" run personal-agent:chat
+```
+
 要分析本地仓库，启动网关时增加 `--project-repository 'shortlink-main=C:\path\shortlink-main'`，替换为你自己的本地目录。在 Web 选择「通用仓库分析」，填写项目 ID `shortlink-main`，例如问「短链接创建从入口到写库经过哪些方法？请给出源码路径和行号。」同一会话首次使用项目 ID 后会绑定该项目。
 
 ## 当前功能

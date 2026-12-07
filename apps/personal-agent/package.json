@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"chat": "node --disable-warning=ExperimentalWarning src/terminal-chat.ts",
 		"benchmark:tasks": "node --disable-warning=ExperimentalWarning src/agent-task-evaluation-cli.ts",
 		"benchmark:tasks:run": "node --disable-warning=ExperimentalWarning src/agent-task-runner-cli.ts",
 		"benchmark:tasks:validate": "node --disable-warning=ExperimentalWarning src/agent-task-validation-cli.ts",

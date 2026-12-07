@@ -18,7 +18,17 @@ export type AgentTaskExecutionInput = EvaluationModel & {
 	repetitions: number;
 	maxToolCalls?: number | null;
 	taskFamilyId?: string;
+	stopOnFailure?: boolean;
 };
+
+type AgentTaskExecutionErrorCode =
+	| "agent_execution_failed"
+	| "evaluation_model_not_confirmed"
+	| "evaluation_tool_ipc_failed"
+	| "evaluation_usage_not_recorded"
+	| "source_snapshot_missing"
+	| "revision_mismatch"
+	| "stopped_after_failure";
 
 export type AgentTaskExecutionAttempt = {
 	caseId: string;
@@ -27,8 +37,8 @@ export type AgentTaskExecutionAttempt = {
 	difficulty: AgentTaskBenchmarkSuite["cases"][number]["difficulty"];
 	split: BenchmarkSplit;
 	repetition: number;
-	status: "completed" | "failed" | "invalid_benchmark";
-	errorCode: "agent_execution_failed" | "source_snapshot_missing" | "revision_mismatch" | null;
+	status: "completed" | "failed" | "invalid_benchmark" | "not_run";
+	errorCode: AgentTaskExecutionErrorCode | null;
 	elapsedMs: number;
 	tokens: number | null;
 	costUsd: number | null;
@@ -43,6 +53,7 @@ export type AgentTaskExecutionAggregate = {
 	completed: number;
 	failed: number;
 	invalidBenchmarks: number;
+	notRun: number;
 	meanLatencyMs: number | null;
 	p50LatencyMs: number | null;
 	p95LatencyMs: number | null;
@@ -75,6 +86,7 @@ export type AgentTaskExecutionReport = {
 		maxToolCalls: number | null;
 		taskFamilyId: string | null;
 		caseIds: readonly string[];
+		stopOnFailure: boolean;
 	};
 	attempts: readonly AgentTaskExecutionAttempt[];
 	trials: readonly {
@@ -116,78 +128,94 @@ export async function runAgentTaskBenchmark(
 	const trials: { repetition: number; answerArtifact: AgentTaskAnswerArtifact; evaluation: AgentTaskEvaluationReport }[] = [];
 	const tasks = selectAgentTaskCases(suite, input.split, input.taskFamilyId);
 	const executionSuite: AgentTaskBenchmarkSuite = { ...suite, cases: tasks };
+	let stoppedAfterFailure = false;
 	for (let repetition = 1; repetition <= input.repetitions; repetition++) {
 		const answers: AgentTaskAnswerArtifact["answers"][number][] = [];
-		for (const benchmark of tasks) {
-			const snapshot = snapshots.find(({ projectId, snapshot }) =>
-				projectId === benchmark.projectId && snapshot.revision === benchmark.revision)?.snapshot;
-			if (snapshot === undefined) {
-				attempts.push({
-					caseId: benchmark.id,
-					projectId: benchmark.projectId,
-					category: benchmark.category,
-					difficulty: benchmark.difficulty,
-					split: benchmark.split,
-					repetition,
-					status: "invalid_benchmark",
-					errorCode: snapshots.some(({ projectId }) => projectId === benchmark.projectId)
-						? "revision_mismatch"
-						: "source_snapshot_missing",
-					elapsedMs: 0,
-					tokens: null,
-					costUsd: null,
-					costSource: "unavailable",
-					toolCalls: 0,
-					toolFailures: 0,
-					toolBudgetRejections: 0,
-					toolElapsedMs: 0,
-				});
-				continue;
-			}
-			const toolUsage: ToolUsage = { calls: 0, failures: 0, budgetRejections: 0, elapsedMs: 0 };
-			const tools = measuredTools(createAgentTaskBenchmarkTools(benchmark.category, snapshot), toolUsage, input.maxToolCalls ?? null);
-			const usage: ModelUsage[] = [];
-			const started = performance.now();
-			try {
-				const answer = await run(input, taskMessage(benchmark), taskContext(executionSuite, benchmark), (sample) => usage.push(sample), tools);
-				attempts.push({
-					caseId: benchmark.id,
-					projectId: benchmark.projectId,
-					category: benchmark.category,
-					difficulty: benchmark.difficulty,
-					split: benchmark.split,
-					repetition,
-					status: "completed",
-					errorCode: null,
-					elapsedMs: Math.round(performance.now() - started),
-					tokens: totalTokens(usage),
-					costUsd: totalCost(usage),
-					costSource: costSource(usage),
-					toolCalls: toolUsage.calls,
-					toolFailures: toolUsage.failures,
-					toolBudgetRejections: toolUsage.budgetRejections,
-					toolElapsedMs: Math.round(toolUsage.elapsedMs),
-				});
-				answers.push({ caseId: benchmark.id, answer });
-			} catch {
-				attempts.push({
-					caseId: benchmark.id,
-					projectId: benchmark.projectId,
-					category: benchmark.category,
-					difficulty: benchmark.difficulty,
-					split: benchmark.split,
-					repetition,
-					status: "failed",
-					errorCode: "agent_execution_failed",
-					elapsedMs: Math.round(performance.now() - started),
-					tokens: totalTokens(usage),
-					costUsd: totalCost(usage),
-					costSource: costSource(usage),
-					toolCalls: toolUsage.calls,
-					toolFailures: toolUsage.failures,
-					toolBudgetRejections: toolUsage.budgetRejections,
-					toolElapsedMs: Math.round(toolUsage.elapsedMs),
-				});
+		if (stoppedAfterFailure) {
+			for (const benchmark of tasks) attempts.push(notRunAttempt(benchmark, repetition));
+		} else {
+			for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
+				const benchmark = tasks[taskIndex]!;
+				const snapshot = snapshots.find(({ projectId, snapshot }) =>
+					projectId === benchmark.projectId && snapshot.revision === benchmark.revision)?.snapshot;
+				if (snapshot === undefined) {
+					attempts.push({
+						caseId: benchmark.id,
+						projectId: benchmark.projectId,
+						category: benchmark.category,
+						difficulty: benchmark.difficulty,
+						split: benchmark.split,
+						repetition,
+						status: "invalid_benchmark",
+						errorCode: snapshots.some(({ projectId }) => projectId === benchmark.projectId)
+							? "revision_mismatch"
+							: "source_snapshot_missing",
+						elapsedMs: 0,
+						tokens: null,
+						costUsd: null,
+						costSource: "unavailable",
+						toolCalls: 0,
+						toolFailures: 0,
+						toolBudgetRejections: 0,
+						toolElapsedMs: 0,
+					});
+					if (input.stopOnFailure === true) {
+						stoppedAfterFailure = true;
+						for (const pending of tasks.slice(taskIndex + 1)) attempts.push(notRunAttempt(pending, repetition));
+						break;
+					}
+					continue;
+				}
+				const toolUsage: ToolUsage = { calls: 0, failures: 0, budgetRejections: 0, elapsedMs: 0 };
+				const tools = measuredTools(createAgentTaskBenchmarkTools(benchmark.category, snapshot), toolUsage, input.maxToolCalls ?? null);
+				const usage: ModelUsage[] = [];
+				const started = performance.now();
+				try {
+					const answer = await run(input, taskMessage(benchmark), taskContext(executionSuite, benchmark), (sample) => usage.push(sample), tools);
+					attempts.push({
+						caseId: benchmark.id,
+						projectId: benchmark.projectId,
+						category: benchmark.category,
+						difficulty: benchmark.difficulty,
+						split: benchmark.split,
+						repetition,
+						status: "completed",
+						errorCode: null,
+						elapsedMs: Math.round(performance.now() - started),
+						tokens: totalTokens(usage),
+						costUsd: totalCost(usage),
+						costSource: costSource(usage),
+						toolCalls: toolUsage.calls,
+						toolFailures: toolUsage.failures,
+						toolBudgetRejections: toolUsage.budgetRejections,
+						toolElapsedMs: Math.round(toolUsage.elapsedMs),
+					});
+					answers.push({ caseId: benchmark.id, answer });
+				} catch (error) {
+					attempts.push({
+						caseId: benchmark.id,
+						projectId: benchmark.projectId,
+						category: benchmark.category,
+						difficulty: benchmark.difficulty,
+						split: benchmark.split,
+						repetition,
+						status: "failed",
+						errorCode: executionErrorCode(error),
+						elapsedMs: Math.round(performance.now() - started),
+						tokens: totalTokens(usage),
+						costUsd: totalCost(usage),
+						costSource: costSource(usage),
+						toolCalls: toolUsage.calls,
+						toolFailures: toolUsage.failures,
+						toolBudgetRejections: toolUsage.budgetRejections,
+						toolElapsedMs: Math.round(toolUsage.elapsedMs),
+					});
+					if (input.stopOnFailure === true) {
+						stoppedAfterFailure = true;
+						for (const pending of tasks.slice(taskIndex + 1)) attempts.push(notRunAttempt(pending, repetition));
+						break;
+					}
+				}
 			}
 		}
 		const answerArtifact: AgentTaskAnswerArtifact = {
@@ -222,6 +250,7 @@ export async function runAgentTaskBenchmark(
 			maxToolCalls: input.maxToolCalls ?? null,
 			taskFamilyId: input.taskFamilyId ?? null,
 			caseIds: tasks.map(({ id }) => id),
+			stopOnFailure: input.stopOnFailure ?? false,
 		},
 		attempts,
 		trials,
@@ -242,14 +271,16 @@ export function summarizeAgentTaskExecutionAttempts(
 }
 
 function summarizeAttempts(attempts: readonly AgentTaskExecutionAttempt[]): AgentTaskExecutionAggregate {
-	const modelAttempts = attempts.filter(({ status }) => status !== "invalid_benchmark");
+	const startedAttempts = attempts.filter(({ status }) => status !== "not_run");
+	const modelAttempts = startedAttempts.filter(({ status }) => status !== "invalid_benchmark");
 	const latencies = modelAttempts.map(({ elapsedMs }) => elapsedMs).sort((left, right) => left - right);
 	const totalCost = nullableTotal(modelAttempts.map(({ costUsd }) => costUsd));
 	return {
-		attempts: attempts.length,
+		attempts: startedAttempts.length,
 		completed: attempts.filter(({ status }) => status === "completed").length,
 		failed: attempts.filter(({ status }) => status === "failed").length,
 		invalidBenchmarks: attempts.filter(({ status }) => status === "invalid_benchmark").length,
+		notRun: attempts.filter(({ status }) => status === "not_run").length,
 		meanLatencyMs: mean(latencies),
 		p50LatencyMs: percentile(latencies, 50),
 		p95LatencyMs: percentile(latencies, 95),
@@ -260,6 +291,36 @@ function summarizeAttempts(attempts: readonly AgentTaskExecutionAttempt[]): Agen
 		toolBudgetRejections: nullableTotal(attempts.map(({ toolBudgetRejections }) => toolBudgetRejections)),
 		totalToolElapsedMs: sum(attempts.map(({ toolElapsedMs }) => toolElapsedMs)),
 	};
+}
+
+function notRunAttempt(benchmark: AgentTaskExecutionCase, repetition: number): AgentTaskExecutionAttempt {
+	return {
+		caseId: benchmark.id,
+		projectId: benchmark.projectId,
+		category: benchmark.category,
+		difficulty: benchmark.difficulty,
+		split: benchmark.split,
+		repetition,
+		status: "not_run",
+		errorCode: "stopped_after_failure",
+		elapsedMs: 0,
+		tokens: null,
+		costUsd: null,
+		costSource: "unavailable",
+		toolCalls: 0,
+		toolFailures: 0,
+		toolBudgetRejections: 0,
+		toolElapsedMs: 0,
+	};
+}
+
+function executionErrorCode(error: unknown): AgentTaskExecutionErrorCode {
+	if (error instanceof Error) {
+		if (error.message === "evaluation_model_not_confirmed") return "evaluation_model_not_confirmed";
+		if (error.message === "evaluation_tool_ipc_failed") return "evaluation_tool_ipc_failed";
+		if (error.message === "evaluation_usage_not_recorded") return "evaluation_usage_not_recorded";
+	}
+	return "agent_execution_failed";
 }
 
 function breakdown(

@@ -60,6 +60,7 @@ if (selection.kind === "invalid") {
 			split,
 			repetitions,
 			maxToolCalls,
+			stopOnFailure: true,
 			...(values["task-family-id"] === undefined ? {} : { taskFamilyId: values["task-family-id"] }),
 		},
 		selection.snapshots,
@@ -82,6 +83,7 @@ if (selection.kind === "invalid") {
 	const contents = `${JSON.stringify(reportWithEnvironment, null, 2)}\n`;
 	await writeFile(outputPath, contents, { encoding: "utf8", flag: "wx" });
 	process.stdout.write(`${JSON.stringify({ outputPath, metadata: reportWithEnvironment.metadata, summary: report.summary }, null, 2)}\n`);
+	if (report.summary.failed > 0 || report.summary.invalidBenchmarks > 0) process.exitCode = 1;
 }
 
 function benchmarkSplit(value: string | undefined): BenchmarkSplit | undefined {

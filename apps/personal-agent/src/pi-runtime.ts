@@ -109,6 +109,8 @@ function runWithTools(
 		let bytes = 0;
 		let observedModel = false;
 		let differentModel = false;
+		let observedUsage = false;
+		let toolIpcFailed = false;
 		child.stdout?.on("data", (chunk: Buffer) => {
 			bytes += chunk.length;
 			if (bytes > MAX_OUTPUT_BYTES) {
@@ -126,21 +128,35 @@ function runWithTools(
 						!("model" in request) || request.model !== expectedModel.model;
 				}
 				const usage = usageOf(request);
-				if (usage !== undefined) onUsage?.(usage);
+				if (usage !== undefined) {
+					observedUsage = true;
+					onUsage?.(usage);
+				}
 				return;
 			}
 			if (!isToolInvocation(request)) return;
 			const result = tools?.names.includes(request.name)
-				? tools.invoke(request.name, request.args).catch(() => toolError("工具执行失败。"))
+				? tools.invoke(request.name, request.args).catch(() => {
+					toolIpcFailed = true;
+					return toolError("工具执行失败。");
+				})
 				: Promise.resolve(toolError("此任务未授权该工具。"));
 			void result.then((output) => {
-				if (child.connected) child.send({ kind: "tool_reply", id: request.id, output }, () => {});
+				if (!child.connected) {
+					toolIpcFailed = true;
+					return;
+				}
+				child.send({ kind: "tool_reply", id: request.id, output }, (error) => {
+					if (error !== null) toolIpcFailed = true;
+				});
 			});
 		});
 		child.on("error", reject);
 		child.once("close", (code) => {
 			if (code !== 0) reject(new Error(`Pi exited with code ${code}.`));
 			else if (expectedModel !== undefined && (!observedModel || differentModel)) reject(new Error("evaluation_model_not_confirmed"));
+			else if (expectedModel !== undefined && !observedUsage) reject(new Error("evaluation_usage_not_recorded"));
+			else if (toolIpcFailed) reject(new Error("evaluation_tool_ipc_failed"));
 			else resolve(Buffer.concat(chunks).toString("utf8").trimEnd());
 		});
 		child.stdin?.on("error", reject).end(message);

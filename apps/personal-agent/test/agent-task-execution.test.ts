@@ -73,6 +73,30 @@ test("applies the same finite tool-call budget to every baseline attempt", async
 	assert.equal(report.summary.toolBudgetRejections, 2);
 });
 
+test("stops after the first failure and marks remaining repetitions not run", async () => {
+	let modelCalls = 0;
+	const run: EvaluationRuntime = async () => {
+		modelCalls++;
+		throw new Error("evaluation_tool_ipc_failed");
+	};
+	const report = await runAgentTaskBenchmark(suite,
+		{ provider: "mock", model: "fixture", split: "test", repetitions: 2, stopOnFailure: true }, snapshots, run);
+
+	assert.equal(modelCalls, 1);
+	assert.equal(report.metadata.stopOnFailure, true);
+	assert.deepEqual(report.attempts.map(({ repetition, status, errorCode }) => ({ repetition, status, errorCode })), [
+		{ repetition: 1, status: "failed", errorCode: "evaluation_tool_ipc_failed" },
+		{ repetition: 1, status: "not_run", errorCode: "stopped_after_failure" },
+		{ repetition: 2, status: "not_run", errorCode: "stopped_after_failure" },
+		{ repetition: 2, status: "not_run", errorCode: "stopped_after_failure" },
+	]);
+	assert.equal(report.summary.attempts, 1);
+	assert.equal(report.summary.failed, 1);
+	assert.equal(report.summary.notRun, 3);
+	assert.equal(report.trials.length, 2);
+	assert.equal(report.trials[1]?.evaluation.summary.notRun, 2);
+});
+
 test("selects every prompt in a task family and scores only those selected cases", async () => {
 	const familySuite = familySuiteFixture();
 	const selected = selectAgentTaskCases(familySuite, "test", "matched-family");

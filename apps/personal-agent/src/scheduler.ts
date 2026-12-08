@@ -67,6 +67,10 @@ export class Scheduler {
 		);
 	}
 
+	dailyIntelligenceSchedule(): Schedule | undefined {
+		return this.get(DAILY_INTELLIGENCE_SCHEDULE_ID);
+	}
+
 	get(id: string): Schedule | undefined {
 		return this.#db.prepare(`
 			SELECT id, status, due_at AS dueAt, repeat_ms AS repeatMs, last_event_id AS lastEventId FROM schedules WHERE id = ?

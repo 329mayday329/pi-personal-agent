@@ -3,115 +3,201 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
-		<title>Pi 个人代理</title>
-		<style>
-			:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
-			body { margin: 0; }
-			main { max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; }
-			form, label { display: grid; gap: .45rem; }
-			[hidden] { display: none; }
-			form, section { margin-block: 1.25rem; }
-			input, select, textarea, button { font: inherit; padding: .55rem .7rem; }
-			button { justify-self: start; }
-			textarea { resize: vertical; }
-			ol { list-style: none; padding: 0; }
-			li { border-bottom: 1px solid GrayText; padding: .8rem 0; }
-			li p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0 0; }
-			pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin-block: .5rem; }
-			.daily-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-		</style>
+		<title>Pi · 个人助手</title>
+		<link rel="icon" href="/pi.ico">
+		<link rel="stylesheet" href="/workspace.css">
 		<script src="/chat.js" defer></script>
 	</head>
 	<body>
+		<aside class="sidebar">
+			<a class="brand" href="#today">
+				<img src="/pi.ico" width="36" height="36" alt="">
+				<span><strong>Pi</strong><small>个人助手</small></span>
+			</a>
+			<nav aria-label="工作台">
+				<a href="#today" data-view="today" aria-current="page"><span class="nav-icon icon-today"></span>今天</a>
+				<a href="#chat" data-view="chat"><span class="nav-icon icon-chat"></span>对话</a>
+				<a href="#tasks" data-view="tasks"><span class="nav-icon icon-tasks"></span>任务</a>
+				<a href="#settings" data-view="settings"><span class="nav-icon icon-settings"></span>设置</a>
+			</nav>
+			<div class="sidebar-footer">
+				<span class="connection-state" id="connection-state" data-state="checking" role="status">正在连接</span>
+				<small>本机运行</small>
+			</div>
+		</aside>
 		<main>
-			<h1>Pi 个人代理</h1>
-			<form id="chat">
-				<label>网关令牌 <input name="token" type="password" autocomplete="off" required></label>
-				<label>会话 ID <input name="session" placeholder="留空时创建会话" autocomplete="off"></label>
-				<label>项目 ID（可选）<input name="projectId" maxlength="512" autocomplete="off"></label>
-				<label>任务类型
-					<select name="taskKind">
-						<option value="conversation">普通对话</option>
-						<option value="java-research">Java 仓库分析</option>
-						<option value="repo-research">通用仓库分析</option>
-						<option value="calendar">Outlook 日程</option>
-					</select>
-				</label>
-				<label id="source-picker" hidden>源码文件（相对路径，每行一个，最多八个）
-					<textarea name="sources" rows="3" placeholder="src/main/java/example/Service.java"></textarea>
-				</label>
-				<label>消息 <textarea name="message" rows="4" required></textarea></label>
-				<button type="submit">发送</button>
-			</form>
-			<p id="status" role="status"></p>
-			<section aria-label="每日 AI 和 Agent 情报">
-				<h2>每日 AI / Agent 情报</h2>
-				<p>每天北京时间 09:00 自动生成；也可手动试跑。报告会保存在本地并进入 Outbox。</p>
-				<div class="daily-actions">
-					<button id="run-daily-report" type="button">立即试跑</button>
-					<button id="refresh-daily-reports" type="button">刷新日报历史</button>
-					<label>观看提醒阈值（0–100）
-						<input id="video-threshold" type="number" min="0" max="100" step="1" value="80" required>
-					</label>
-					<button id="save-video-threshold" type="button">保存阈值</button>
-				</div>
-				<p>需要登录时，点击打开登录窗口，在 Chrome 中手动登录 B 站。程序复用此独立会话进行只读搜索。</p>
-				<div class="daily-actions">
-					<button id="open-bilibili-login" type="button">打开 B 站登录窗口</button>
-					<button id="check-bilibili-session" type="button">检查登录状态</button>
-					<span id="bilibili-session" role="status"></span>
-				</div>
-				<p id="daily-status" role="status"></p>
-				<ol id="daily-reports" aria-live="polite"></ol>
-			</section>
-			<section aria-label="本页对话"><ol id="history" aria-live="polite"></ol></section>
-			<section aria-label="日历审批">
-				<button id="refresh-approvals" type="button">查看日历审批</button>
-				<ol id="approvals" aria-live="polite"></ol>
-			</section>
-			<section aria-label="长期记忆">
-				<details>
-					<summary>长期记忆</summary>
-					<p>带项目 ID 的 Java 分析完成后会生成记忆候选。查看来源后，可以保存或拒绝。</p>
-					<button id="refresh-memory-candidates" type="button">查看记忆候选</button>
-					<p id="memory-candidate-status" role="status"></p>
-					<ol id="memory-candidates"></ol>
-					<form id="memory-editor">
-						<label>类型
-							<select name="kind">
-								<option value="profile">用户画像</option>
-								<option value="semantic">知识记忆</option>
-								<option value="episodic">事件记忆</option>
-								<option value="procedural">程序性记忆</option>
-							</select>
-						</label>
-						<label>项目 ID（用户画像和程序性记忆可留空）<input name="projectId" maxlength="512"></label>
-						<label>任务类型
-							<select name="taskKind">
-								<option value="">全部</option>
-								<option value="conversation">普通对话</option>
-								<option value="java-research">Java 仓库分析</option>
-								<option value="repo-research">通用仓库分析</option>
-								<option value="calendar">Outlook 日程</option>
-							</select>
-						</label>
-						<label>标题 <input name="title" maxlength="120" required></label>
-						<label>内容 <textarea name="content" maxlength="1000" rows="3" required></textarea></label>
-						<label>来源（可选）<input name="source" maxlength="300"></label>
-						<label>过期时间（可选；到期后自动清理，留空表示长期有效）<input name="expiresAt" type="datetime-local"></label>
-						<label>修改原因（编辑时可填）<input name="reason" maxlength="200"></label>
-						<div>
-							<button type="submit">保存记忆</button>
-							<button type="reset">清空表单</button>
+			<div class="content">
+				<time id="workspace-date" class="workspace-date"></time>
+				<aside class="connect-callout" id="connect-callout" hidden>
+					<span id="connect-callout-text">连接 Pi 后可查看任务进展并发起对话。</span>
+					<a href="#settings" id="connect-link">连接 Pi <span aria-hidden="true">→</span></a>
+				</aside>
+				<section class="page" id="view-today" aria-labelledby="today-title">
+					<header class="intro"><h1 id="today-title">今天</h1></header>
+					<form id="quick-chat" class="composer" aria-label="问 Pi">
+						<textarea id="quick-message" name="message" rows="2" required aria-label="交给 Pi 的任务" placeholder="有什么要交给 Pi？"></textarea>
+						<div class="composer-footer">
+							<span id="quick-status" role="status"></span>
+							<button class="primary" type="submit">交给 Pi <span aria-hidden="true">↗</span></button>
+						</div>
+					</form>
+
+					<div class="overview">
+						<section class="card" aria-labelledby="activity-title">
+							<div class="card-header">
+								<h2 id="activity-title">最近动态</h2>
+								<a href="#tasks">查看任务 <span aria-hidden="true">→</span></a>
+							</div>
+							<p id="activity-empty" class="muted empty">连接后查看日报和后台任务结果。</p>
+							<ol class="feed" id="activity"></ol>
+						</section>
+						<section class="card" aria-labelledby="attention-title">
+							<div class="card-header"><h2 id="attention-title">需要你确认</h2></div>
+							<p id="attention-empty" class="muted empty">连接后查看待审批事项。</p>
+							<ol class="feed" id="attention"></ol>
+						</section>
+					</div>
+					<section class="schedule-strip" aria-labelledby="schedule-title">
+						<div><h2 id="schedule-title">每日 AI / Agent 情报</h2><p id="next-daily">每天 09:00 · 北京时间</p></div>
+						<a href="#tasks">查看日报 <span aria-hidden="true">→</span></a>
+					</section>
+				</section>
+
+				<section class="page" id="view-chat" aria-labelledby="chat-title" hidden>
+					<header class="intro"><h1 id="chat-title">对话</h1></header>
+					<div class="chat-layout">
+						<aside class="card conversations" aria-labelledby="conversations-title">
+							<div class="card-header"><h2 id="conversations-title">最近对话</h2><button id="new-chat" type="button">新对话</button></div>
+							<p id="conversations-empty" class="muted empty">还没有保存的网页对话。</p>
+							<ol id="conversations"></ol>
+						</aside>
+						<div class="conversation">
+							<ol id="history" class="transcript" aria-label="对话记录" aria-live="polite"></ol>
+							<form id="chat">
+								<textarea name="message" rows="4" required aria-label="消息" placeholder="给 Pi 发消息…"></textarea>
+								<div class="composer-footer">
+									<select name="taskKind" aria-label="任务类型">
+										<option value="conversation">普通对话</option>
+										<option value="java-research">Java 仓库分析</option>
+										<option value="repo-research">通用仓库分析</option>
+										<option value="calendar">Outlook 日程</option>
+									</select>
+									<button class="primary" type="submit">发送 <span aria-hidden="true">↗</span></button>
+								</div>
+								<details class="advanced">
+									<summary>项目和会话选项</summary>
+									<div class="field-grid">
+										<label>项目 ID（可选）<input name="projectId" maxlength="512" autocomplete="off"></label>
+										<label>已有会话 ID（可选）<input name="session" autocomplete="off"></label>
+										<label id="source-picker" hidden>源码相对路径（每行一个，最多八个）
+											<textarea name="sources" rows="3" placeholder="src/main/java/example/Service.java"></textarea>
+										</label>
+									</div>
+								</details>
+							</form>
+							<p id="status" class="feedback" role="status"></p>
+						</div>
+					</div>
+				</section>
+
+				<section class="page" id="view-tasks" aria-labelledby="tasks-title" hidden>
+					<header class="intro"><h1 id="tasks-title">任务</h1></header>
+					<section class="card panel" aria-labelledby="daily-title" id="daily-task">
+						<div class="panel-heading">
+							<div><h2 id="daily-title">每日 AI / Agent 情报</h2><p id="daily-schedule" class="muted">每天 09:00 · 北京时间</p></div>
+							<div class="actions">
+								<button id="refresh-daily-reports" type="button">刷新历史</button>
+								<button id="run-daily-report" class="primary" type="button">立即运行</button>
+							</div>
+						</div>
+						<p id="daily-status" class="feedback" role="status"></p>
+						<ol id="daily-reports" class="record-list"></ol>
+					</section>
+					<section class="card panel" aria-labelledby="approvals-title" id="calendar-approvals">
+						<div class="panel-heading">
+							<h2 id="approvals-title">Outlook 日程审批</h2>
+							<button id="refresh-approvals" type="button">刷新</button>
+						</div>
+						<p id="approval-status" class="feedback" role="status"></p>
+						<ol id="approvals" class="record-list"></ol>
+					</section>
+				</section>
+
+				<section class="page" id="view-settings" aria-labelledby="settings-title" hidden>
+					<header class="intro"><h1 id="settings-title">设置</h1></header>
+					<section class="card panel" aria-labelledby="connection-title">
+						<div class="panel-heading">
+							<div><h2 id="connection-title">本机连接</h2><p class="muted" id="connection-detail">在当前浏览器上连接 Pi。</p></div>
+							<button id="disconnect" type="button" hidden>断开连接</button>
+						</div>
+						<form id="connect-form" class="actions connection-form">
+							<label>网关令牌<input id="token" name="token" type="password" autocomplete="off" required></label>
+							<button class="primary" type="submit">连接</button>
+						</form>
+						<p id="connection-feedback" class="feedback" role="status"></p>
+					</section>
+					<section class="card panel" aria-labelledby="daily-settings-title">
+						<h2 id="daily-settings-title">日报偏好</h2>
+						<form class="actions" id="threshold-form">
+							<label>观看提醒阈值（0–100）<input id="video-threshold" type="number" min="0" max="100" step="1" value="80" required></label>
+							<button type="submit">保存阈值</button>
+						</form>
+						<p id="threshold-status" class="feedback" role="status"></p>
+						<div class="actions">
+							<button id="open-bilibili-login" type="button">打开 B 站登录窗口</button>
+							<button id="check-bilibili-session" type="button">检查登录状态</button>
+						</div>
+						<p id="bilibili-session" class="feedback" role="status"></p>
+					</section>
+					<section class="card panel" aria-labelledby="memory-title">
+						<h2 id="memory-title">长期记忆</h2>
+						<p class="muted">审阅记忆候选，或管理 Pi 已保存的记忆。</p>
+						<div class="actions">
+							<button id="refresh-memory-candidates" type="button">查看记忆候选</button>
 							<button id="refresh-memories" type="button">查看已保存记忆</button>
 							<button id="generate-memory-summary" type="button">生成当前范围摘要</button>
 						</div>
-					</form>
-					<p id="memory-summary-status" role="status"></p>
-					<pre id="memory-summary"></pre>
-					<ol id="memories" aria-live="polite"></ol>
-				</details>
-			</section>
+						<p id="memory-status" class="feedback" role="status"></p>
+						<p id="memory-candidate-status" class="feedback" role="status"></p>
+						<ol id="memory-candidates" class="record-list"></ol>
+						<p id="memory-summary-status" class="feedback" role="status"></p>
+						<pre id="memory-summary"></pre>
+						<ol id="memories" class="record-list"></ol>
+						<details id="memory-editor-options" class="advanced">
+							<summary>编辑记忆</summary>
+							<form id="memory-editor" class="field-grid">
+								<label>类型
+									<select name="kind">
+										<option value="profile">用户画像</option>
+										<option value="semantic">知识记忆</option>
+										<option value="episodic">事件记忆</option>
+										<option value="procedural">程序性记忆</option>
+									</select>
+								</label>
+								<label>项目 ID（用户画像和程序性记忆可留空）<input name="projectId" maxlength="512"></label>
+								<label>任务类型
+									<select name="taskKind">
+										<option value="">全部</option>
+										<option value="conversation">普通对话</option>
+										<option value="java-research">Java 仓库分析</option>
+										<option value="repo-research">通用仓库分析</option>
+										<option value="calendar">Outlook 日程</option>
+									</select>
+								</label>
+								<label>标题 <input name="title" maxlength="120" required></label>
+								<label>内容 <textarea name="content" maxlength="1000" rows="3" required></textarea></label>
+								<label>来源（可选）<input name="source" maxlength="500"></label>
+								<label>过期时间（可选）<input name="expiresAt" type="datetime-local"></label>
+								<label>修改原因（编辑时可填）<input name="reason" maxlength="200"></label>
+								<div class="actions">
+									<button class="primary" type="submit">保存记忆</button>
+									<button type="reset">清空表单</button>
+								</div>
+							</form>
+						</details>
+					</section>
+				</section>
+			</div>
 		</main>
 	</body>
 </html>

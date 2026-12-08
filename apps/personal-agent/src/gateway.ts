@@ -12,6 +12,7 @@ import type { EvolutionEngine } from "./evolution-engine.ts";
 import type { JavaContextEvolution } from "./java-context-evolution.ts";
 import { contextExperimentOf, projectIdOf, type ResearchTaskKind } from "./java-context-experiment.ts";
 import { replayRun, type RunReview } from "./run-trace.ts";
+import { clearWebSessionCookie, hasWebSession, isLocalWebRequest, webSessionCookie } from "./web-auth.ts";
 import { memoryDraftOf, type LongTermMemory } from "./long-term-memory.ts";
 import type { JavaResearchPreferences, MemoryEngine } from "./memory-engine.ts";
 import { profileConfigOf, profileScopeOf } from "./profile-input.ts";
@@ -30,6 +31,8 @@ import type { ExecuteTurn, TurnInput } from "./workflow-manager.ts";
 const MAX_REQUEST_BYTES = 64 * 1024;
 const CHAT_PAGE = readFileSync(new URL("./web/index.html", import.meta.url));
 const CHAT_SCRIPT = readFileSync(new URL("./web/chat.js", import.meta.url));
+const WORKSPACE_STYLE = readFileSync(new URL("./web/workspace.css", import.meta.url));
+const PI_ICON = readFileSync(new URL("./web/pi.ico", import.meta.url));
 
 type GatewayServices = {
 	sessions: SessionManager;
@@ -56,7 +59,7 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			response.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
 				"content-security-policy":
-					"default-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+					"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 			});
 			return response.end(CHAT_PAGE);
 		}
@@ -64,9 +67,48 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			response.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
 			return response.end(CHAT_SCRIPT);
 		}
+		if (request.method === "GET" && request.url === "/workspace.css") {
+			response.writeHead(200, { "content-type": "text/css; charset=utf-8" });
+			return response.end(WORKSPACE_STYLE);
+		}
+		if (request.method === "GET" && request.url === "/pi.ico") {
+			response.writeHead(200, { "content-type": "image/x-icon" });
+			return response.end(PI_ICON);
+		}
 		const supplied = createHash("sha256").update(request.headers.authorization ?? "").digest();
-		if (!timingSafeEqual(supplied, expected)) return json(response, 401, { error: "unauthorized" });
+		const bearer = timingSafeEqual(supplied, expected);
+		const now = Date.now();
+		const web = hasWebSession(request, token, now);
+		if (request.url === "/v1/web-connect" && request.method === "POST") {
+			if (!bearer || !isLocalWebRequest(request)) return json(response, 401, { error: "unauthorized" });
+			response.setHeader("Set-Cookie", webSessionCookie(token, now));
+			return json(response, 200, { connected: true });
+		}
+		if (!bearer && !web) return json(response, 401, { error: "unauthorized" });
 		try {
+			if (request.method === "DELETE" && request.url === "/v1/web-connect") {
+				response.setHeader("Set-Cookie", clearWebSessionCookie());
+				return json(response, 200, { connected: false });
+			}
+			if (request.method === "GET" && request.url === "/v1/status") {
+				const schedule = scheduler.dailyIntelligenceSchedule();
+				const lastDaily = schedule?.lastEventId ? inbox.get(schedule.lastEventId) : undefined;
+				return json(response, 200, {
+					working: sessions.isWorking() || inbox.isWorking(now),
+					pendingApprovals: inbox.approvals.pendingCount(now),
+					nextDailyAt: schedule?.status === "scheduled" ? schedule.dueAt : null,
+					lastDailyEventId: schedule?.lastEventId ?? null,
+					lastDailyStatus: lastDaily?.status ?? null,
+				});
+			}
+			if (request.method === "GET" && request.url === "/v1/web-conversations") {
+				return json(response, 200, { conversations: sessions.webConversations() });
+			}
+			const [, webSessionId] = /^\/v1\/web-conversations\/([^/]+)$/.exec(request.url ?? "") ?? [];
+			if (request.method === "GET" && webSessionId !== undefined) {
+				if (!sessions.has(webSessionId)) return json(response, 404, { error: "session_not_found" });
+				return json(response, 200, { turns: sessions.webTurns(webSessionId) });
+			}
 			const coding = /^\/v1\/coding-workspaces\/([^/]+)(?:\/(tests|commit)(?:\/([^/]+)(\/approve)?)?)?$/.exec(request.url ?? "");
 			if (coding !== null && codingWorkspaces !== undefined) {
 				return await codingRoute(request, response, codingWorkspaces, codingTests, inbox, coding);
@@ -328,9 +370,11 @@ export function createGateway(services: GatewayServices, token: string): Server 
 			const result = await execute(sessionId, turn);
 			switch (result.kind) {
 				case "completed":
+					if (web) sessions.recordWebTurn(sessionId, turn.message, result.reply);
 					return json(response, 200, { reply: result.reply, traceId: result.traceId, workspace: result.workspace });
 				case "approval_required": {
 					const approval = inbox.approvals.request(sessionId, result.traceId, result.action, Date.now());
+					if (web) sessions.recordWebTurn(sessionId, turn.message, "日程已进入审批列表。");
 					return json(response, 202, { approval, traceId: result.traceId });
 				}
 				case "missing":

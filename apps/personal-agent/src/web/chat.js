@@ -1,18 +1,34 @@
-// Sends local text turns and keeps credentials out of browser storage.
+// Presents the local Agent workspace and sends authenticated text turns.
 
 const form = document.getElementById("chat");
-const token = form.elements.namedItem("token");
+const token = document.getElementById("token");
+const connectForm = document.getElementById("connect-form");
+const disconnect = document.getElementById("disconnect");
+const connectionState = document.getElementById("connection-state");
+const connectionFeedback = document.getElementById("connection-feedback");
+const activity = document.getElementById("activity");
+const attention = document.getElementById("attention");
+const conversations = document.getElementById("conversations");
+const newChat = document.getElementById("new-chat");
+const quickForm = document.getElementById("quick-chat");
+const quickMessage = document.getElementById("quick-message");
+const quickStatus = document.getElementById("quick-status");
+const shanghaiDateTime = new Intl.DateTimeFormat("zh-CN", {
+	timeZone: "Asia/Shanghai", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 const session = form.elements.namedItem("session");
 const projectId = form.elements.namedItem("projectId");
 const message = form.elements.namedItem("message");
 const taskKind = form.elements.namedItem("taskKind");
 const sources = form.elements.namedItem("sources");
 const sourcePicker = document.getElementById("source-picker");
-const send = form.querySelector("button");
+const send = form.querySelector("button[type=submit]");
 const status = document.getElementById("status");
 const history = document.getElementById("history");
 const approvals = document.getElementById("approvals");
+const approvalStatus = document.getElementById("approval-status");
 const memoryEditor = document.getElementById("memory-editor");
+const memoryStatus = document.getElementById("memory-status");
 const memoryList = document.getElementById("memories");
 const memoryCandidates = document.getElementById("memory-candidates");
 const memoryCandidateStatus = document.getElementById("memory-candidate-status");
@@ -23,6 +39,10 @@ const dailyStatus = document.getElementById("daily-status");
 const videoThreshold = document.getElementById("video-threshold");
 const bilibiliSession = document.getElementById("bilibili-session");
 let editingMemory;
+let currentView;
+let connected = false;
+let refreshing = false;
+let connectionRevision = 0;
 
 const memoryKindLabels = {
 	profile: "用户画像",
@@ -55,8 +75,29 @@ const errors = {
 	source_too_large: "单个源码文件不能超过 32 KiB。",
 };
 
-taskKind.addEventListener("change", () => {
-	sourcePicker.hidden = taskKind.value !== "java-research" && taskKind.value !== "repo-research";
+taskKind.addEventListener("change", updateSourcePicker);
+newChat.addEventListener("click", () => {
+	resetConversation();
+	message.focus();
+});
+quickForm.addEventListener("submit", (event) => {
+	event.preventDefault();
+	if (!quickMessage.value.trim()) return;
+	if (!connected) {
+		openView("settings");
+		token.focus();
+		return;
+	}
+	if (send.disabled) {
+		quickStatus.textContent = "上一条消息仍在处理。";
+		return;
+	}
+	resetConversation();
+	message.value = quickMessage.value;
+	quickMessage.value = "";
+	quickStatus.textContent = "";
+	openView("chat");
+	form.requestSubmit();
 });
 
 form.addEventListener("submit", async (event) => {
@@ -66,9 +107,17 @@ form.addEventListener("submit", async (event) => {
 		status.textContent = errors.invalid_message;
 		return;
 	}
+	if (!connected) {
+		openView("settings");
+		token.focus();
+		return;
+	}
 	send.disabled = true;
+	newChat.disabled = true;
+	disconnect.disabled = true;
 	taskKind.disabled = true;
-	token.readOnly = session.readOnly = projectId.readOnly = message.readOnly = sources.readOnly = true;
+	session.readOnly = projectId.readOnly = message.readOnly = sources.readOnly = true;
+	setConnection("working");
 	status.textContent = "正在处理…";
 	try {
 		if (!session.value.trim()) {
@@ -85,18 +134,22 @@ form.addEventListener("submit", async (event) => {
 		append("你", prompt);
 		if (result.approval) {
 			append("Pi", "日程已进入审批列表。");
-			approvals.prepend(approvalRow(result.approval));
+			status.replaceChildren("日程已进入审批列表。 ", link("查看审批", openApprovals));
 		} else {
 			append("Pi", result.reply);
+			status.textContent = "";
 		}
 		message.value = "";
-		status.textContent = "消息已完成。复制会话 ID 可在下次续接。";
+		await refreshConversations();
 	} catch (error) {
 		status.textContent = error.message;
 	} finally {
-		token.readOnly = session.readOnly = projectId.readOnly = message.readOnly = sources.readOnly = false;
+		session.readOnly = projectId.readOnly = message.readOnly = sources.readOnly = false;
 		taskKind.disabled = false;
 		send.disabled = false;
+		newChat.disabled = false;
+		disconnect.disabled = false;
+		void refreshWorkspace();
 	}
 });
 memoryEditor.addEventListener("reset", () => { editingMemory = undefined; });
@@ -119,16 +172,16 @@ memoryEditor.addEventListener("submit", async (event) => {
 		});
 		memoryEditor.reset();
 		await refreshMemories();
-		status.textContent = "记忆已保存。";
+		memoryStatus.textContent = "记忆已保存。";
 	} catch (error) {
-		status.textContent = error.message;
+		memoryStatus.textContent = error.message;
 	}
 });
 document.getElementById("refresh-memories").addEventListener("click", async () => {
 	try {
 		await refreshMemories();
 	} catch (error) {
-		status.textContent = error.message;
+		memoryStatus.textContent = error.message;
 	}
 });
 document.getElementById("generate-memory-summary").addEventListener("click", async () => {
@@ -218,6 +271,7 @@ function memoryRow(entry, usage) {
 	remove.textContent = "删除";
 	edit.addEventListener("click", () => {
 		editingMemory = entry;
+		document.getElementById("memory-editor-options").open = true;
 		for (const key of ["kind", "projectId", "taskKind", "title", "content", "source", "reason"]) {
 			memoryEditor.elements.namedItem(key).value = entry[key] ?? "";
 		}
@@ -231,7 +285,7 @@ function memoryRow(entry, usage) {
 			revisions.replaceChildren(...result.revisions.map(memoryRevisionRow));
 			showHistory.after(revisions);
 		} catch (error) {
-			status.textContent = error.message;
+			memoryStatus.textContent = error.message;
 		}
 	});
 	remove.addEventListener("click", async () => {
@@ -239,9 +293,9 @@ function memoryRow(entry, usage) {
 			await request(`/v1/memories/${entry.id}`, "DELETE");
 			if (editingMemory?.id === entry.id) memoryEditor.reset();
 			row.remove();
-			status.textContent = "记忆已删除。";
+			memoryStatus.textContent = "记忆已删除。";
 		} catch (error) {
-			status.textContent = error.message;
+			memoryStatus.textContent = error.message;
 		}
 	});
 	detail.textContent += entry.expiresAt === null
@@ -267,15 +321,263 @@ function memoryRevisionRow(revision) {
 	return row;
 }
 
-session.addEventListener("change", () => history.replaceChildren());
-token.addEventListener("change", async () => {
-	if (!token.value.trim()) return;
+session.addEventListener("change", () => void openConversation(session.value.trim()));
+connectForm.addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const button = connectForm.querySelector("button");
+	button.disabled = true;
+	connectionFeedback.textContent = "正在连接…";
 	try {
-		await refreshDailyIntelligence();
+		await request("/v1/web-connect", "POST", undefined, token.value.trim());
+		token.value = "";
+		connectionFeedback.textContent = "";
+		openView("today");
+		await refreshWorkspace();
+	} catch (error) {
+		connectionFeedback.textContent = error.message;
+	} finally {
+		button.disabled = false;
+	}
+});
+disconnect.addEventListener("click", async () => {
+	disconnect.disabled = true;
+	try {
+		await request("/v1/web-connect", "DELETE");
+		setDisconnected("pair");
+		token.focus();
+	} catch (error) {
+		connectionFeedback.textContent = error.message;
+	} finally {
+		disconnect.disabled = false;
+	}
+});
+
+const navigation = [...document.querySelectorAll("[data-view]")];
+window.addEventListener("hashchange", selectView);
+document.addEventListener("visibilitychange", () => {
+	if (!document.hidden) void refreshWorkspace();
+});
+setInterval(() => {
+	if (!document.hidden) void refreshWorkspace();
+}, 15_000);
+selectView();
+void refreshWorkspace();
+
+function openView(view) {
+	location.hash = view;
+	selectView();
+}
+
+function selectView() {
+	const selected = navigation.find((item) => item.hash === location.hash) ?? navigation[0];
+	const view = selected.dataset.view;
+	if (view === currentView) return;
+	currentView = view;
+	for (const item of navigation) {
+		document.getElementById(`view-${item.dataset.view}`).hidden = item !== selected;
+		if (item === selected) item.setAttribute("aria-current", "page");
+		else item.removeAttribute("aria-current");
+	}
+	document.getElementById("connect-callout").hidden = connected || view === "settings";
+	window.scrollTo(0, 0);
+	if (connected && view === "today") void refreshWorkspace();
+	else if (connected) void loadView(view);
+}
+
+async function loadView(view) {
+	try {
+		if (view === "chat") await refreshConversations();
+		if (view === "tasks") await Promise.all([refreshDailyReports(), refreshApprovals()]);
+		if (view === "settings") {
+			const { threshold } = await request("/v1/daily-intelligence/settings", "GET");
+			videoThreshold.value = threshold;
+		}
+	} catch (error) {
+		const output = view === "tasks" ? dailyStatus : view === "chat" ? status : connectionFeedback;
+		output.textContent = error.message;
+	}
+}
+
+async function refreshWorkspace() {
+	if (refreshing) return;
+	refreshing = true;
+	const revision = connectionRevision;
+	const date = document.getElementById("workspace-date");
+	date.textContent = new Date().toLocaleDateString("zh-CN", {
+		timeZone: "Asia/Shanghai", month: "long", day: "numeric", weekday: "long",
+	});
+	try {
+		const snapshot = await request("/v1/status", "GET", undefined, undefined, AbortSignal.timeout(4000));
+		if (revision !== connectionRevision) return;
+		const wasConnected = connected;
+		connected = true;
+		setConnection(snapshot.working || send.disabled ? "working" : snapshot.pendingApprovals > 0 ? "attention" : "idle");
+		const next = snapshot.nextDailyAt === null ? "当前没有已启用的日报计划。" : `下次运行 · ${shanghaiDateTime.format(snapshot.nextDailyAt)}`;
+		document.getElementById("next-daily").textContent = next;
+		document.getElementById("daily-schedule").textContent = next;
+		if (!wasConnected) void loadView(currentView);
+		if (currentView !== "today") return;
+		const [daily, calendar, notices] = await Promise.all([
+			request("/v1/daily-intelligence/reports?limit=1", "GET"),
+			request("/v1/approvals", "GET"),
+			request("/v1/notifications", "GET"),
+		]);
+		if (revision === connectionRevision) renderOverview(snapshot, daily.reports, calendar.approvals, notices.notifications);
+	} catch (error) {
+		if (revision !== connectionRevision) return;
+		if (error.status === 401) setDisconnected("pair");
+		else setDisconnected("offline");
+	} finally {
+		refreshing = false;
+	}
+}
+
+function setConnection(state) {
+	const labels = { idle: "在线 · 待命", working: "在线 · 运行中", attention: "在线 · 待确认", pair: "待连接", offline: "服务离线" };
+	if (connectionState.dataset.state !== state) {
+		connectionState.dataset.state = state;
+		connectionState.textContent = labels[state];
+	}
+	connectForm.hidden = connected;
+	disconnect.hidden = !connected;
+	document.getElementById("connection-detail").textContent = connected ? "当前浏览器已连接本机 Agent。" : "输入本机网关令牌以连接 Pi。";
+	document.getElementById("connect-callout").hidden = connected || currentView === "settings";
+	document.getElementById("connect-callout-text").textContent = state === "offline"
+		? "本机后台服务暂时不可达。" : "连接 Pi 后可查看任务进展并发起对话。";
+}
+
+function setDisconnected(state) {
+	if (connected || connectionState.dataset.state !== state) connectionRevision++;
+	connected = false;
+	setConnection(state);
+	if (state !== "pair") return;
+	resetConversation();
+	for (const list of [activity, attention, conversations, approvals, dailyReports, memoryList, memoryCandidates, memorySummary]) list.replaceChildren();
+	document.getElementById("conversations-empty").hidden = false;
+	showEmpty("activity-empty", true, "连接后查看日报和后台任务结果。");
+	showEmpty("attention-empty", true, "连接后查看待审批事项。");
+}
+
+function renderOverview(snapshot, reports, calendar, notifications) {
+	const daily = reports[0];
+	const rows = [];
+	if (snapshot.lastDailyStatus === "queued" || snapshot.lastDailyStatus === "running" || snapshot.lastDailyStatus === "failed") {
+		const labels = { queued: "排队中", running: "正在生成", failed: "最近一次运行失败" };
+		rows.push(feedRow("AI / Agent 日报", labels[snapshot.lastDailyStatus], link("查看", () => openView("tasks"))));
+	}
+	if (daily) rows.push(feedRow("AI / Agent 日报已完成", shanghaiDateTime.format(daily.generatedAt), link("查看", () => void openReport(daily.date))));
+	for (const item of notifications.filter(({ eventId }) => !eventId.startsWith("approval:")).slice(-3).reverse()) {
+		if (daily && item.eventId === snapshot.lastDailyEventId) continue;
+		const text = item.message.replace(/\s+/g, " ");
+		rows.push(feedRow(text.length > 110 ? `${text.slice(0, 110)}…` : text, shanghaiDateTime.format(item.createdAt), link("标为已读", async () => {
+			try {
+				await post(`/v1/notifications/${encodeURIComponent(item.eventId)}/acknowledge`);
+				await refreshWorkspace();
+			} catch (error) {
+				quickStatus.textContent = error.message;
+			}
+		})));
+	}
+	activity.replaceChildren(...rows);
+	showEmpty("activity-empty", rows.length === 0, "还没有可以查看的任务结果。");
+	const pending = calendar.filter((item) => item.status === "pending" && item.expiresAt > Date.now()).slice(0, 4);
+	attention.replaceChildren(...pending.map((item) => feedRow(item.action.draft.title, "Outlook 日程待确认", link("审阅", openApprovals))));
+	showEmpty("attention-empty", pending.length === 0, "没有待审批事项。");
+}
+
+function showEmpty(id, visible, text) {
+	const element = document.getElementById(id);
+	element.hidden = !visible;
+	element.textContent = text;
+}
+
+function feedRow(title, detail, action) {
+	const row = document.createElement("li");
+	const copy = document.createElement("div");
+	const heading = document.createElement("strong");
+	const caption = document.createElement("p");
+	heading.textContent = title;
+	caption.textContent = detail;
+	caption.className = "muted";
+	copy.append(heading, caption);
+	row.append(copy, action);
+	return row;
+}
+
+function link(label, action) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.textContent = label;
+	button.addEventListener("click", action);
+	return button;
+}
+
+function openApprovals() {
+	openView("tasks");
+	requestAnimationFrame(() => document.getElementById("calendar-approvals").scrollIntoView());
+}
+
+async function openReport(date) {
+	openView("tasks");
+	try {
+		await refreshDailyReports();
+		const report = document.getElementById(`report-${date}`);
+		if (report !== null) {
+			report.open = true;
+			report.querySelector("summary").focus();
+		}
 	} catch (error) {
 		dailyStatus.textContent = error.message;
 	}
-});
+}
+
+function updateSourcePicker() {
+	sourcePicker.hidden = taskKind.value !== "java-research" && taskKind.value !== "repo-research";
+}
+
+function resetConversation() {
+	form.reset();
+	history.replaceChildren();
+	status.textContent = "";
+	updateSourcePicker();
+	for (const row of conversations.querySelectorAll("button")) row.removeAttribute("aria-current");
+}
+
+async function refreshConversations() {
+	const { conversations: recent } = await request("/v1/web-conversations", "GET");
+	conversations.replaceChildren(...recent.map(({ id, title }) => {
+		const row = document.createElement("li");
+		const button = link(title.trim(), () => { if (!send.disabled) void openConversation(id); });
+		if (id === session.value) button.setAttribute("aria-current", "true");
+		row.append(button);
+		return row;
+	}));
+	document.getElementById("conversations-empty").hidden = recent.length > 0;
+}
+
+async function openConversation(id) {
+	if (id === session.value && id === "") {
+		resetConversation();
+		return;
+	}
+	session.value = id;
+	projectId.value = "";
+	sources.value = "";
+	history.replaceChildren();
+	try {
+		const { turns } = await request(`/v1/web-conversations/${encodeURIComponent(id)}`, "GET");
+		if (session.value !== id) return;
+		for (const { prompt, reply } of turns) {
+			append("你", prompt);
+			append("Pi", reply);
+		}
+		status.textContent = "";
+		await refreshConversations();
+	} catch (error) {
+		status.textContent = error.message;
+	}
+}
+
 document.getElementById("run-daily-report").addEventListener("click", async (event) => {
 	const button = event.currentTarget;
 	button.disabled = true;
@@ -310,13 +612,15 @@ document.getElementById("refresh-daily-reports").addEventListener("click", async
 		dailyStatus.textContent = error.message;
 	}
 });
-document.getElementById("save-video-threshold").addEventListener("click", async () => {
+document.getElementById("threshold-form").addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const output = document.getElementById("threshold-status");
 	try {
 		const result = await request("/v1/daily-intelligence/settings", "PUT", { threshold: Number(videoThreshold.value) });
 		videoThreshold.value = result.threshold;
-		dailyStatus.textContent = `观看提醒阈值已保存为 ${result.threshold} 分。`;
+		output.textContent = `观看提醒阈值已保存为 ${result.threshold} 分。`;
 	} catch (error) {
-		dailyStatus.textContent = error.message;
+		output.textContent = error.message;
 	}
 });
 document.getElementById("open-bilibili-login").addEventListener("click", async () => {
@@ -336,22 +640,18 @@ document.getElementById("check-bilibili-session").addEventListener("click", asyn
 	}
 });
 
-async function refreshDailyIntelligence() {
-	const [settings] = await Promise.all([
-		request("/v1/daily-intelligence/settings", "GET"),
-		refreshDailyReports(),
-	]);
-	videoThreshold.value = settings.threshold;
-}
-
 async function refreshDailyReports() {
 	const result = await request("/v1/daily-intelligence/reports?limit=30", "GET");
+	const open = new Set([...dailyReports.querySelectorAll("details[open]")].map((item) => item.id));
 	dailyReports.replaceChildren(...result.reports.map(dailyReportRow));
+	for (const details of dailyReports.querySelectorAll("details")) details.open = open.has(details.id);
+	if (result.reports.length === 0) dailyStatus.textContent = "暂无日报记录。";
 }
 
 function dailyReportRow(report) {
 	const row = document.createElement("li");
 	const details = document.createElement("details");
+	details.id = `report-${report.date}`;
 	const summary = document.createElement("summary");
 	const content = document.createElement("pre");
 	summary.textContent = `${report.date} · ${new Date(report.generatedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`;
@@ -363,26 +663,34 @@ function dailyReportRow(report) {
 
 document.getElementById("refresh-approvals").addEventListener("click", async () => {
 	try {
-		const result = await request("/v1/approvals", "GET");
-		approvals.replaceChildren(...result.approvals.map(approvalRow));
-		if (result.approvals.length === 0) status.textContent = "暂无日历审批。";
+		await refreshApprovals();
 	} catch (error) {
-		status.textContent = error.message;
+		approvalStatus.textContent = error.message;
 	}
 });
+
+async function refreshApprovals() {
+	const result = await request("/v1/approvals", "GET");
+	approvals.replaceChildren(...result.approvals.map(approvalRow));
+	approvalStatus.textContent = result.approvals.length === 0 ? "暂无日历审批。" : "";
+}
 
 function post(path, value) {
 	return request(path, "POST", value);
 }
 
-async function request(path, method, value) {
+async function request(path, method, value, bearer, signal) {
 	const response = await fetch(path, {
 		method,
-		headers: { authorization: `Bearer ${token.value}`, "content-type": "application/json" },
+		headers: {
+			...(bearer === undefined ? {} : { authorization: `Bearer ${bearer}` }),
+			"content-type": "application/json",
+		},
 		body: JSON.stringify(value),
+		signal,
 	});
 	const result = await response.json();
-	if (!response.ok) throw new Error(errors[result.error] ?? "请求失败。");
+	if (!response.ok) throw Object.assign(new Error(errors[result.error] ?? "请求失败。"), { status: response.status });
 	return result;
 }
 
@@ -409,7 +717,7 @@ function approvalRow(approval) {
 			const updated = await request(`/v1/approvals/${encodeURIComponent(approval.id)}`, "PUT", { decision });
 			row.replaceWith(approvalRow(updated));
 		} catch (error) {
-			status.textContent = error.message;
+			approvalStatus.textContent = error.message;
 			approve.disabled = reject.disabled = false;
 		}
 	};
@@ -423,6 +731,7 @@ function append(author, text) {
 	const row = document.createElement("li");
 	const name = document.createElement("strong");
 	const content = document.createElement("p");
+	row.dataset.author = author === "你" ? "user" : "agent";
 	name.textContent = author;
 	content.textContent = text;
 	row.append(name, content);

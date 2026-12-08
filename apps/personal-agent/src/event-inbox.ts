@@ -88,6 +88,10 @@ export class EventInbox {
 		};
 	}
 
+	isWorking(now: number): boolean {
+		return this.#db.prepare("SELECT 1 FROM events WHERE status = 'running' AND expires_at > ? LIMIT 1").get(now) !== undefined;
+	}
+
 	claim(now: number, leaseMs: number): EventClaim | undefined {
 		const lease = randomUUID();
 		this.#db.exec("BEGIN IMMEDIATE");

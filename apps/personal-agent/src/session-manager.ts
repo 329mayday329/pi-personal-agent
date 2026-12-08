@@ -25,6 +25,10 @@ export class SessionManager {
 		this.#db = new DatabaseSync(databasePath);
 		this.#db.exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY)");
 		this.#db.exec("CREATE TABLE IF NOT EXISTS session_projects (session_id TEXT PRIMARY KEY REFERENCES sessions(id), project_id TEXT NOT NULL)");
+		this.#db.exec(`
+			CREATE TABLE IF NOT EXISTS web_turns (session_id TEXT NOT NULL REFERENCES sessions(id), prompt TEXT NOT NULL, reply TEXT NOT NULL);
+			CREATE INDEX IF NOT EXISTS web_turns_session ON web_turns(session_id);
+		`);
 		this.#runtime = runtime;
 	}
 
@@ -36,6 +40,29 @@ export class SessionManager {
 
 	has(sessionId: string): boolean {
 		return this.#db.prepare("SELECT id FROM sessions WHERE id = ?").get(sessionId) !== undefined;
+	}
+
+	isWorking(): boolean {
+		return this.#active.size !== 0;
+	}
+
+	recordWebTurn(sessionId: string, prompt: string, reply: string): void {
+		this.#db.prepare("INSERT INTO web_turns (session_id, prompt, reply) VALUES (?, ?, ?)").run(sessionId, prompt, reply);
+	}
+
+	webConversations(): { id: string; title: string }[] {
+		return this.#db.prepare(`
+			SELECT first.session_id AS id, substr(first.prompt, 1, 72) AS title FROM web_turns AS first JOIN (
+				SELECT min(rowid) AS first_turn, max(rowid) AS last_turn FROM web_turns GROUP BY session_id ORDER BY last_turn DESC LIMIT 50
+			) AS recent ON first.rowid = recent.first_turn ORDER BY recent.last_turn DESC
+		`).all() as { id: string; title: string }[];
+	}
+
+	webTurns(sessionId: string): { prompt: string; reply: string }[] {
+		return this.#db.prepare(`
+			SELECT prompt, reply FROM (SELECT rowid, prompt, reply FROM web_turns WHERE session_id = ? ORDER BY rowid DESC LIMIT 100)
+			ORDER BY rowid
+		`).all(sessionId) as { prompt: string; reply: string }[];
 	}
 
 	projectFor(sessionId: string, requested: string | undefined): ProjectScope {

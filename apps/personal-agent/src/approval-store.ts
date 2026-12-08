@@ -78,6 +78,12 @@ export class ApprovalStore {
 			.map(approvalOf);
 	}
 
+	pendingCount(now: number): number {
+		const row = this.#db.prepare("SELECT count(*) AS count FROM tool_approvals WHERE status = 'pending' AND expires_at > ?")
+			.get(now) as { count: number };
+		return row.count;
+	}
+
 	receipt(sessionId: string): string | undefined {
 		const row = this.#db.prepare(`
 			SELECT * FROM tool_approvals WHERE session_id = ?

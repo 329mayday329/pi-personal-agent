@@ -1,6 +1,6 @@
 {
   "phase": "synthetic-user-phase2.3-manual-answer-review",
-  "status": "not_run_provider_authentication_failed",
+  "status": "not_run_train_retry_required",
   "reviewMethod": {
     "reviewerCount": 0,
     "llmAsJudgeUsed": false,
@@ -8,5 +8,5 @@
   },
   "validationReviews": [],
   "groups": {},
-  "note": "Qwen Endpoint 返回 HTTP 401；未生成 Validation 答案，未填写任何推测分数。"
+  "note": "认证探测已恢复，但 Train 结果未落盘；Validation 未运行，未填写任何推测分数。"
 }

@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createWorkflow, type TurnInput } from "./workflow-manager.ts";
 import { createPiEvaluationRuntime, type EvaluationModel } from "./pi-runtime.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
@@ -106,6 +107,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const modelMetadata = await confirmModelConfiguration(options.piEntry);
 	const loaded = await loadSyntheticUserSuite(options.suitePath);
 	if (loaded.kind === "invalid") throw new Error(`synthetic_user_suite_invalid:${loaded.issues.join(",")}`);
+	const codeVersion = await codeVersionOf();
 	const scenarios = loaded.suite.scenarios.filter(({ split, capabilityStatus }) =>
 		split === options.split && capabilityStatus === "supported",
 	);
@@ -173,7 +175,6 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		}
 	}
 	const timestamp = new Date().toISOString();
-	const codeVersion = await codeVersionOf();
 	const metadata = {
 		provider: PROVIDER, model: MODEL, api: "openai-completions", endpointHost: "xinqiaoai.xyz:15808",
 		piRuntimeVersion: modelMetadata.piRuntimeVersion, contextWindow: modelMetadata.contextWindow,
@@ -488,10 +489,12 @@ function usageSummary(calls: readonly ModelCall[]): UsageSummary {
 }
 
 async function codeVersionOf(): Promise<Record<string, string>> {
-	const files = ["apps/personal-agent/src/memory-capture.ts", "apps/personal-agent/src/memory-candidate-store.ts",
-		"apps/personal-agent/src/context-engine.ts", "apps/personal-agent/src/synthetic-user-claim-support.ts"];
+	const files = ["memory-capture.ts", "memory-candidate-store.ts", "context-engine.ts", "synthetic-user-claim-support.ts"];
+	const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 	const hashes: Record<string, string> = {};
-	for (const path of files) hashes[path] = createHash("sha256").update(await readFile(path)).digest("hex");
+	for (const file of files) {
+		hashes[`apps/personal-agent/src/${file}`] = createHash("sha256").update(await readFile(join(sourceDirectory, file))).digest("hex");
+	}
 	return hashes;
 }
 

@@ -1,19 +1,24 @@
 {
   "phase": "synthetic-user-phase2.3-extraction-review",
-  "status": "blocked_before_review",
-  "blocker": {
+  "status": "train_retry_required",
+  "historicalAuthenticationFailure": {
     "provider": "xinqiaoai",
     "model": "qwen4",
     "endpointHost": "xinqiaoai.xyz:15808",
     "httpStatus": 401,
     "reason": "provider_rejected_configured_credential_as_invalid"
   },
-  "retest": {
-    "attemptedAfterCredentialUpdate": true,
-    "httpStatus": 401,
-    "result": "provider_still_rejected_credential"
+  "connectivityRetest": {
+    "status": "passed",
+    "syntheticReply": "OK"
+  },
+  "trainAttempt": {
+    "status": "model_calls_completed_but_artifact_write_failed",
+    "failure": "source_version_paths_were_resolved_from_wrong_working_directory",
+    "persistedOutput": false,
+    "recovery": "unavailable_after_process_exit"
   },
   "trainRuns": [],
   "validationRuns": [],
-  "note": "未保存完整、可复核的提取输出；失败进程中的内存中间结果不纳入统计。凭证未写入文件，Train 与 Validation 结果不能推断。"
+  "note": "未保存完整、可复核的提取输出；失败进程中的内存中间结果不纳入统计。未记录或展示任何凭证。需重跑 Train；Validation 尚未运行。"
 }

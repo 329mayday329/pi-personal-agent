@@ -2,9 +2,9 @@
 
 ## 状态
 
-**Blocked：真实模型 Train 未完成，Validation 未运行。**
+**Train 需重跑：认证探测已成功，Train 结果在落盘前因运行器路径错误丢失；Validation 未运行。**
 
-Phase 2.3 运行前核对到模型配置仍为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。最小合成请求被服务端以 HTTP 401 拒绝，错误为“无效的令牌”。用户提供新的 Qwen 凭证并更新 Pi 配置后，同一最小请求仍被 401 拒绝。Benchmark 运行因此中止，没有生成完整 Train 结果；失败进程中的内存中间数据没有可复核工件，不纳入指标。未记录、显示或提交任何凭证。
+Phase 2.3 运行前核对到模型配置为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。凭证更新后的最小合成请求先返回 HTTP 401，后续重试返回 `OK`。Train 的模型调用与 Workflow 循环完成，但结果汇总时运行器按错误工作目录读取源码指纹，触发 `ENOENT`；进程内结果没有落盘，无法评测或恢复。源码路径已修正并通过完整检查，需重新运行 Train。未记录、显示或提交任何凭证。
 
 ## Phase 2.2 基线
 
@@ -35,7 +35,7 @@ Phase 2.3 运行前核对到模型配置仍为 `xinqiaoai/qwen4`、`openai-compl
 
 | 指标 | Phase 2.3 结果 |
 | --- | --- |
-| Train | 未完成；Qwen 接口返回 HTTP 401，配置凭证被拒绝 |
+| Train | 已执行模型调用，但结果未落盘；需在修复路径后重跑 |
 | Candidate Precision / Recall / F1 | 未评测 |
 | Quote Validity / Full Claim Support | 未评测 |
 | scenario-009 / 029 / 034 真实模型修复 | 未评测；仅 Fake Runtime 回归通过 |
@@ -46,11 +46,11 @@ Phase 2.3 运行前核对到模型配置仍为 `xinqiaoai/qwen4`、`openai-compl
 | 模型 Token、延迟、费用 | 不可用；未将费用记为 0 |
 | Test Split | 未运行、未用于调参 |
 
-Phase 2.3 Validation 尚未冻结和运行。当前没有依据声称记忆质量或下游回答获得真实模型提升。恢复评测前需在 Pi 配置中更新该 Qwen Endpoint 的有效凭证，然后重新执行 Train；Train 完成并冻结版本后，再按计划运行一次 Validation。
+Phase 2.3 Validation 尚未冻结和运行。当前没有依据声称记忆质量或下游回答获得真实模型提升。先重新执行 Train 并检查完整产物，再冻结版本，最后按计划运行一次 Validation。
 
 ## 验证
 
 - `npm run check`：通过。
 - 相关 Node 测试：14/14 通过。
 - `git diff --check`：通过。
-- 完整模型评测：因 HTTP 401 中止；没有调用 Test Split。
+- 完整模型评测：Train 需重跑；没有调用 Test Split。

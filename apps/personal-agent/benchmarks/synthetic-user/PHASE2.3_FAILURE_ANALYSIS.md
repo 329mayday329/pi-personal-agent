@@ -38,7 +38,11 @@
 - 第二轮候选改为把无法解析或仍含糊的 Claim Review 作为待人工复核候选保留，避免单个审核格式错误导致整条提取任务重试并丢失其余候选。随后重跑 Train，Validation 仍未运行。
 - Train v2：84 个提取回合均无提取错误，但 54 次 Claim Review 中 26 次因理由文本中的未转义双引号无法解析；18/38 条候选因此进入待复核。原始响应已保留。
 - Prompt v2.3.2 移除审核理由字段，仅要求状态和必要的窄化 Claim，并要求标准 JSON 转义。Train v3 的 63 次 Claim Review 全部可解析，48/48 条候选通过 Claim 支持审核；3 个既有失败场景均恢复为 3 条候选且无提取错误。
-- 当前冻结候选是 Train v3 的 Prompt/Profile v2.3.2。它只证明格式稳定和流程可运行；候选事实质量及下游回答质量仍需一次性 Validation 核验。Validation 尚未运行。
-- 不得把 Phase 2.2 指标复用为本阶段结果。Test Split 仍未读取用于调优、未运行、未修改。
+- 当前冻结版本是 Train v3 的 Prompt/Profile v2.3.2；随后已完成唯一一次 Validation。结果见下列摘要及机器可读评分文件。
+- 唯一一次 Validation 已完成：9 个场景、28 个 Capture 回合、41 个 Workflow；95 个模型用量事件，114,372 Token；无模型调用或提取失败。13/13 个候选 Quote 均可在本轮来源文本中找到，15 个 Claim Review 接受、1 个含糊候选待复核，另有 2 个候选等待所有者审批。
+- 按数据集当前 `acceptedPhrases` 子串规则，M0/M1/M2 的 Fact 命中分别为 1/10、1/10、2/10；Required Element 命中分别为 1/10、0/10、2/10。R0/R1 分别为 3/8、1/8 Fact 和 2/7、1/7 Required Element。该分数不是语义裁判：scenario-019 的路线格式改写、scenario-034 的“制度条文与操作建议分栏呈现”均未命中单一登记短语；scenario-034 仍未明确说明更新待审批。
+- R1 对 7/7 个 Profile Gold 记忆实现严格标题与内容匹配，R0 为 5/7；但 R1 的回答短语命中率没有提升。R1 有 4/7 条回复包含伪造的工具调用标签，且 Validation Workflow 没有开放工具执行。这是下游回答/工具协议问题，不能由检索命中率掩盖。
+- 所有回答指标均为预先存在的 Validation 输出；没有据此调参。Test Split 未执行、未评分、未用于调参。当前 suite loader 会读取并校验完整 JSON 文件，再按指定 split 筛选；因此文件 I/O 层面没有物理隔离 Test 场景。本轮未检查或使用 Test 场景内容。
+- 不得把 Phase 2.2 指标复用为本阶段结果。Test Split 未执行、未用于调参、未修改。
 - `xinqiaoai.xyz:15808` 不是 localhost 或私有局域网地址，本阶段只能称为外部托管 Endpoint，不能称为本地推理。
 - Test Split 仍未读取用于调优、未运行、未修改。

@@ -1,12 +1,35 @@
 {
   "phase": "synthetic-user-phase2.3-manual-answer-review",
-  "status": "not_run_validation_pending",
+  "status": "automated_scoring_complete_manual_review_pending",
   "reviewMethod": {
     "reviewerCount": 0,
     "llmAsJudgeUsed": false,
-    "rubric": "尚无 Phase 2.3 Validation 回答可供审阅。"
+    "rubric": "Fact 与 Required Element 按套件 acceptedPhrases 做子串匹配；未运行独立语义裁判，未把未登记的自然改写计为命中。"
   },
   "validationReviews": [],
-  "groups": {},
-  "note": "Train v3 的 Prompt/Profile v2.3.2 已冻结；Validation 尚未运行，未填写任何推测分数。"
+  "groups": {
+    "M0": { "runs": 9, "factCriteriaMatched": 1, "factCriteriaTotal": 10, "requiredElementsMatched": 1, "requiredElementsTotal": 10, "strictExactGoldMemoryMatched": 0, "expectedGoldMemories": 10, "retrievedMemories": 0, "pseudoToolCallReplies": 2 },
+    "M1": { "runs": 9, "factCriteriaMatched": 1, "factCriteriaTotal": 10, "requiredElementsMatched": 0, "requiredElementsTotal": 10, "strictExactGoldMemoryMatched": 0, "expectedGoldMemories": 10, "retrievedMemories": 7, "pseudoToolCallReplies": 2 },
+    "M2": { "runs": 9, "factCriteriaMatched": 2, "factCriteriaTotal": 10, "requiredElementsMatched": 2, "requiredElementsTotal": 10, "strictExactGoldMemoryMatched": 7, "expectedGoldMemories": 10, "retrievedMemories": 7, "pseudoToolCallReplies": 4 },
+    "R0": { "runs": 7, "factCriteriaMatched": 3, "factCriteriaTotal": 8, "requiredElementsMatched": 2, "requiredElementsTotal": 7, "strictExactGoldMemoryMatched": 5, "expectedGoldMemories": 7, "retrievedMemories": 5, "pseudoToolCallReplies": 4 },
+    "R1": { "runs": 7, "factCriteriaMatched": 1, "factCriteriaTotal": 8, "requiredElementsMatched": 1, "requiredElementsTotal": 7, "strictExactGoldMemoryMatched": 7, "expectedGoldMemories": 7, "retrievedMemories": 7, "pseudoToolCallReplies": 4 }
+  },
+  "captureQuality": {
+    "scenarios": 9,
+    "captureTurns": 28,
+    "captureErrors": 0,
+    "candidates": 13,
+    "quotesFoundInTurnSource": { "matched": 13, "total": 13 },
+    "claimSupportReview": { "accepted": 15, "pendingAmbiguous": 1, "invalidOutput": 0 },
+    "pendingOwnerReviewCandidates": 2,
+    "workflowFailures": 0
+  },
+  "modelUsage": {
+    "providerUsageEventCount": 95,
+    "inputTokens": 73285,
+    "outputTokens": 37264,
+    "totalTokens": 114372,
+    "costUsd": "unavailable_from_provider"
+  },
+  "note": "唯一一次 Validation 原始结果保存在 phase2.3-validation-results.v1.json。分组回答分数是字面 acceptedPhrases 命中，未做人工语义复核；R1 虽检索到 7/7 个精确 Gold Profile，回答表现没有提升。Test Split 未执行或用于调参；suite loader 会读取完整 JSON 文件后筛选 Validation。"
 }

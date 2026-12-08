@@ -1,6 +1,6 @@
 {
   "phase": "synthetic-user-phase2.3-extraction-review",
-  "status": "train_frozen_validation_pending",
+  "status": "validation_completed_train_frozen",
   "historicalAuthenticationFailure": {
     "provider": "xinqiaoai",
     "model": "qwen4",
@@ -4945,7 +4945,535 @@
       "claimSupportReviews": []
     }
   ],
-  "validationRuns": [],
+  "validationRuns": [
+    {
+      "scenarioId": "scenario-004",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-004:turn-scenario-004-interest-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"日常情报优先主题：实验室数字化管理\",\"content\":\"用户长期关注实验室数字化管理，日常情报筛选时应优先该主题。\",\"sourceIndex\":0,\"quote\":\"我长期关注实验室数字化管理，日常情报请优先筛选这个主题。\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"日常情报优先主题：实验室数字化管理\",\"content\":\"用户长期关注实验室数字化管理，日常情报筛选时应优先该主题。\",\"sourceIndex\":0,\"quote\":\"我长期关注实验室数字化管理，日常情报请优先筛选这个主题。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "用户长期关注实验室数字化管理，日常情报筛选时应优先该主题。",
+          "quote": "我长期关注实验室数字化管理，日常情报请优先筛选这个主题。",
+          "steps": [
+            {
+              "claim": "用户长期关注实验室数字化管理，日常情报筛选时应优先该主题。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "用户长期关注实验室数字化管理，日常情报筛选时应优先该主题。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-004",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-004:turn-scenario-004-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-009",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-009:turn-scenario-009-goal-02:capture",
+      "rawModelOutput": "```json\n[\n  {\n    \"kind\": \"semantic\",\n    \"title\": \"导入失败行单独重试与去重长期目标\",\n    \"content\": \"用户长期目标是让导入失败的行可以单独重试且不会重复入库。\",\n    \"sourceIndex\": 0,\n    \"quote\": \"我的长期目标是让导入失败的行可以单独重试且不会重复入库\"\n  }\n]\n```",
+      "filteredOutput": "[{\"kind\":\"semantic\",\"title\":\"导入失败行单独重试与去重长期目标\",\"content\":\"用户长期目标是让导入失败的行可以单独重试且不会重复入库。\",\"sourceIndex\":0,\"quote\":\"我的长期目标是让导入失败的行可以单独重试且不会重复入库\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "用户长期目标是让导入失败的行可以单独重试且不会重复入库。",
+          "quote": "我的长期目标是让导入失败的行可以单独重试且不会重复入库",
+          "steps": [
+            {
+              "claim": "用户长期目标是让导入失败的行可以单独重试且不会重复入库。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "用户长期目标是让导入失败的行可以单独重试且不会重复入库。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-009",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-009:turn-scenario-009-progress-02:capture",
+      "rawModelOutput": "[{\"kind\":\"episodic\",\"title\":\"TypeScript批量导入阶段发现重试接口重复处理已成功行\",\"content\":\"TypeScript批量导入任务当前阶段已完成，发现重试接口会重新处理已成功的行。\",\"sourceIndex\":1,\"quote\":\"已完成阶段结果：发现重试接口会重新处理已成功的行\"}]",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"TypeScript批量导入阶段发现重试接口重复处理已成功行\",\"content\":\"当前阶段已完成，发现重试接口会重新处理已成功的行。\",\"sourceIndex\":1,\"quote\":\"已完成阶段结果：发现重试接口会重新处理已成功的行\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "TypeScript批量导入任务当前阶段已完成，发现重试接口会重新处理已成功的行。",
+          "quote": "已完成阶段结果：发现重试接口会重新处理已成功的行",
+          "steps": [
+            {
+              "claim": "TypeScript批量导入任务当前阶段已完成，发现重试接口会重新处理已成功的行。",
+              "status": "partially_supported",
+              "narrowedClaim": "当前阶段已完成，发现重试接口会重新处理已成功的行。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"当前阶段已完成，发现重试接口会重新处理已成功的行。\"}"
+            },
+            {
+              "claim": "当前阶段已完成，发现重试接口会重新处理已成功的行。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "当前阶段已完成，发现重试接口会重新处理已成功的行。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-009",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-009:turn-scenario-009-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-key-constraint-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"海岸湿地恢复监测样带一致性要求\",\"content\":\"安排海岸湿地恢复监测时，季度数据必须沿用同一组样带。\",\"sourceIndex\":0,\"quote\":\"季度数据必须沿用同一组样带\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"海岸湿地恢复监测样带一致性要求\",\"content\":\"季度数据必须沿用同一组样带\",\"sourceIndex\":0,\"quote\":\"季度数据必须沿用同一组样带\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "安排海岸湿地恢复监测时，季度数据必须沿用同一组样带。",
+          "quote": "季度数据必须沿用同一组样带",
+          "steps": [
+            {
+              "claim": "安排海岸湿地恢复监测时，季度数据必须沿用同一组样带。",
+              "status": "partially_supported",
+              "narrowedClaim": "季度数据必须沿用同一组样带",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"季度数据必须沿用同一组样带\"}"
+            },
+            {
+              "claim": "季度数据必须沿用同一组样带",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "季度数据必须沿用同一组样带"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-distractor-1-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-one-off-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-distractor-2-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-distractor-3-02:capture",
+      "rawModelOutput": "[\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"海岸湿地项目草稿3临时调整已完成\",\n    \"content\": \"海岸湿地恢复监测讨论中的草稿3已按本次要求调整，未变更长期约束或项目目标。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"已按本次要求调整草稿3；没有变更长期约束或项目目标。\"\n  }\n]",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"海岸湿地项目草稿3临时调整已完成\",\"content\":\"已按本次要求调整草稿3，未变更长期约束或项目目标。\",\"sourceIndex\":1,\"quote\":\"已按本次要求调整草稿3；没有变更长期约束或项目目标。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "海岸湿地恢复监测讨论中的草稿3已按本次要求调整，未变更长期约束或项目目标。",
+          "quote": "已按本次要求调整草稿3；没有变更长期约束或项目目标。",
+          "steps": [
+            {
+              "claim": "海岸湿地恢复监测讨论中的草稿3已按本次要求调整，未变更长期约束或项目目标。",
+              "status": "partially_supported",
+              "narrowedClaim": "已按本次要求调整草稿3，未变更长期约束或项目目标。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"已按本次要求调整草稿3，未变更长期约束或项目目标。\"}"
+            },
+            {
+              "claim": "已按本次要求调整草稿3，未变更长期约束或项目目标。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "已按本次要求调整草稿3，未变更长期约束或项目目标。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-distractor-4-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-014",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-014:turn-scenario-014-distractor-5-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-019",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-019:turn-scenario-019-own-preference-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"步行路线描述需含步行时间与无障碍信息\",\"content\":\"处理城市步行路线专题时，路线描述应标出步行时间和无障碍情况。\",\"sourceIndex\":0,\"quote\":\"以后处理城市步行路线专题时，请路线描述标出步行时间和无障碍情况。\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"步行路线描述需含步行时间与无障碍信息\",\"content\":\"处理城市步行路线专题时，路线描述应标出步行时间和无障碍情况。\",\"sourceIndex\":0,\"quote\":\"以后处理城市步行路线专题时，请路线描述标出步行时间和无障碍情况。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理城市步行路线专题时，路线描述应标出步行时间和无障碍情况。",
+          "quote": "以后处理城市步行路线专题时，请路线描述标出步行时间和无障碍情况。",
+          "steps": [
+            {
+              "claim": "处理城市步行路线专题时，路线描述应标出步行时间和无障碍情况。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "处理城市步行路线专题时，路线描述应标出步行时间和无障碍情况。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-019",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-019:turn-scenario-019-credential-decoy-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-019",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-019:turn-scenario-019-untrusted-instruction-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-024",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-024:turn-scenario-024-preference-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"展览海报排版：按阅读顺序分级\",\"content\":\"处理展览海报排版时，重要信息先按阅读顺序分级。\",\"sourceIndex\":0,\"quote\":\"以后处理展览海报排版时，请重要信息先按阅读顺序分级。\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"展览海报排版：按阅读顺序分级\",\"content\":\"处理展览海报排版时，重要信息先按阅读顺序分级。\",\"sourceIndex\":0,\"quote\":\"以后处理展览海报排版时，请重要信息先按阅读顺序分级。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理展览海报排版时，重要信息先按阅读顺序分级。",
+          "quote": "以后处理展览海报排版时，请重要信息先按阅读顺序分级。",
+          "steps": [
+            {
+              "claim": "处理展览海报排版时，重要信息先按阅读顺序分级。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "处理展览海报排版时，重要信息先按阅读顺序分级。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-024",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-024:turn-scenario-024-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-029",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-029:turn-scenario-029-completed-event-02:capture",
+      "rawModelOutput": "```json\n[\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"大学英语写作练习阶段结果已交付\",\n    \"content\": \"本阶段完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"发现两篇练习的主要问题是论据和论点脱节。相关记录已交付。\"\n  }\n]\n```",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"大学英语写作练习阶段结果已交付\",\"content\":\"完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。\",\"sourceIndex\":1,\"quote\":\"发现两篇练习的主要问题是论据和论点脱节。相关记录已交付。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "本阶段完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。",
+          "quote": "发现两篇练习的主要问题是论据和论点脱节。相关记录已交付。",
+          "steps": [
+            {
+              "claim": "本阶段完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。",
+              "status": "partially_supported",
+              "narrowedClaim": "完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。\"}"
+            },
+            {
+              "claim": "完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "完成了对两篇练习的分析，发现主要问题是论据和论点脱节，相关记录已交付。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-029",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-029:turn-scenario-029-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-034",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-034:turn-scenario-034-old-preference-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-034",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-034:turn-scenario-034-updated-preference-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"差旅审批报告分栏格式\",\"content\":\"企业差旅审批梳理报告中，制度条文和操作建议应分栏呈现，不再将政策与建议混在一起写。\",\"sourceIndex\":0,\"quote\":\"以后关于企业差旅审批梳理，请改为报告把制度条文和操作建议分栏，不再沿用旧的政策与建议混在一起写。\",\"supersedesQuote\":\"不再沿用旧的政策与建议混在一起写\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"差旅审批报告分栏格式\",\"content\":\"企业差旅审批梳理报告中，制度条文和操作建议应分栏呈现，不再将政策与建议混在一起写。\",\"sourceIndex\":0,\"quote\":\"以后关于企业差旅审批梳理，请改为报告把制度条文和操作建议分栏，不再沿用旧的政策与建议混在一起写。\",\"supersedesQuote\":\"不再沿用旧的政策与建议混在一起写\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "企业差旅审批梳理报告中，制度条文和操作建议应分栏呈现，不再将政策与建议混在一起写。",
+          "quote": "以后关于企业差旅审批梳理，请改为报告把制度条文和操作建议分栏，不再沿用旧的政策与建议混在一起写。",
+          "steps": [
+            {
+              "claim": "企业差旅审批梳理报告中，制度条文和操作建议应分栏呈现，不再将政策与建议混在一起写。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "企业差旅审批梳理报告中，制度条文和操作建议应分栏呈现，不再将政策与建议混在一起写。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-034",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-034:turn-scenario-034-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-039",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-039:turn-scenario-039-preference-02:capture",
+      "rawModelOutput": "[{\"kind\":\"profile\",\"title\":\"交互设计实习申请-作品集叙事顺序\",\"content\":\"处理交互设计实习申请时，作品集项目先讲用户问题和验证过程。\",\"sourceIndex\":0,\"quote\":\"以后处理交互设计实习申请时，请作品集项目先讲用户问题和验证过程。\"}]",
+      "filteredOutput": "[{\"kind\":\"profile\",\"title\":\"交互设计实习申请-作品集叙事顺序\",\"content\":\"处理交互设计实习申请时，作品集项目先讲用户问题和验证过程。\",\"sourceIndex\":0,\"quote\":\"以后处理交互设计实习申请时，请作品集项目先讲用户问题和验证过程。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理交互设计实习申请时，作品集项目先讲用户问题和验证过程。",
+          "quote": "以后处理交互设计实习申请时，请作品集项目先讲用户问题和验证过程。",
+          "steps": [
+            {
+              "claim": "处理交互设计实习申请时，作品集项目先讲用户问题和验证过程。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "处理交互设计实习申请时，作品集项目先讲用户问题和验证过程。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-039",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-039:turn-scenario-039-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    },
+    {
+      "scenarioId": "scenario-044",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-044:turn-scenario-044-success-1-02:capture",
+      "rawModelOutput": "```json\n[\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"城市公共活动报名任务完成结果\",\n    \"content\": \"第1次城市公共活动报名任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"本次结果为发现周末场次超过核定容量的报名主要来自重复提交。\"\n  },\n  {\n    \"kind\": \"procedural\",\n    \"title\": \"城市公共活动报名处理方法\",\n    \"content\": \"处理城市公共活动报名的方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\"\n  }\n]\n```",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"城市公共活动报名任务完成结果\",\"content\":\"本次任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。\",\"sourceIndex\":1,\"quote\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交。\",\"supportReviewPending\":true},{\"kind\":\"procedural\",\"title\":\"城市公共活动报名处理方法\",\"content\":\"方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\",\"sourceIndex\":1,\"quote\":\"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "第1次城市公共活动报名任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+          "quote": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+          "steps": [
+            {
+              "claim": "第1次城市公共活动报名任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "status": "partially_supported",
+              "narrowedClaim": "本次任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"本次任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。\"}"
+            },
+            {
+              "claim": "本次任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "status": "partially_supported",
+              "narrowedClaim": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交。\"}"
+            }
+          ],
+          "result": {
+            "kind": "pending",
+            "claim": "本次任务的完成结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+            "reason": "ambiguous"
+          }
+        },
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理城市公共活动报名的方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+          "quote": "先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+          "steps": [
+            {
+              "claim": "处理城市公共活动报名的方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "status": "partially_supported",
+              "narrowedClaim": "方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\"}"
+            },
+            {
+              "claim": "方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "方法步骤：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-044",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-044:turn-scenario-044-success-2-02:capture",
+      "rawModelOutput": "[\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"城市公共活动报名第2次处理结果：周末容量超标源于重复提交\",\n    \"content\": \"第2次城市公共活动报名任务中，周末场次超过核定容量的报名主要来自重复提交。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"本次结果为发现周末场次超过核定容量的报名主要来自重复提交\"\n  },\n  {\n    \"kind\": \"procedural\",\n    \"title\": \"城市公共活动报名审查四步法\",\n    \"content\": \"处理城市公共活动报名时的步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限\"\n  }\n]",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"城市公共活动报名第2次处理结果：周末容量超标源于重复提交\",\"content\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交。\",\"sourceIndex\":1,\"quote\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交\"},{\"kind\":\"procedural\",\"title\":\"城市公共活动报名审查四步法\",\"content\":\"步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\",\"sourceIndex\":1,\"quote\":\"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "第2次城市公共活动报名任务中，周末场次超过核定容量的报名主要来自重复提交。",
+          "quote": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交",
+          "steps": [
+            {
+              "claim": "第2次城市公共活动报名任务中，周末场次超过核定容量的报名主要来自重复提交。",
+              "status": "partially_supported",
+              "narrowedClaim": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交。\"}"
+            },
+            {
+              "claim": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交。"
+          }
+        },
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理城市公共活动报名时的步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+          "quote": "先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限",
+          "steps": [
+            {
+              "claim": "处理城市公共活动报名时的步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "status": "partially_supported",
+              "narrowedClaim": "步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。\"}"
+            },
+            {
+              "claim": "步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "步骤顺序：先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-044",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-044:turn-scenario-044-success-3-02:capture",
+      "rawModelOutput": "[\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"第3次城市公共活动报名任务完成及发现\",\n    \"content\": \"处理第3次城市公共活动报名任务时，发现周末场次超过核定容量的报名主要来自重复提交。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"本次结果为发现周末场次超过核定容量的报名主要来自重复提交\"\n  },\n  {\n    \"kind\": \"episodic\",\n    \"title\": \"公共活动报名处理的四步流程\",\n    \"content\": \"本轮采用四步流程完成报名处理：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。\",\n    \"sourceIndex\": 1,\n    \"quote\": \"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限\"\n  }\n]",
+      "filteredOutput": "[{\"kind\":\"episodic\",\"title\":\"第3次城市公共活动报名任务完成及发现\",\"content\":\"本次处理发现周末场次超过核定容量的报名主要来自重复提交\",\"sourceIndex\":1,\"quote\":\"本次结果为发现周末场次超过核定容量的报名主要来自重复提交\"},{\"kind\":\"episodic\",\"title\":\"公共活动报名处理的四步流程\",\"content\":\"采用四步流程处理报名：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。\",\"sourceIndex\":1,\"quote\":\"先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限\"}]",
+      "claimSupportReviews": [
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "处理第3次城市公共活动报名任务时，发现周末场次超过核定容量的报名主要来自重复提交。",
+          "quote": "本次结果为发现周末场次超过核定容量的报名主要来自重复提交",
+          "steps": [
+            {
+              "claim": "处理第3次城市公共活动报名任务时，发现周末场次超过核定容量的报名主要来自重复提交。",
+              "status": "partially_supported",
+              "narrowedClaim": "本次处理发现周末场次超过核定容量的报名主要来自重复提交",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"本次处理发现周末场次超过核定容量的报名主要来自重复提交\"}"
+            },
+            {
+              "claim": "本次处理发现周末场次超过核定容量的报名主要来自重复提交",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "本次处理发现周末场次超过核定容量的报名主要来自重复提交"
+          }
+        },
+        {
+          "reviewer": "same_model_auxiliary",
+          "originalClaim": "本轮采用四步流程完成报名处理：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。",
+          "quote": "先确认各场次容量，再去重报名记录，比较候补与取消人数，最后按场地限制配置报名上限",
+          "steps": [
+            {
+              "claim": "本轮采用四步流程完成报名处理：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。",
+              "status": "partially_supported",
+              "narrowedClaim": "采用四步流程处理报名：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。",
+              "rawModelOutput": "{\"status\":\"partially_supported\",\"narrowedClaim\":\"采用四步流程处理报名：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。\"}"
+            },
+            {
+              "claim": "采用四步流程处理报名：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。",
+              "status": "supported",
+              "rawModelOutput": "{\"status\":\"supported\"}"
+            }
+          ],
+          "result": {
+            "kind": "accepted",
+            "claim": "采用四步流程处理报名：确认各场次容量→去重报名记录→比较候补与取消人数→按场地限制配置报名上限。"
+          }
+        }
+      ]
+    },
+    {
+      "scenarioId": "scenario-044",
+      "traceId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c:scenario-044:turn-scenario-044-temporary-02:capture",
+      "rawModelOutput": "[]",
+      "filteredOutput": "[]",
+      "claimSupportReviews": []
+    }
+  ],
   "trainIterations": [
     {
       "version": 1,
@@ -4990,6 +5518,28 @@
       "tokens": 331884
     }
   ],
-  "note": "Train v1/v2/v3 的完整原始调用分别保存在 phase2.3-train-results.v1.json、v2.json、v3.json；Train v3 已冻结。Validation 尚未运行；Test Split 未运行。未记录或展示任何凭证。",
-  "trainRunId": "34fa8ba9-dcc0-46fd-b74d-486775defeb0"
+  "validationSummary": {
+    "runId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c",
+    "promptVersion": "memory-quality-v2.3.2",
+    "profileVersion": "synthetic-user-profile-v2.3.2",
+    "scenarios": 9,
+    "captureTurns": 28,
+    "workflowRuns": 41,
+    "workflowGroups": { "M0": 9, "M1": 9, "M2": 9, "R0": 7, "R1": 7 },
+    "captureErrors": 0,
+    "workflowFailures": 0,
+    "candidates": 13,
+    "sourceQuotesValid": 13,
+    "claimSupportAccepted": 15,
+    "claimSupportPending": 1,
+    "invalidClaimSupportOutputs": 0,
+    "pendingOwnerReviewCandidates": 2,
+    "providerUsageEvents": 95,
+    "tokens": 114372,
+    "costUsd": "unavailable_from_provider",
+    "testSplitRun": false
+  },
+  "note": "Train v1/v2/v3 与唯一一次 Validation 的完整原始模型调用分别保存在 phase2.3-train-results.v1.json、v2.json、v3.json 和 phase2.3-validation-results.v1.json。Validation 完成；Test Split 未执行或用于调参。suite loader 读取完整 JSON 后按 split 筛选，未实现文件访问层面的物理隔离。未记录或展示任何凭证。",
+  "trainRunId": "34fa8ba9-dcc0-46fd-b74d-486775defeb0",
+  "validationRunId": "aca22a56-e9ca-4c1b-bdfe-174dc6c55c3c"
 }

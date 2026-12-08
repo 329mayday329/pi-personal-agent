@@ -1,0 +1,226 @@
+{
+  "ledgerVersion": "1.0.0",
+  "dataBoundary": "synthetic_user_benchmark_only",
+  "artifacts": [
+    {
+      "artifactFamily": "legacy-pilot-v1",
+      "schemaVersion": "v1",
+      "sourceFile": "local-model-validation-results.v1.json",
+      "sourceSha256": "d42b7e001297d57ea6f6308ff5b82faf48cf77f726f644d67dc42c4d997c7722",
+      "counts": {
+        "scenarioCount": 9,
+        "captureTurnCount": null,
+        "ordinaryWorkflowRunCount": 27,
+        "comparisonRunCount": 4,
+        "runRecordCount": 31,
+        "retrievalComparisonSummaryCount": 4,
+        "modelCallRecordCount": 31,
+        "modelCallCount": 52,
+        "providerUsageEventCount": 52
+      },
+      "workflowStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 31
+        }
+      ],
+      "comparisonStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 4
+        }
+      ],
+      "modelCallStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 31
+        }
+      ],
+      "missingUsageCallCount": 0,
+      "failedWorkflowRunCount": 0,
+      "failedComparisonRunCount": 0,
+      "failedModelCallRecordCount": 0,
+      "timeoutWorkflowRunCount": 0,
+      "timeoutComparisonRunCount": 0,
+      "timeoutModelCallRecordCount": 0,
+      "stages": [
+        {
+          "stage": "workflow",
+          "source": "run_model_calls",
+          "includedInPrimaryUsageTotals": true,
+          "modelCallCount": 52,
+          "providerUsageEventCount": 52,
+          "inputTokens": 21371,
+          "outputTokens": 18447,
+          "totalTokens": 69241
+        }
+      ],
+      "tokens": {
+        "input": 21371,
+        "output": 18447,
+        "total": 69241,
+        "totalMinusInputOutput": 29423,
+        "usageBreakdownStatus": "usage_breakdown_unresolved"
+      },
+      "cost": {
+        "availability": "unavailable",
+        "usd": null
+      },
+      "traceAudit": {
+        "traceIdCount": 0,
+        "reusedTraceIdGroupCount": 0,
+        "rowsInReusedTraceIdGroups": 0,
+        "excessRowsFromTraceReuse": 0,
+        "stableCallKeyStrategy": "legacy-source-array-location-no-deduplication",
+        "duplicateStableCallKeyCount": null,
+        "nestedWorkflowCallMatchCount": null
+      },
+      "consistency": {
+        "status": "passed",
+        "checks": [
+          "legacy_runs_31",
+          "legacy_ordinary_workflows_27",
+          "legacy_comparison_runs_4",
+          "legacy_retrieval_comparison_summaries_4",
+          "legacy_completed_workflows_27",
+          "legacy_completed_comparisons_4",
+          "legacy_model_calls_52",
+          "legacy_usage_events_52",
+          "legacy_usage_event_sum_matches_totals",
+          "legacy_input_tokens_match_totals",
+          "legacy_output_tokens_match_totals",
+          "legacy_total_tokens_match_totals"
+        ]
+      },
+      "supplementalAggregates": [
+        {
+          "stage": "memory_capture",
+          "usageEventCount": 9,
+          "inputTokens": 8452,
+          "outputTokens": 4120,
+          "totalTokens": 12572,
+          "includedInPrimaryUsageTotals": false
+        }
+      ]
+    },
+    {
+      "artifactFamily": "phase2.3-validation-v1",
+      "schemaVersion": "v1",
+      "sourceFile": "phase2.3-validation-results.v1.json",
+      "sourceSha256": "88ea6f5a7f5cf4ac0e82ee69f5383458768da85ea7c7002f8b0e2262da668ac9",
+      "counts": {
+        "scenarioCount": 9,
+        "captureTurnCount": 28,
+        "ordinaryWorkflowRunCount": 27,
+        "comparisonRunCount": 14,
+        "runRecordCount": 41,
+        "retrievalComparisonSummaryCount": 0,
+        "modelCallRecordCount": 95,
+        "modelCallCount": 95,
+        "providerUsageEventCount": 95
+      },
+      "workflowStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 41
+        }
+      ],
+      "comparisonStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 14
+        }
+      ],
+      "modelCallStatusDistribution": [
+        {
+          "status": "completed",
+          "count": 95
+        }
+      ],
+      "missingUsageCallCount": 0,
+      "failedWorkflowRunCount": 0,
+      "failedComparisonRunCount": 0,
+      "failedModelCallRecordCount": 0,
+      "timeoutWorkflowRunCount": 0,
+      "timeoutComparisonRunCount": 0,
+      "timeoutModelCallRecordCount": 0,
+      "stages": [
+        {
+          "stage": "claim_support_review",
+          "source": "top_level_model_calls",
+          "includedInPrimaryUsageTotals": true,
+          "modelCallCount": 26,
+          "providerUsageEventCount": 26,
+          "inputTokens": 18841,
+          "outputTokens": 8669,
+          "totalTokens": 27510
+        },
+        {
+          "stage": "memory_capture",
+          "source": "top_level_model_calls",
+          "includedInPrimaryUsageTotals": true,
+          "modelCallCount": 28,
+          "providerUsageEventCount": 28,
+          "inputTokens": 28528,
+          "outputTokens": 14378,
+          "totalTokens": 42906
+        },
+        {
+          "stage": "workflow",
+          "source": "top_level_model_calls",
+          "includedInPrimaryUsageTotals": true,
+          "modelCallCount": 41,
+          "providerUsageEventCount": 41,
+          "inputTokens": 25916,
+          "outputTokens": 14217,
+          "totalTokens": 43956
+        }
+      ],
+      "tokens": {
+        "input": 73285,
+        "output": 37264,
+        "total": 114372,
+        "totalMinusInputOutput": 3823,
+        "usageBreakdownStatus": "usage_breakdown_unresolved"
+      },
+      "cost": {
+        "availability": "unavailable",
+        "usd": null
+      },
+      "traceAudit": {
+        "traceIdCount": 69,
+        "reusedTraceIdGroupCount": 13,
+        "rowsInReusedTraceIdGroups": 39,
+        "excessRowsFromTraceReuse": 26,
+        "stableCallKeyStrategy": "traceId+stage+startedAt",
+        "duplicateStableCallKeyCount": 0,
+        "nestedWorkflowCallMatchCount": 41
+      },
+      "consistency": {
+        "status": "passed",
+        "checks": [
+          "phase23_scenarios_9",
+          "phase23_capture_turns_28",
+          "phase23_workflow_count_matches_records",
+          "phase23_workflow_runs_41",
+          "phase23_top_level_model_calls_95",
+          "phase23_usage_events_95",
+          "phase23_memory_capture_calls_28",
+          "phase23_workflow_calls_41",
+          "phase23_claim_review_calls_26",
+          "phase23_nested_calls_match_top_level",
+          "phase23_stable_call_keys_unique",
+          "phase23_input_tokens_match_audit",
+          "phase23_output_tokens_match_audit",
+          "phase23_total_tokens_match_audit",
+          "phase23_M0_workflows_9",
+          "phase23_M1_workflows_9",
+          "phase23_M2_workflows_9",
+          "phase23_R0_workflows_7",
+          "phase23_R1_workflows_7"
+        ]
+      },
+      "supplementalAggregates": []
+    }
+  ]
+}

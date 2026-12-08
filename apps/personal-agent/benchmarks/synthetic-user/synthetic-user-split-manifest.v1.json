@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0.0",
+  "suiteId": "personal-agent-synthetic-user",
+  "suiteVersion": "1.0.0",
+  "source": {
+    "file": "synthetic-user-suite.v1.json",
+    "sha256": "beae6f9dec2125b41435526c0287a54a8fc8ec92fe828018c86f8b13fb2fc222"
+  },
+  "validation": {
+    "status": "passed",
+    "warningCount": 0,
+    "exactCrossSplitLeakage": "passed",
+    "nearDuplicateWarningCount": 0
+  },
+  "files": {
+    "train": {
+      "file": "synthetic-user-suite.train.v1.json",
+      "sha256": "366fa48c73ef282118fefcefd07223b68fbfb5c0a34b6bece0ba6428d1ad0662",
+      "personaCount": 30,
+      "scenarioCount": 30
+    },
+    "validation": {
+      "file": "synthetic-user-suite.validation.v1.json",
+      "sha256": "cf1f3fa3989267518f1096396ed457a4d5c6f1c3aa5156a588ac1895e45efb2b",
+      "personaCount": 10,
+      "scenarioCount": 10
+    },
+    "test": {
+      "file": "synthetic-user-suite.test.v1.json",
+      "sha256": "8f7a318b98273344ab3fcd75ee627a80e7e3f8c41ecb796ac3cb31827983a754",
+      "personaCount": 10,
+      "scenarioCount": 10
+    }
+  }
+}

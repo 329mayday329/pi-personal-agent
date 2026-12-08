@@ -6,12 +6,15 @@ This directory contains a fixed, fully synthetic dataset for evaluating personal
 
 - `synthetic-user-suite.v1.json` is the versioned dataset.
 - `synthetic-user-suite.v1.schema.json` defines the JSON document shape.
+- `synthetic-user-suite.train.v1.json`, `synthetic-user-suite.validation.v1.json`, and `synthetic-user-suite.test.v1.json` are physical split files. Their SHA-256 fingerprints and counts are recorded in `synthetic-user-split-manifest.v1.json`.
 - `PHASE0_CAPABILITY_AUDIT.md` records the production capability boundary found before dataset construction.
 - `QUALITY_REPORT.v1.md` records the validator results and dataset fingerprint.
 - `phase2-fake-runtime-results.json` contains the measured component and Workflow observations from the most recent Phase 2 run.
 - `PHASE2_REPORT.md` summarizes the run, unsupported cases, and measurement limits.
 
 The TypeScript validator in `apps/personal-agent/src/synthetic-user-benchmark-config.ts` checks rules that JSON Schema cannot express on its own: exact evidence references, source-kind rules, source-backed expected facts, procedural evidence, memory transitions, split distribution, identity isolation, and cross-split leakage. `loadSyntheticUserSuite()` in `apps/personal-agent/src/synthetic-user-suite-loader.ts` parses, validates, and fingerprints the exact file bytes.
+
+Build the physical split files with `npm run benchmark:synthetic-user:split` from `apps/personal-agent`. This is the only phase that reads the complete suite for partitioning; it reports counts and hashes without printing Test records. The Phase 2.3 Runner requires `--suite-file` and accepts only the canonical Train or Validation file for the selected split. A Validation load rejects the Test and full-suite paths before opening them. The Test split is not accepted by that Runner.
 
 ## Dataset shape
 

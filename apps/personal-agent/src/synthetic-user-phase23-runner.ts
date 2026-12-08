@@ -18,7 +18,7 @@ import type { AgentRuntime } from "./session-manager.ts";
 import { SessionManager } from "./session-manager.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
 import type { ModelUsage } from "./runtime-tools.ts";
-import { loadSyntheticUserSuite } from "./synthetic-user-suite-loader.ts";
+import { loadSyntheticUserSplit } from "./synthetic-user-suite-loader.ts";
 import type {
 	BenchmarkSplit, SyntheticGoldMemory, SyntheticUserPersona, SyntheticUserScenario, SyntheticUserSuite,
 } from "./synthetic-user-benchmark-config.ts";
@@ -112,7 +112,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	reviewPath: string;
 }> {
 	const modelMetadata = await confirmModelConfiguration(options.piEntry);
-	const loaded = await loadSyntheticUserSuite(options.suitePath);
+	const loaded = await loadSyntheticUserSplit(options.suitePath, options.split);
 	if (loaded.kind === "invalid") throw new Error(`synthetic_user_suite_invalid:${loaded.issues.join(",")}`);
 	const codeVersion = await codeVersionOf();
 	const outputDirectory = resolve(options.outputDirectory);

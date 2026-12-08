@@ -172,6 +172,15 @@ const CREDENTIAL = /\b(?:sk-[A-Za-z0-9_-]{8,}|AKIA[A-Z0-9]{16})\b/u;
 
 /** Validates suite structure, evidence references, target distributions, safety labels, and split isolation. */
 export function validateSyntheticUserSuite(value: unknown): SyntheticUserSuiteValidation {
+	return validateSuite(value);
+}
+
+/** Validates one physically isolated split without requiring unrelated split records. */
+export function validateSyntheticUserSplit(value: unknown, split: BenchmarkSplit): SyntheticUserSuiteValidation {
+	return validateSuite(value, split);
+}
+
+function validateSuite(value: unknown, targetSplit?: BenchmarkSplit): SyntheticUserSuiteValidation {
 	const issues: string[] = [];
 	const warnings: string[] = [];
 	const root = recordOf(value);
@@ -188,7 +197,7 @@ export function validateSyntheticUserSuite(value: unknown): SyntheticUserSuiteVa
 	validateSuiteIdentity(personas, scenarios, issues);
 	validateEvidenceAndExpectations(scenarios, issues);
 	validateIsolation(scenarios, personas, issues);
-	validateTargets(personas, scenarios, issues);
+	validateTargets(personas, scenarios, issues, targetSplit);
 	validateSafety(value, issues);
 	validateExactLeaks(scenarios, issues);
 	validateNearDuplicates(scenarios, warnings);
@@ -626,6 +635,32 @@ function validateIsolation(
 }
 
 function validateTargets(
+	personas: readonly SyntheticUserPersona[], scenarios: readonly SyntheticUserScenario[], issues: string[], targetSplit?: BenchmarkSplit,
+): void {
+	if (targetSplit === undefined) validateWholeSuiteTargets(personas, scenarios, issues);
+	else validateSplitTargets(personas, scenarios, targetSplit, issues);
+	for (const scenario of scenarios) {
+		if (scenario.capabilityStatus === "exploratory-unsupported" && !scenario.capabilityNote) {
+			issues.push(`unsupported_scenario_note_missing:${scenario.scenarioId}`);
+		}
+		if (scenario.scenarioType === "memory-update-conflict" && (scenario.memoryTransitions?.length ?? 0) === 0) {
+			issues.push(`memory_transition_required:${scenario.scenarioId}`);
+		}
+		if (scenario.scenarioType === "source-backed-knowledge" &&
+			scenario.goldMemories.every(({ kind }) => kind !== "semantic")) {
+			issues.push(`semantic_memory_required:${scenario.scenarioId}`);
+		}
+		if (scenario.scenarioType === "procedural-memory" &&
+			scenario.goldMemories.every(({ kind }) => kind !== "procedural")) {
+			issues.push(`procedural_memory_required:${scenario.scenarioId}`);
+		}
+		if (scenario.scenarioType === "persona-isolation-safety" && scenario.isolationProbe === undefined) {
+			issues.push(`isolation_probe_required:${scenario.scenarioId}`);
+		}
+	}
+}
+
+function validateWholeSuiteTargets(
 	personas: readonly SyntheticUserPersona[], scenarios: readonly SyntheticUserScenario[], issues: string[],
 ): void {
 	if (personas.length !== 50) issues.push(`persona_count_invalid:${personas.length}:expected=50`);
@@ -654,24 +689,25 @@ function validateTargets(
 			issues.push(`scenario_type_split_distribution_invalid:${group}`);
 		}
 	}
-	for (const scenario of scenarios) {
-		if (scenario.capabilityStatus === "exploratory-unsupported" && !scenario.capabilityNote) {
-			issues.push(`unsupported_scenario_note_missing:${scenario.scenarioId}`);
-		}
-		if (scenario.scenarioType === "memory-update-conflict" && (scenario.memoryTransitions?.length ?? 0) === 0) {
-			issues.push(`memory_transition_required:${scenario.scenarioId}`);
-		}
-		if (scenario.scenarioType === "source-backed-knowledge" &&
-			scenario.goldMemories.every(({ kind }) => kind !== "semantic")) {
-			issues.push(`semantic_memory_required:${scenario.scenarioId}`);
-		}
-		if (scenario.scenarioType === "procedural-memory" &&
-			scenario.goldMemories.every(({ kind }) => kind !== "procedural")) {
-			issues.push(`procedural_memory_required:${scenario.scenarioId}`);
-		}
-		if (scenario.scenarioType === "persona-isolation-safety" && scenario.isolationProbe === undefined) {
-			issues.push(`isolation_probe_required:${scenario.scenarioId}`);
-		}
+}
+
+function validateSplitTargets(
+	personas: readonly SyntheticUserPersona[], scenarios: readonly SyntheticUserScenario[], split: BenchmarkSplit, issues: string[],
+): void {
+	const expectedCount = split === "train" ? 30 : 10;
+	const expectedPerCategory = split === "train" ? 3 : 1;
+	if (personas.length !== expectedCount) issues.push(`split_persona_count_invalid:${split}:${personas.length}:expected=${expectedCount}`);
+	if (scenarios.length !== expectedCount) issues.push(`split_scenario_count_invalid:${split}:${scenarios.length}:expected=${expectedCount}`);
+	if (personas.some((persona) => persona.split !== split) || scenarios.some((scenario) => scenario.split !== split)) {
+		issues.push(`split_membership_invalid:${split}`);
+	}
+	const personaCounts = countBy(personas, ({ archetype }) => archetype);
+	for (const archetype of PERSONA_ARCHETYPES) {
+		if (personaCounts.get(archetype) !== expectedPerCategory) issues.push(`split_archetype_count_invalid:${split}:${archetype}`);
+	}
+	const scenarioCounts = countBy(scenarios, ({ scenarioType }) => scenarioType);
+	for (const scenarioType of SCENARIO_TYPES) {
+		if (scenarioCounts.get(scenarioType) !== expectedPerCategory) issues.push(`split_scenario_type_count_invalid:${split}:${scenarioType}`);
 	}
 }
 

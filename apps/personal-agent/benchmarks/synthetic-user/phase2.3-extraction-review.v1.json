@@ -1,0 +1,14 @@
+{
+  "phase": "synthetic-user-phase2.3-extraction-review",
+  "status": "blocked_before_review",
+  "blocker": {
+    "provider": "xinqiaoai",
+    "model": "qwen4",
+    "endpointHost": "xinqiaoai.xyz:15808",
+    "httpStatus": 401,
+    "reason": "provider_rejected_configured_credential_as_invalid"
+  },
+  "trainRuns": [],
+  "validationRuns": [],
+  "note": "未保存完整、可复核的提取输出；失败进程中的内存中间结果不纳入统计。凭证未写入文件，Train 与 Validation 结果不能推断。"
+}

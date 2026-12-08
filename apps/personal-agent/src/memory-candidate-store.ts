@@ -10,18 +10,25 @@ export type MemoryEvidence = {
 	kind: "user" | "source" | "answer";
 	label: string;
 	quote: string;
+	supersedesQuote?: string;
 	sourceRevision?: string | null;
 	supportingRuns?: MemoryEvidenceReference[];
 };
 export type MemoryProposal = { draft: Pick<MemoryDraft, "kind" | "title" | "content">; evidence: MemoryEvidence };
 export type MemoryDecision = "approve" | "reject";
+export type MemoryReplacement =
+	| { kind: "missing"; quote: string }
+	| { kind: "matched"; memoryId: string; version: number; content: string }
+	| { kind: "ambiguous"; memories: readonly { memoryId: string; version: number; content: string }[] };
 export type MemoryConflict =
 	| { kind: "pending_candidate"; id: string; content: string }
-	| { kind: "approved_memory"; id: string; content: string };
+	| { kind: "approved_memory"; id: string; content: string }
+	| { kind: "replacement_target"; id: string; content: string };
 
 export type MemoryCandidate = Omit<MemoryProposal, "draft"> & {
 	draft: MemoryDraft;
 	conflicts: MemoryConflict[];
+	replacement?: MemoryReplacement;
 	id: string;
 	traceId: string;
 	status: "pending" | "approved" | "rejected";
@@ -112,18 +119,17 @@ export class MemoryCandidateStore {
 		const rows = this.#db.prepare(`
 			SELECT * FROM memory_candidates WHERE status = 'pending' ORDER BY rowid DESC LIMIT 100
 		`).all() as CandidateRow[];
-		return rows.map((row) => candidateOf(row, this.#conflictsFor(row)));
+		return rows.map((row) => this.#candidateOf(row));
 	}
 
 	decide(id: string, decision: MemoryDecision, now: number): MemoryCandidate | undefined {
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
 			const row = this.#db.prepare("SELECT * FROM memory_candidates WHERE id = ?").get(id) as CandidateRow | undefined;
-			const candidate = row === undefined ? undefined : candidateOf(row, this.#conflictsFor(row));
+			const candidate = row === undefined ? undefined : this.#candidateOf(row);
 			if (candidate?.status === "pending") {
 				if (decision === "approve") {
-					const reason = candidate.draft.kind === "procedural" ? "用户批准技能候选" : "用户批准记忆候选";
-					candidate.memoryId = this.#memory.add(candidate.draft, now, reason).id;
+					candidate.memoryId = this.#approve(candidate, now);
 					candidate.status = "approved";
 				} else {
 					candidate.status = "rejected";
@@ -139,7 +145,40 @@ export class MemoryCandidateStore {
 		}
 	}
 
-	#conflictsFor(row: CandidateRow): MemoryConflict[] {
+	#approve(candidate: MemoryCandidate, now: number): string {
+		const replacement = candidate.replacement;
+		if (replacement === undefined) {
+			const reason = candidate.draft.kind === "procedural" ? "用户批准技能候选" : "用户批准记忆候选";
+			return this.#memory.add(candidate.draft, now, reason).id;
+		}
+		if (replacement.kind === "missing") throw new Error("memory_replacement_target_missing");
+		if (replacement.kind === "ambiguous") throw new Error("memory_replacement_target_ambiguous");
+		const updated = this.#memory.update(replacement.memoryId, replacement.version, candidate.draft, now, "用户批准替代 Profile 版本");
+		if (updated === undefined) throw new Error("memory_replacement_target_stale");
+		return updated.id;
+	}
+
+	#candidateOf(row: CandidateRow): MemoryCandidate {
+		const replacement = this.#replacementFor(row);
+		return candidateOf(row, this.#conflictsFor(row, replacement), replacement);
+	}
+
+	#replacementFor(row: CandidateRow): MemoryReplacement | undefined {
+		const evidence = JSON.parse(row.evidence) as MemoryEvidence;
+		const supersedesQuote = evidence.supersedesQuote;
+		if (supersedesQuote === undefined) return undefined;
+		const memories = this.#db.prepare(`
+			SELECT id AS memoryId, version, content FROM memories
+			WHERE project_id = ? AND kind = 'profile' AND (expires_at IS NULL OR expires_at > ?)
+			ORDER BY updated_at DESC
+		`).all(row.project_id, Date.now()) as { memoryId: string; version: number; content: string }[];
+		const matches = memories.filter(({ content }) => content.includes(supersedesQuote));
+		if (matches.length === 0) return { kind: "missing", quote: supersedesQuote };
+		if (matches.length === 1) return { kind: "matched", ...matches[0] };
+		return { kind: "ambiguous", memories: matches };
+	}
+
+	#conflictsFor(row: CandidateRow, replacement: MemoryReplacement | undefined): MemoryConflict[] {
 		const pending = this.#db.prepare([
 			"SELECT id, content FROM memory_candidates",
 			"WHERE project_id = ? AND task_kind = ? AND kind = ? AND title = ? AND content <> ?",
@@ -151,14 +190,22 @@ export class MemoryCandidateStore {
 			"AND (expires_at IS NULL OR expires_at > ?)",
 			"ORDER BY rowid DESC LIMIT 20",
 		].join("\n")).all(row.project_id, row.task_kind, row.kind, row.title, row.content, Date.now()) as { id: string; content: string }[];
-		return [
+		const conflicts: MemoryConflict[] = [
 			...pending.map(({ id, content }) => ({ kind: "pending_candidate" as const, id, content })),
 			...approved.map(({ id, content }) => ({ kind: "approved_memory" as const, id, content })),
 		];
+		if (replacement?.kind === "matched" && !conflicts.some(({ id }) => id === replacement.memoryId)) {
+			conflicts.push({ kind: "replacement_target", id: replacement.memoryId, content: replacement.content });
+		}
+		return conflicts;
 	}
 }
 
-function candidateOf(row: CandidateRow, conflicts: MemoryConflict[]): MemoryCandidate {
+function candidateOf(
+	row: CandidateRow,
+	conflicts: MemoryConflict[],
+	replacement: MemoryReplacement | undefined,
+): MemoryCandidate {
 	const evidence = JSON.parse(row.evidence) as MemoryEvidence;
 	const kind = memoryKindOf(row.kind);
 	const supportingRuns = evidence.supportingRuns ?? [];
@@ -174,6 +221,7 @@ function candidateOf(row: CandidateRow, conflicts: MemoryConflict[]): MemoryCand
 		id: row.id,
 		traceId: row.trace_id,
 		conflicts,
+		...(replacement === undefined ? {} : { replacement }),
 		status: row.status,
 		memoryId: row.memory_id,
 		evidence,

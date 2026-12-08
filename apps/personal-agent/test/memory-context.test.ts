@@ -13,6 +13,9 @@ test("gives ordinary conversations the Personal Agent identity instead of a gene
 	assert.match(context ?? "", /Pi Personal Agent/);
 	assert.match(context ?? "", /直接回应用户当前请求/);
 	assert.match(context ?? "", /不要输出通用欢迎语或能力清单/);
+	assert.match(context ?? "", /偏好只规定用户偏好的呈现方式，不证明外部事实/);
+	assert.match(context ?? "", /询问最少必要信息/);
+	assert.match(context ?? "", /不索取身份证件、居住证明、健康资料等敏感信息/);
 });
 
 test("keeps approved procedural skills distinct from saved facts and preferences", () => {

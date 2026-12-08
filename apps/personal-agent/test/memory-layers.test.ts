@@ -99,6 +99,9 @@ test("does not promote a single-run method into procedural memory", async () => 
 		const raw = new MemoryRawStore(database);
 		const capture = new MemoryCapture(jobs, raw, candidates, async (_message, systemContext) => {
 			assert.match(systemContext, /多次成功并经独立任务验证/);
+			assert.match(systemContext, /已完成阶段结果/);
+			assert.match(systemContext, /每个关键事实都必须由该条 quote 单独完整支持/);
+			assert.match(systemContext, /supersedesQuote/);
 			return JSON.stringify([{
 				kind: "procedural", title: "缓存分析流程", content: "先看入口，再看缓存实现。",
 				sourceIndex: 1, quote: "本轮先检查入口，再沿调用链确认缓存读写和失效策略，分析后完成任务。",

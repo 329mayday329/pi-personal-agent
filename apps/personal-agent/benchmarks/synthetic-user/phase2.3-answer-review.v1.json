@@ -1,0 +1,12 @@
+{
+  "phase": "synthetic-user-phase2.3-manual-answer-review",
+  "status": "not_run_provider_authentication_failed",
+  "reviewMethod": {
+    "reviewerCount": 0,
+    "llmAsJudgeUsed": false,
+    "rubric": "尚无 Phase 2.3 Validation 回答可供审阅。"
+  },
+  "validationReviews": [],
+  "groups": {},
+  "note": "Qwen Endpoint 返回 HTTP 401；未生成 Validation 答案，未填写任何推测分数。"
+}

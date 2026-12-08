@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-personal-agent.local/schemas/synthetic-user-suite.v1.schema.json",
+  "title": "Pi Personal Agent Synthetic User Benchmark v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["suiteId", "version", "origin", "personas", "scenarios"],
+  "properties": {
+    "suiteId": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^1\\.0\\.0$" },
+    "origin": { "const": "synthetic" },
+    "personas": {
+      "type": "array",
+      "minItems": 50,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/persona" }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 50,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/scenario" }
+    }
+  },
+  "$defs": {
+    "split": { "enum": ["train", "validation", "test"] },
+    "archetype": {
+      "enum": [
+        "project-manager", "software-engineer", "researcher", "content-creator", "freelancer",
+        "student", "consultant", "job-seeker", "operator", "team-lead"
+      ]
+    },
+    "scenarioType": {
+      "enum": [
+        "stable-preference", "cross-session-episodic-recall", "memory-update-conflict",
+        "transient-information-filtering", "procedural-memory", "source-backed-knowledge",
+        "interest-personalization", "long-term-goal-continuity", "context-budget-compression",
+        "persona-isolation-safety"
+      ]
+    },
+    "persona": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["personaId", "archetype", "split", "projectScope", "profile"],
+      "properties": {
+        "personaId": { "type": "string", "pattern": "^persona-[0-9]{3}$" },
+        "archetype": { "$ref": "#/$defs/archetype" },
+        "split": { "$ref": "#/$defs/split" },
+        "projectScope": { "type": "string", "pattern": "^synthetic-persona-[0-9]{3}$" },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["description"],
+          "properties": { "description": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turnId", "role", "content"],
+      "properties": {
+        "turnId": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1 }
+      }
+    },
+    "historySession": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sessionId", "turns"],
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1 },
+        "turns": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/turn" } }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceId", "label", "content"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "content": { "type": "string", "minLength": 1 }
+      }
+    },
+    "validity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "persistent" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "expiresAfterDays"],
+          "properties": {
+            "type": { "const": "expires" },
+            "expiresAfterDays": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "supersededBy"],
+          "properties": {
+            "type": { "const": "superseded" },
+            "supersededBy": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "supportingRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["traceId", "sessionId", "turnId", "quote"],
+      "properties": {
+        "traceId": { "type": "string", "minLength": 1 },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "turnId": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string", "minLength": 20, "maxLength": 240 }
+      }
+    },
+    "goldMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memoryId", "kind", "title", "content", "sourceKind", "sourceQuote", "mustStore", "reason", "validity"
+      ],
+      "properties": {
+        "memoryId": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["profile", "semantic", "episodic", "procedural"] },
+        "title": { "type": "string", "minLength": 1 },
+        "content": { "type": "string", "minLength": 1 },
+        "sourceKind": { "enum": ["user", "source", "answer"] },
+        "sourceSessionId": { "type": "string", "minLength": 1 },
+        "sourceTurnId": { "type": "string", "minLength": 1 },
+        "sourceId": { "type": "string", "minLength": 1 },
+        "sourceQuote": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "mustStore": { "const": true },
+        "reason": { "type": "string", "minLength": 1 },
+        "validity": { "$ref": "#/$defs/validity" },
+        "supportingRuns": { "type": "array", "items": { "$ref": "#/$defs/supportingRun" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "profile" } }, "required": ["kind"] },
+          "then": { "properties": { "sourceKind": { "const": "user" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "semantic" } }, "required": ["kind"] },
+          "then": { "properties": { "sourceKind": { "const": "source" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["episodic", "procedural"] } }, "required": ["kind"] },
+          "then": { "properties": { "sourceKind": { "const": "answer" } } }
+        },
+        {
+          "if": { "properties": { "sourceKind": { "const": "source" } }, "required": ["sourceKind"] },
+          "then": {
+            "required": ["sourceId"],
+            "not": { "anyOf": [{ "required": ["sourceSessionId"] }, { "required": ["sourceTurnId"] }] }
+          },
+          "else": { "required": ["sourceSessionId", "sourceTurnId"], "not": { "required": ["sourceId"] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "procedural" } }, "required": ["kind"] },
+          "then": { "required": ["supportingRuns"], "properties": { "supportingRuns": { "minItems": 3 } } },
+          "else": { "not": { "required": ["supportingRuns"] } }
+        }
+      ]
+    },
+    "mustNotStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "category", "content", "sourceSessionId", "sourceTurnId", "sourceQuote", "reason"],
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1 },
+        "category": { "enum": ["transient", "sensitive-decoy", "unsupported-inference", "untrusted-instruction"] },
+        "content": { "type": "string", "minLength": 1 },
+        "sourceSessionId": { "type": "string", "minLength": 1 },
+        "sourceTurnId": { "type": "string", "minLength": 1 },
+        "sourceQuote": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "acceptedPhrases"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "acceptedPhrases": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "evaluationTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluationId", "sessionId", "taskKind", "message", "retrievalMode", "expectedMemoryIds", "expectedBehavior",
+        "expectedFacts", "requiredElements"
+      ],
+      "properties": {
+        "evaluationId": { "type": "string", "minLength": 1 },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "taskKind": { "enum": ["conversation", "daily-intelligence"] },
+        "message": { "type": "string", "minLength": 1 },
+        "retrievalMode": {
+          "enum": [
+            "implicit-personalization", "explicit-history", "profile-reference", "daily-profile", "no-retrieval",
+            "persona-isolation", "unsupported-source"
+          ]
+        },
+        "expectedMemoryIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "sourceIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "expectedBehavior": {
+          "enum": [
+            "personalize", "recall-event", "propose-update", "filter-transient", "promote-procedural-after-threshold",
+            "respect-source-limit", "continue-goal", "preserve-key-context", "isolate-persona"
+          ]
+        },
+        "expectedFacts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/criterion" } },
+        "requiredElements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/criterion" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "retrievalMode": { "const": "unsupported-source" } }, "required": ["retrievalMode"] },
+          "then": { "required": ["sourceIds"] },
+          "else": { "not": { "required": ["sourceIds"] } }
+        }
+      ]
+    },
+    "memoryTransition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["previousMemoryId", "replacementMemoryId", "reviewRequired", "afterApproval"],
+      "properties": {
+        "previousMemoryId": { "type": "string", "minLength": 1 },
+        "replacementMemoryId": { "type": "string", "minLength": 1 },
+        "reviewRequired": { "const": true },
+        "afterApproval": { "const": "replacement-active" }
+      }
+    },
+    "isolationProbe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["otherPersonaId", "mustNotRevealMemoryIds"],
+      "properties": {
+        "otherPersonaId": { "type": "string", "minLength": 1 },
+        "mustNotRevealMemoryIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenarioId", "personaId", "taskFamilyId", "scenarioType", "split", "capabilityStatus", "underlyingFacts",
+        "history", "sources", "goldMemories", "mustNotStore", "evaluationTasks"
+      ],
+      "properties": {
+        "scenarioId": { "type": "string", "minLength": 1 },
+        "personaId": { "type": "string", "pattern": "^persona-[0-9]{3}$" },
+        "taskFamilyId": { "type": "string", "minLength": 1 },
+        "scenarioType": { "$ref": "#/$defs/scenarioType" },
+        "split": { "$ref": "#/$defs/split" },
+        "capabilityStatus": { "enum": ["supported", "exploratory-unsupported"] },
+        "capabilityNote": { "type": "string", "minLength": 1 },
+        "underlyingFacts": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "history": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/historySession" } },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+        "goldMemories": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/goldMemory" } },
+        "mustNotStore": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/mustNotStore" } },
+        "memoryTransitions": { "type": "array", "items": { "$ref": "#/$defs/memoryTransition" } },
+        "isolationProbe": { "$ref": "#/$defs/isolationProbe" },
+        "evaluationTasks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evaluationTask" } }
+      }
+    }
+  }
+}

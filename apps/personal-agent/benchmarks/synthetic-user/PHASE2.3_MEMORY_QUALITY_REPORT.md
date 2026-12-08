@@ -4,7 +4,7 @@
 
 **Blocked：真实模型 Train 未完成，Validation 未运行。**
 
-Phase 2.3 运行前核对到模型配置仍为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。一次最小合成请求被服务端以 HTTP 401 拒绝，错误为“无效的令牌”。Benchmark 运行随后中止，没有生成完整 Train 结果；失败进程中的内存中间数据没有可复核工件，不纳入指标。未记录、显示或提交任何凭证。
+Phase 2.3 运行前核对到模型配置仍为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。最小合成请求被服务端以 HTTP 401 拒绝，错误为“无效的令牌”。用户提供新的 Qwen 凭证并更新 Pi 配置后，同一最小请求仍被 401 拒绝。Benchmark 运行因此中止，没有生成完整 Train 结果；失败进程中的内存中间数据没有可复核工件，不纳入指标。未记录、显示或提交任何凭证。
 
 ## Phase 2.2 基线
 

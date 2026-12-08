@@ -31,7 +31,7 @@
 ## Phase 2.3 执行阻塞
 
 - 当前模型配置仍匹配 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context 和 reasoning 开启，Pi Runtime 为 1.6.0。
-- Qwen 最小合成请求返回 HTTP 401，服务端消息为“无效的令牌”。Phase 2.3 Train 因此中止；失败的 Pi 子进程不保留了凭证的任何内容。完整 Train 与 Validation 结果均未生成，不能据此计算本阶段指标。
+- Qwen 最小合成请求返回 HTTP 401，服务端消息为“无效的令牌”。用户随后提供了新的 Qwen 凭证并更新到 Pi 的 `xinqiaoai` 配置；复测仍返回相同 401。Phase 2.3 Train 因此中止；失败的 Pi 子进程不保留了凭证的任何内容。完整 Train 与 Validation 结果均未生成，不能据此计算本阶段指标。
 - Benchmark 进程异常退出前可能已产生未落盘的中间结果；这些内存数据没有可复核工件，不纳入任何指标。
 - 该问题是当前模型凭证被服务端拒绝；不是 Prompt 效果结论。不得把 Phase 2.2 指标复用为本阶段结果，也不得继续请求该凭证直到更新。
 - `xinqiaoai.xyz:15808` 不是 localhost 或私有局域网地址，本阶段只能称为外部托管 Endpoint，不能称为本地推理。

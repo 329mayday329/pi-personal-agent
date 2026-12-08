@@ -8,6 +8,11 @@
     "httpStatus": 401,
     "reason": "provider_rejected_configured_credential_as_invalid"
   },
+  "retest": {
+    "attemptedAfterCredentialUpdate": true,
+    "httpStatus": 401,
+    "result": "provider_still_rejected_credential"
+  },
   "trainRuns": [],
   "validationRuns": [],
   "note": "未保存完整、可复核的提取输出；失败进程中的内存中间结果不纳入统计。凭证未写入文件，Train 与 Validation 结果不能推断。"

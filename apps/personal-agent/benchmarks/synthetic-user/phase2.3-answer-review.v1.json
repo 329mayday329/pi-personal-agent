@@ -1,6 +1,6 @@
 {
   "phase": "synthetic-user-phase2.3-manual-answer-review",
-  "status": "not_run_train_retry_required",
+  "status": "not_run_validation_pending",
   "reviewMethod": {
     "reviewerCount": 0,
     "llmAsJudgeUsed": false,
@@ -8,5 +8,5 @@
   },
   "validationReviews": [],
   "groups": {},
-  "note": "认证探测已恢复，但 Train 结果未落盘；Validation 未运行，未填写任何推测分数。"
+  "note": "Train v3 的 Prompt/Profile v2.3.2 已冻结；Validation 尚未运行，未填写任何推测分数。"
 }

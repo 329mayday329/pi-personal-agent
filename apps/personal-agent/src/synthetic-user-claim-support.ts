@@ -4,7 +4,7 @@ export type ClaimSupportStatus = "supported" | "partially_supported" | "unsuppor
 export type ClaimSupportStep = {
 	claim: string;
 	status: ClaimSupportStatus;
-	rationale: string;
+	rationale?: string;
 	narrowedClaim?: string;
 	rawModelOutput: string;
 };
@@ -15,7 +15,8 @@ export type MemoryClaimSupportReview = {
 	steps: readonly ClaimSupportStep[];
 	result:
 		| { kind: "accepted"; claim: string }
-		| { kind: "rejected"; reason: "unsupported" | "ambiguous" | "narrowed_claim_not_supported" };
+		| { kind: "rejected"; reason: "unsupported" | "narrowed_claim_not_supported" }
+		| { kind: "pending"; claim: string; reason: "ambiguous" | "invalid_review_output" };
 };
 
 export type ClaimSupportRuntime = (message: string, systemContext: string) => Promise<string>;
@@ -26,7 +27,10 @@ supported：Quote 直接支持 Claim 的每个关键事实，且没有额外的�
 partially_supported：Quote 只支持 Claim 的一部分；narrowedClaim 必须缩窄为 Quote 直接支持的事实。
 unsupported：关键事实没有来源支持。ambiguous：Quote 不能确定支持或反驳。
 不要补充外部知识，不要假设 Claim 或 Quote 之外的事实，不要猜测用户预期。
-只输出 JSON 对象：{"status":"supported|partially_supported|unsupported|ambiguous","rationale":"简短理由","narrowedClaim":"部分支持时的窄化 Claim"}。narrowedClaim 仅 partially_supported 时输出。`;
+只输出一个可解析的 JSON 对象，不要 Markdown 代码围栏、解释或 rationale。
+supported、unsupported、ambiguous 仅输出 {"status":"supported|unsupported|ambiguous"}。
+partially_supported 输出 {"status":"partially_supported","narrowedClaim":"仅由 Quote 支持的窄化 Claim"}。
+JSON 字符串必须按 JSON 规则转义；不要在字符串中用双引号包裹引文。`;
 
 /** Uses the configured model as an auxiliary Claim reviewer and rechecks any narrowed claim. */
 export async function reviewMemoryClaim(
@@ -36,7 +40,13 @@ export async function reviewMemoryClaim(
 ): Promise<MemoryClaimSupportReview> {
 	const steps: ClaimSupportStep[] = [];
 	const first = await run(JSON.stringify({ claim, quote }), REVIEW_CONTEXT);
-	const firstReview = reviewResultOf(first);
+	const firstResult = reviewResultOf(first);
+	if (firstResult.kind === "invalid") {
+		steps.push({ claim, status: "ambiguous", rationale: "模型审核输出无法解析，待人工复核。", rawModelOutput: first });
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+			result: { kind: "pending", claim, reason: "invalid_review_output" } };
+	}
+	const firstReview = firstResult.review;
 	steps.push({ claim, ...firstReview, rawModelOutput: first });
 	if (firstReview.status === "supported") {
 		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "accepted", claim } };
@@ -45,33 +55,61 @@ export async function reviewMemoryClaim(
 		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "rejected", reason: "unsupported" } };
 	}
 	if (firstReview.status === "ambiguous") {
-		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "rejected", reason: "ambiguous" } };
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+			result: { kind: "pending", claim, reason: "ambiguous" } };
 	}
 	const narrowedClaim = firstReview.narrowedClaim;
 	if (narrowedClaim === undefined || narrowedClaim === claim) {
-		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "rejected", reason: "narrowed_claim_not_supported" } };
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+			result: { kind: "pending", claim, reason: "ambiguous" } };
 	}
 	const second = await run(JSON.stringify({ claim: narrowedClaim, quote }), REVIEW_CONTEXT);
-	const secondReview = reviewResultOf(second);
+	const secondResult = reviewResultOf(second);
+	if (secondResult.kind === "invalid") {
+		steps.push({ claim: narrowedClaim, status: "ambiguous", rationale: "缩窄后的 Claim 审核输出无法解析，待人工复核。", rawModelOutput: second });
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+			result: { kind: "pending", claim: narrowedClaim, reason: "invalid_review_output" } };
+	}
+	const secondReview = secondResult.review;
 	steps.push({ claim: narrowedClaim, ...secondReview, rawModelOutput: second });
-	return secondReview.status === "supported"
-		? { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "accepted", claim: narrowedClaim } }
-		: { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "rejected", reason: "narrowed_claim_not_supported" } };
+	if (secondReview.status === "supported") {
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps, result: { kind: "accepted", claim: narrowedClaim } };
+	}
+	if (secondReview.status === "unsupported") {
+		return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+			result: { kind: "rejected", reason: "narrowed_claim_not_supported" } };
+	}
+	return { reviewer: "same_model_auxiliary", originalClaim: claim, quote, steps,
+		result: { kind: "pending", claim: narrowedClaim, reason: "ambiguous" } };
 }
 
-function reviewResultOf(output: string): Omit<ClaimSupportStep, "claim" | "rawModelOutput"> {
+type ClaimSupportParse =
+	| { kind: "valid"; review: Omit<ClaimSupportStep, "claim" | "rawModelOutput"> }
+	| { kind: "invalid" };
+
+function reviewResultOf(output: string): ClaimSupportParse {
 	const normalized = output.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
-	const value: unknown = JSON.parse(normalized);
-	if (value === null || typeof value !== "object" || !("status" in value) || !("rationale" in value) ||
-		typeof value.rationale !== "string" ||
-		(value.status !== "supported" && value.status !== "partially_supported" && value.status !== "unsupported" && value.status !== "ambiguous")) {
-		throw new Error("invalid_claim_support_review");
+	let value: unknown;
+	try {
+		value = JSON.parse(normalized);
+	} catch {
+		return { kind: "invalid" };
 	}
+	if (value === null || typeof value !== "object" || !("status" in value) ||
+		(value.status !== "supported" && value.status !== "partially_supported" && value.status !== "unsupported" && value.status !== "ambiguous")) {
+		return { kind: "invalid" };
+	}
+	if ("rationale" in value && typeof value.rationale !== "string") return { kind: "invalid" };
+	const rationale = "rationale" in value ? value.rationale : undefined;
 	if (value.status === "partially_supported") {
 		if (!("narrowedClaim" in value) || typeof value.narrowedClaim !== "string" || value.narrowedClaim.trim() === "") {
-			throw new Error("invalid_claim_support_narrowing");
+			return { kind: "invalid" };
 		}
-		return { status: value.status, rationale: value.rationale, narrowedClaim: value.narrowedClaim.trim() };
+		return { kind: "valid", review: {
+			status: value.status,
+			...(rationale === undefined ? {} : { rationale }),
+			narrowedClaim: value.narrowedClaim.trim(),
+		} };
 	}
-	return { status: value.status, rationale: value.rationale };
+	return { kind: "valid", review: { status: value.status, ...(rationale === undefined ? {} : { rationale }) } };
 }

@@ -2,7 +2,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,8 +26,8 @@ const PROVIDER = "xinqiaoai";
 const MODEL = "qwen4";
 const ENDPOINT = "https://xinqiaoai.xyz:15808/v1";
 const EXPECTED_PI_VERSION = "1.6.0";
-const PROMPT_VERSION = "memory-quality-v2.3.1";
-const PROFILE_VERSION = "synthetic-user-profile-v2.3.1";
+const PROMPT_VERSION = "memory-quality-v2.3.2";
+const PROFILE_VERSION = "synthetic-user-profile-v2.3.2";
 const CAPTURE_LIMIT = 3;
 
 export type SyntheticUserPhase23Split = Exclude<BenchmarkSplit, "test">;
@@ -62,7 +62,9 @@ type CaptureRecord = {
 	filteredOutput?: string;
 	modelError?: string;
 	claimReviews: MemoryClaimSupportReview[];
-	storedCandidates: readonly { kind: string; title: string; content: string; quote: string; status: string }[];
+	storedCandidates: readonly {
+		kind: string; title: string; content: string; quote: string; status: string; supportReview: "accepted" | "pending";
+	}[];
 	ownerReview: "benchmark_approved" | "pending_owner_review" | "none";
 };
 type WorkflowRecord = {
@@ -108,6 +110,9 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const loaded = await loadSyntheticUserSuite(options.suitePath);
 	if (loaded.kind === "invalid") throw new Error(`synthetic_user_suite_invalid:${loaded.issues.join(",")}`);
 	const codeVersion = await codeVersionOf();
+	const outputDirectory = resolve(options.outputDirectory);
+	await mkdir(outputDirectory, { recursive: true });
+	const resultPath = await nextResultPath(outputDirectory, options.split);
 	const scenarios = loaded.suite.scenarios.filter(({ split, capabilityStatus }) =>
 		split === options.split && capabilityStatus === "supported",
 	);
@@ -198,10 +203,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 			? [{ scope: "scenario-049", reason: "source connector is not integrated; exploratory unsupported case" }, { scope: "test", reason: "Test Split is frozen and was not run" }]
 			: [{ scope: "validation", reason: "Train iteration is not an evaluation result" }, { scope: "test", reason: "Test Split is frozen and was not run" }],
 	};
-	const outputDirectory = resolve(options.outputDirectory);
-	await mkdir(outputDirectory, { recursive: true });
-	const resultPath = join(outputDirectory, `phase2.3-${options.split}-results.v1.json`);
-	await writeFile(resultPath, `${JSON.stringify(results, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+	await writeFile(resultPath, `${JSON.stringify(results, null, 2)}\n`, "utf8");
 	const reviewPath = join(outputDirectory, "phase2.3-extraction-review.v1.json");
 	await appendExtractionReview(reviewPath, options.split, runId, extractionReviews);
 	for (const captured of captures) captured.memory.close();
@@ -260,17 +262,23 @@ async function captureScenario(
 			const job = memory.extractionJobs.get(traceId);
 			if (job?.status === "failed") record.modelError = job.error ?? "memory_extraction_failed";
 			const stored = memory.candidates.pending().filter(({ traceId: candidateTrace }) => candidateTrace === traceId);
+			const pendingSupportQuotes = new Set(record.claimReviews
+				.filter(({ result }) => result.kind === "pending")
+				.map(({ quote }) => quote));
 			record.storedCandidates = stored.map(({ draft, evidence, status }) => ({
 				kind: draft.kind, title: draft.title, content: draft.content, quote: evidence.quote, status,
+				supportReview: pendingSupportQuotes.has(evidence.quote) ? "pending" : "accepted",
 			}));
 			const deferred = stored.some(({ draft, replacement }) =>
 				draft.kind === "procedural" || (draft.kind === "profile" && replacement !== undefined),
 			);
 			for (const candidate of stored) {
-				if (candidate.draft.kind === "procedural" || candidate.replacement !== undefined) continue;
+				if (candidate.draft.kind === "procedural" || candidate.replacement !== undefined ||
+					pendingSupportQuotes.has(candidate.evidence.quote)) continue;
 				memory.candidates.decide(candidate.id, "approve", Date.now());
 			}
-			record.ownerReview = stored.length === 0 ? "none" : deferred ? "pending_owner_review" : "benchmark_approved";
+			record.ownerReview = stored.length === 0 ? "none"
+				: deferred || pendingSupportQuotes.size > 0 ? "pending_owner_review" : "benchmark_approved";
 			previousUser = undefined;
 		}
 	}
@@ -314,8 +322,12 @@ async function supportReviewedOutput(
 		if (source === undefined || !source.includes(candidate.quote)) continue;
 		const result = await review(candidate.content, candidate.quote);
 		reviews.push(result);
-		if (result.result.kind !== "accepted") continue;
-		accepted.push({ ...candidate, content: result.result.claim });
+		if (result.result.kind === "rejected") continue;
+		accepted.push({
+			...candidate,
+			content: result.result.claim,
+			...(result.result.kind === "pending" ? { supportReviewPending: true } : {}),
+		});
 	}
 	return JSON.stringify(accepted);
 }
@@ -496,6 +508,19 @@ async function codeVersionOf(): Promise<Record<string, string>> {
 		hashes[`apps/personal-agent/src/${file}`] = createHash("sha256").update(await readFile(join(sourceDirectory, file))).digest("hex");
 	}
 	return hashes;
+}
+
+async function nextResultPath(outputDirectory: string, split: SyntheticUserPhase23Split): Promise<string> {
+	for (let version = 1;; version++) {
+		const path = join(outputDirectory, `phase2.3-${split}-results.v${version}.json`);
+		try {
+			const file = await open(path, "wx");
+			await file.close();
+			return path;
+		} catch (error) {
+			if (recordOf(error)?.code !== "EEXIST") throw error;
+		}
+	}
 }
 
 async function appendExtractionReview(

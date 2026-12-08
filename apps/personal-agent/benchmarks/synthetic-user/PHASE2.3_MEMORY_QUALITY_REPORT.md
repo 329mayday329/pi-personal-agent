@@ -2,9 +2,9 @@
 
 ## 状态
 
-**Train 需重跑：认证探测已成功，Train 结果在落盘前因运行器路径错误丢失；Validation 未运行。**
+**Train v3 已完成，Prompt/Profile v2.3.2 已冻结；Validation 尚未运行。**
 
-Phase 2.3 运行前核对到模型配置为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。凭证更新后的最小合成请求先返回 HTTP 401，后续重试返回 `OK`。Train 的模型调用与 Workflow 循环完成，但结果汇总时运行器按错误工作目录读取源码指纹，触发 `ENOENT`；进程内结果没有落盘，无法评测或恢复。源码路径已修正并通过完整检查，需重新运行 Train。未记录、显示或提交任何凭证。
+Phase 2.3 运行前核对到模型配置为 `xinqiaoai/qwen4`、`openai-completions`、`xinqiaoai.xyz:15808`、128,000 Context、reasoning 开启，Pi Runtime 1.6.0。该 Host 不属于 localhost 或私有局域网。凭证更新后的最小合成请求先返回 HTTP 401，后续重试返回 `OK`。Train v1 的 3 个提取失败源于 Claim Review JSON 格式；v2 把非法响应保留为待复核，但仍有较高的格式错误率；v3 精简输出协议后格式错误降为 0。未记录、显示或提交任何凭证。
 
 ## Phase 2.2 基线
 
@@ -35,7 +35,9 @@ Phase 2.3 运行前核对到模型配置为 `xinqiaoai/qwen4`、`openai-completi
 
 | 指标 | Phase 2.3 结果 |
 | --- | --- |
-| Train | 已执行模型调用，但结果未落盘；需在修复路径后重跑 |
+| Train v1 | 27 场景、84 个 Capture 回合、81 个 Workflow；3 个提取回合失败 |
+| Train v2 | 27 场景、84 个 Capture 回合、81 个 Workflow；无提取失败；54 次 Claim Review 中 26 次格式错误，18/38 条候选待复核 |
+| Train v3 | 27 场景、84 个 Capture 回合、81 个 Workflow；无提取失败；63/63 次 Claim Review 可解析；48/48 条候选通过支持审核；3 条仍待所有者审批 |
 | Candidate Precision / Recall / F1 | 未评测 |
 | Quote Validity / Full Claim Support | 未评测 |
 | scenario-009 / 029 / 034 真实模型修复 | 未评测；仅 Fake Runtime 回归通过 |
@@ -43,14 +45,17 @@ Phase 2.3 运行前核对到模型配置为 `xinqiaoai/qwen4`、`openai-completi
 | M0 / M1 / M2 | 未评测 |
 | R0 / R1 | 未运行；真实模型 Validation 未运行 |
 | Unsupported Detail / Sensitive Ask | 未评测 |
-| 模型 Token、延迟、费用 | 不可用；未将费用记为 0 |
+| Train v1 模型用量 | 303 个 Usage 事件；输入 163,359、输出 150,950、总计 398,954 Token；费用 unavailable |
+| Train v2 模型用量 | 234 个 Usage 事件；输入 151,073、输出 111,832、总计 301,207 Token；费用 unavailable |
+| Train v3 模型用量 | 264 个 Usage 事件；输入 186,037、输出 116,744、总计 331,884 Token；费用 unavailable |
+| Validation 模型 Token、延迟、费用 | 尚无数据 |
 | Test Split | 未运行、未用于调参 |
 
-Phase 2.3 Validation 尚未冻结和运行。当前没有依据声称记忆质量或下游回答获得真实模型提升。先重新执行 Train 并检查完整产物，再冻结版本，最后按计划运行一次 Validation。
+Train v3 已冻结为 Prompt/Profile v2.3.2。48 条候选通过同模型辅助 Claim Review 不等于独立 Ground Truth，也不等于用户审批；3 条仍按规则等待所有者审批。当前还没有依据声称记忆质量或下游回答得到真实提升。下一步只运行一次 Validation，再按标注计算质量指标；Test Split 不运行。
 
 ## 验证
 
 - `npm run check`：通过。
-- 相关 Node 测试：14/14 通过。
+- `synthetic-user-claim-support.test.ts`：6/6 通过。
 - `git diff --check`：通过。
-- 完整模型评测：Train 需重跑；没有调用 Test Split。
+- 完整模型评测：Train v1/v2/v3 结果均已保存；Validation 待执行；没有调用 Test Split。

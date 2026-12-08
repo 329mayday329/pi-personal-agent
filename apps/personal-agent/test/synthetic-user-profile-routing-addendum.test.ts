@@ -33,6 +33,11 @@ test("validates eight independent Validation profiles against the production Rou
 		"scenario-004", "scenario-009", "scenario-014", "scenario-019", "scenario-024",
 		"scenario-029", "scenario-034", "scenario-039", "scenario-044",
 	].sort());
+	const scenario004 = result.addendum.legacyScenarioDispositions.find(({ scenarioId }) => scenarioId === "scenario-004");
+	assert.ok(scenario004?.correction.includes("诚实"));
+	const scenario009 = result.addendum.legacyScenarioDispositions.find(({ scenarioId }) => scenarioId === "scenario-009");
+	assert.ok(scenario009?.mainAnalysis.includes("episodic_recall"));
+	assert.ok(scenario009?.mainAnalysis.includes("tool_execution"));
 });
 
 test("manifest fingerprints the Addendum and records only route counts", async () => {

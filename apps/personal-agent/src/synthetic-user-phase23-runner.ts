@@ -7,17 +7,27 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createWorkflow, type TurnInput } from "./workflow-manager.ts";
+import type { TaskKind } from "./context-engine.ts";
 import type { EvaluationModel } from "./pi-runtime.ts";
 import { createPiSyntheticUserBenchmarkRuntime } from "./synthetic-user-benchmark-runtime.ts";
 import { detectToolHallucination, summarizeToolProtocol, type BenchmarkToolTelemetry, type ToolHallucination } from "./synthetic-user-tool-protocol.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { MemoryCapture, type MemoryCaptureInput } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
-import { routeMemoryRetrieval } from "./retrieval-router.ts";
+import { routeMemoryRetrieval, type RetrievalRoute } from "./retrieval-router.ts";
+import type { RetrievalTrace } from "./run-trace.ts";
+import {
+	applyBenchmarkProfileOnlyL1, validateProfileRoutingAddendum,
+	type ProfileRoutingAddendum, type ProfileRoutingAddendumScenario,
+} from "./synthetic-user-profile-routing-addendum.ts";
+import {
+	createSyntheticUserTreatmentRecord, SYNTHETIC_USER_EXPERIMENT_GROUPS, type SyntheticUserTreatmentRecord,
+} from "./synthetic-user-experiment-protocol.ts";
 import type { AgentRuntime } from "./session-manager.ts";
 import { SessionManager } from "./session-manager.ts";
 import { TrajectoryStore } from "./trajectory-store.ts";
 import type { ModelUsage } from "./runtime-tools.ts";
+import type { MemoryEntry } from "./long-term-memory.ts";
 import { loadSyntheticUserSplit } from "./synthetic-user-suite-loader.ts";
 import type {
 	BenchmarkSplit, SyntheticGoldMemory, SyntheticUserPersona, SyntheticUserScenario, SyntheticUserSuite,
@@ -69,7 +79,7 @@ type CaptureRecord = {
 	storedCandidates: readonly {
 		kind: string; title: string; content: string; quote: string; status: string; supportReview: "accepted" | "pending";
 	}[];
-	ownerReview: "benchmark_approved" | "pending_owner_review" | "none";
+	approvalStatus: "oracle_approved" | "pending_owner_review" | "none";
 };
 type WorkflowRecord = {
 	group: "M0" | "M1" | "M2" | "R0" | "R1";
@@ -81,8 +91,11 @@ type WorkflowRecord = {
 	actualRuntimeMessage?: string;
 	actualRuntimeContext?: string;
 	contextHash?: string;
-	retrieval?: unknown;
-	memories: readonly { kind: string; title: string; content: string; version: number }[];
+	retrieval?: RetrievalTrace;
+	memories: readonly {
+		id: string; sourceMemoryId?: string; kind: string; title: string; content: string; version: number; projectId: string | null;
+	}[];
+	treatment?: SyntheticUserTreatmentRecord;
 	modelCalls: readonly ModelCall[];
 	toolProtocol: ReturnType<typeof summarizeToolProtocol>;
 	elapsedMs: number;
@@ -93,6 +106,21 @@ type ScenarioCapture = {
 	memory: MemoryEngine;
 	records: CaptureRecord[];
 	pendingContext?: string;
+};
+type WorkflowEvaluation = { evaluationId: string; message: string; taskKind: TaskKind };
+type WorkflowSubject = {
+	scenarioId: string;
+	personaId: string;
+	projectId: string;
+	evaluation: WorkflowEvaluation;
+	memory: MemoryEngine;
+	ownsMemory: boolean;
+	pendingContext?: string;
+	pendingContextSource?: "capture_pending_candidate" | "gold_transition_fixture";
+	knownGoldMemories: readonly { memoryId: string; content: string }[];
+	knownExtractedMemories: readonly { memoryId: string; content: string }[];
+	fixtureMemoryIds: ReadonlyMap<string, string>;
+	profileRoutingEligible: boolean;
 };
 type UsageSummary = {
 	providerUsageEventCount: number;
@@ -114,6 +142,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const modelMetadata = await confirmModelConfiguration(options.piEntry);
 	const loaded = await loadSyntheticUserSplit(options.suitePath, options.split);
 	if (loaded.kind === "invalid") throw new Error(`synthetic_user_suite_invalid:${loaded.issues.join(",")}`);
+	const profileAddendum = options.split === "validation" ? await loadProfileRoutingAddendum() : undefined;
 	const codeVersion = await codeVersionOf();
 	const outputDirectory = resolve(options.outputDirectory);
 	await mkdir(outputDirectory, { recursive: true });
@@ -160,29 +189,40 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const workflowRuns: WorkflowRecord[] = [];
 	if (options.split === "train") {
 		for (const captured of captures) {
+			if (captured.scenario.scenarioId === "scenario-004") continue;
 			for (const evaluation of captured.scenario.evaluationTasks) {
 				for (const group of ["M0", "M1", "M2"] as const) {
 					workflowRuns.push(await runWorkflow(
-						group, captured, evaluation, callModel, calls, runId,
+						group, captured, evaluation, callModel, calls, runId, modelMetadata,
 					));
 				}
 			}
 		}
 	} else {
 		for (const captured of captures) {
+			if (captured.scenario.scenarioId === "scenario-004") continue;
 			for (const evaluation of captured.scenario.evaluationTasks) {
 				for (const group of ["M0", "M1", "M2"] as const) {
 					workflowRuns.push(await runWorkflow(
-						group, captured, evaluation, callModel, calls, runId,
+						group, captured, evaluation, callModel, calls, runId, modelMetadata,
 					));
 				}
 				if (profileMemoryIsRelevant(captured.scenario, evaluation)) {
 					for (const group of ["R0", "R1"] as const) {
 						workflowRuns.push(await runWorkflow(
-							group, captured, evaluation, callModel, calls, runId,
+							group, captured, evaluation, callModel, calls, runId, modelMetadata,
 						));
 					}
 				}
+			}
+		}
+	}
+	if (profileAddendum !== undefined) {
+		for (const scenario of profileAddendum.addendum.scenarios) {
+			for (const group of ["R0", "R1"] as const) {
+				workflowRuns.push(await runAddendumRoutingWorkflow(
+					group, scenario, callModel, calls, runId, modelMetadata,
+				));
 			}
 		}
 	}
@@ -194,13 +234,37 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		maxOutputTokens: modelMetadata.maxOutputTokens, serverVersion: "unavailable", cost: "unavailable",
 		suiteId: loaded.suite.suiteId, suiteVersion: loaded.suite.version, suiteSha256: loaded.suiteSha256,
 		split: options.split, scenarioIds: scenarios.map(({ scenarioId }) => scenarioId),
+		addendumScenarioCount: profileAddendum?.addendum.scenarios.length ?? 0,
 		promptVersion: PROMPT_VERSION, profileVersion: PROFILE_VERSION, candidateLimit: CAPTURE_LIMIT, codeVersion,
 		runId, generatedAt: timestamp, dataBoundary: "synthetic_user_benchmark_only",
+		profileRoutingAddendum: profileAddendum === undefined ? null : {
+			file: "profile-routing-addendum.v1.json",
+			sha256: profileAddendum.sha256,
+			reviewStatus: profileAddendum.addendum.reviewStatus,
+			scenarioIds: profileAddendum.addendum.scenarios.map(({ scenarioId }) => scenarioId),
+		},
 	};
 	const usage = usageSummary(calls);
 	const results = {
 		phase: "synthetic-user-phase2.3-memory-quality", metadata,
-		counts: { scenarios: scenarios.length, captureTurns: captures.reduce((sum, { records }) => sum + records.length, 0), workflows: workflowRuns.length },
+		experimentProtocol: {
+			version: "1.0.0",
+			groups: SYNTHETIC_USER_EXPERIMENT_GROUPS,
+			controls: [
+				"同一 Scenario、当前请求和 Persona 使用同一 Run ID。",
+				"各组使用相同 Provider、Model、Generation 参数、无工具权限和 Base Prompt 版本。",
+				"每组拥有独立 Session；Memory Store 在实验组之间隔离。",
+				"M0/M1/M2 使用相同生产 Router 与 Context 组装；处理变量是目标记忆内容。",
+				"R0/R1 使用同一 Gold Profile Fixture；R1 只在默认 L0 时通过 Benchmark Adapter 改为 Profile-only L1。",
+				"M1 的 Oracle 筛选标签不表示用户审批；M2/R0/R1 属于 Gold Fixture 上界或路由对照，不表示生产成绩。",
+			],
+		},
+		counts: {
+			scenarios: scenarios.length,
+			addendumScenarios: profileAddendum?.addendum.scenarios.length ?? 0,
+			captureTurns: captures.reduce((sum, { records }) => sum + records.length, 0),
+			workflows: workflowRuns.length,
+		},
 		usage, captures: captures.map(({ scenario, persona, records, pendingContext }) => ({
 			scenarioId: scenario.scenarioId, personaId: persona.personaId,
 			records, pendingContext: pendingContext ?? null,
@@ -208,7 +272,11 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		workflowRuns, modelCalls: calls,
 		toolProtocol: summarizeToolProtocol(calls),
 		unrun: options.split === "validation"
-			? [{ scope: "scenario-049", reason: "source connector is not integrated; exploratory unsupported case" }, { scope: "test", reason: "Test Split is frozen and was not run" }]
+			? [
+				{ scope: "scenario-004", reason: "Gold 主题泄漏；从记忆因果主分析排除，诚实性单独审查" },
+				{ scope: "scenario-049", reason: "source connector is not integrated; exploratory unsupported case" },
+				{ scope: "test", reason: "Test Split is frozen and was not run" },
+			]
 			: [{ scope: "validation", reason: "Train iteration is not an evaluation result" }, { scope: "test", reason: "Test Split is frozen and was not run" }],
 	};
 	await writeFile(resultPath, `${JSON.stringify(results, null, 2)}\n`, "utf8");
@@ -256,7 +324,7 @@ async function captureScenario(
 			const traceId = `${runId}:${scenario.scenarioId}:${turn.turnId}:capture`;
 			const record: CaptureRecord = {
 				traceId, sessionId: session.sessionId, scenarioId: scenario.scenarioId, turnId: turn.turnId,
-				message: previousUser.content, reply: turn.content, claimReviews: [], storedCandidates: [], ownerReview: "none",
+				message: previousUser.content, reply: turn.content, claimReviews: [], storedCandidates: [], approvalStatus: "none",
 			};
 			records.push(record);
 			activeRecord = record;
@@ -285,8 +353,8 @@ async function captureScenario(
 					pendingSupportQuotes.has(candidate.evidence.quote)) continue;
 				memory.candidates.decide(candidate.id, "approve", Date.now());
 			}
-			record.ownerReview = stored.length === 0 ? "none"
-				: deferred || pendingSupportQuotes.size > 0 ? "pending_owner_review" : "benchmark_approved";
+			record.approvalStatus = stored.length === 0 ? "none"
+				: deferred || pendingSupportQuotes.size > 0 ? "pending_owner_review" : "oracle_approved";
 			previousUser = undefined;
 		}
 	}
@@ -356,20 +424,82 @@ async function runWorkflow(
 	callModel: (stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string) => Promise<string>,
 	calls: readonly ModelCall[],
 	runId: string,
+	modelMetadata: Awaited<ReturnType<typeof confirmModelConfiguration>>,
 ): Promise<WorkflowRecord> {
 	const memory = group === "M1" ? captured.memory : new MemoryEngine(":memory:");
-	if (group === "M2" || group === "R0" || group === "R1") seedBenchmarkMemories(memory, captured, group === "R0" || group === "R1");
+	const fixtureMemoryIds = group === "M2" || group === "R0" || group === "R1"
+		? seedBenchmarkMemories(memory, captured, group === "R0" || group === "R1")
+		: new Map<string, string>();
 	const pendingContext = group === "M0" ? undefined : group === "M1"
 		? captured.pendingContext
 		: goldPendingContext(captured.scenario);
-	const sessions = new SessionManager(":memory:", workflowRuntime(group, captured, evaluation, callModel, calls, pendingContext));
+	return runTreatmentWorkflow(group, {
+		scenarioId: captured.scenario.scenarioId,
+		personaId: captured.persona.personaId,
+		projectId: captured.persona.projectScope,
+		evaluation,
+		memory,
+		ownsMemory: group !== "M1",
+		...(pendingContext === undefined ? {} : { pendingContext }),
+		...(pendingContext === undefined ? {} : {
+			pendingContextSource: group === "M1" ? "capture_pending_candidate" as const : "gold_transition_fixture" as const,
+		}),
+		knownGoldMemories: captured.scenario.goldMemories.map(({ memoryId, content }) => ({ memoryId, content })),
+		knownExtractedMemories: captured.memory.longTerm.recent().map(({ id, content }) => ({ memoryId: id, content })),
+		fixtureMemoryIds,
+		profileRoutingEligible: profileMemoryIsRelevant(captured.scenario, evaluation),
+	}, callModel, calls, runId, modelMetadata);
+}
+
+async function runAddendumRoutingWorkflow(
+	group: "R0" | "R1",
+	scenario: ProfileRoutingAddendumScenario,
+	callModel: (stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string) => Promise<string>,
+	calls: readonly ModelCall[],
+	runId: string,
+	modelMetadata: Awaited<ReturnType<typeof confirmModelConfiguration>>,
+): Promise<WorkflowRecord> {
+	const memory = new MemoryEngine(":memory:");
+	const profile = scenario.goldProfile;
+	const fixture = memory.longTerm.add({
+		kind: "profile", projectId: scenario.personaId, taskKind: "conversation", title: "用户表达偏好",
+		content: profile.canonicalClaim, source: "合成历史 Profile Fixture", sourceType: "user",
+		sourceRef: profile.evidenceRef, sourceQuote: profile.sourceQuote, sourceRevision: null,
+	}, Date.now(), "Synthetic User Benchmark Gold Profile Fixture");
+	return runTreatmentWorkflow(group, {
+		scenarioId: scenario.scenarioId,
+		personaId: scenario.personaId,
+		projectId: scenario.personaId,
+		evaluation: scenario.task,
+		memory,
+		ownsMemory: true,
+		knownGoldMemories: [{ memoryId: profile.memoryId, content: profile.canonicalClaim }],
+		knownExtractedMemories: [],
+		fixtureMemoryIds: new Map([[fixture.id, profile.memoryId]]),
+		profileRoutingEligible: scenario.eligibleForProfileRouting,
+	}, callModel, calls, runId, modelMetadata);
+}
+
+async function runTreatmentWorkflow(
+	group: WorkflowRecord["group"],
+	subject: WorkflowSubject,
+	callModel: (stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string) => Promise<string>,
+	calls: readonly ModelCall[],
+	runId: string,
+	modelMetadata: Awaited<ReturnType<typeof confirmModelConfiguration>>,
+): Promise<WorkflowRecord> {
+	const { evaluation, memory } = subject;
+	const sessions = new SessionManager(":memory:", workflowRuntime(group, subject.scenarioId, evaluation, callModel, calls, subject.pendingContext));
 	const trajectories = new TrajectoryStore(":memory:");
 	const evolution = new EvolutionEngine(":memory:", trajectories);
+	let routeObservation: { baseline: RetrievalRoute; effective: RetrievalRoute } | undefined;
 	const profileRouter = (taskKind: Parameters<typeof routeMemoryRetrieval>[0], message: string, projectId?: string, depth?: "L2" | "L3") => {
-		if (group === "R1" && profileMemoryIsRelevant(captured.scenario, evaluation)) {
-			return routeMemoryRetrieval(taskKind, `Profile preference ${message}`, projectId, depth);
-		}
-		return routeMemoryRetrieval(taskKind, message, projectId, depth);
+		const baseline = routeMemoryRetrieval(taskKind, message, projectId, depth);
+		const effective = applyBenchmarkProfileOnlyL1(
+			baseline, group === "R1" && subject.profileRoutingEligible,
+		);
+		routeObservation = { baseline, effective };
+		return effective;
 	};
 	const execute = createWorkflow(
 		sessions, memory, trajectories, evolution,
@@ -377,7 +507,7 @@ async function runWorkflow(
 	);
 	const sessionId = sessions.create();
 	const turn: TurnInput = {
-		message: evaluation.message, taskKind: evaluation.taskKind, sourcePaths: [], projectId: captured.persona.projectScope,
+		message: evaluation.message, taskKind: evaluation.taskKind, sourcePaths: [], projectId: subject.projectId,
 		caseId: `${runId}:${group}:${evaluation.evaluationId}`,
 	};
 	const started = performance.now();
@@ -392,11 +522,45 @@ async function runWorkflow(
 	const refs = trace?.memoryReferences ?? [];
 	const activeMemories = refs.map(({ id, version }) => memory.longTerm.readVersion(id, version, Date.now()))
 		.filter((entry) => entry !== undefined)
-		.map(({ kind, title, content, version }) => ({ kind, title, content, version }));
+		.map(({ id, kind, title, content, version, projectId }) => ({
+			id, ...(subject.fixtureMemoryIds.get(id) === undefined ? {} : { sourceMemoryId: subject.fixtureMemoryIds.get(id) }),
+			kind, title, content, version, projectId,
+		}));
 	const modelCalls = calls.slice(beforeCalls);
 	const actualCall = modelCalls.find(({ stage }) => stage === "workflow");
+	const fallbackRoute = routeMemoryRetrieval(evaluation.taskKind, evaluation.message, subject.projectId);
+	const routes = routeObservation ?? { baseline: fallbackRoute, effective: fallbackRoute };
+	const treatment = createSyntheticUserTreatmentRecord({
+		group,
+		scenarioId: subject.scenarioId,
+		personaId: subject.personaId,
+		evaluationId: evaluation.evaluationId,
+		request: evaluation.message,
+		basePromptVersion: PROMPT_VERSION,
+		model: {
+			provider: PROVIDER, model: MODEL, api: "openai-completions", endpointHost: "xinqiaoai.xyz:15808",
+			piRuntimeVersion: modelMetadata.piRuntimeVersion, contextWindow: modelMetadata.contextWindow,
+			reasoning: modelMetadata.reasoning, temperature: modelMetadata.temperature,
+			seed: modelMetadata.seed, maxOutputTokens: modelMetadata.maxOutputTokens,
+		},
+		toolPermissions: actualCall?.toolTelemetry ?? null,
+		baselineRoute: routes.baseline,
+		effectiveRoute: routes.effective,
+		routerObserved: routeObservation !== undefined,
+		injectedMemories: activeMemories,
+		...(subject.pendingContext === undefined ? {} : {
+			supplementalMemoryContext: {
+				source: subject.pendingContextSource ?? "gold_transition_fixture",
+				content: subject.pendingContext,
+			},
+		}),
+		knownGoldMemories: subject.knownGoldMemories,
+		knownExtractedMemories: subject.knownExtractedMemories,
+		finalContext: actualCall?.systemContext ?? "",
+		...(packet === undefined ? {} : { contextPacket: packet }),
+	});
 	const record: WorkflowRecord = {
-		group, scenarioId: captured.scenario.scenarioId, evaluationId: evaluation.evaluationId,
+		group, scenarioId: subject.scenarioId, evaluationId: evaluation.evaluationId,
 		status: result.kind === "completed" ? "completed" : "failed", reply,
 		...(result.kind === "completed" ? {} : { error: result.kind }),
 		...(actualCall === undefined ? {} : {
@@ -404,39 +568,41 @@ async function runWorkflow(
 		}),
 		...(packet === undefined ? {} : { contextHash: packet.contextHash }),
 		...(retrieval === undefined ? {} : { retrieval }),
-		memories: activeMemories, modelCalls, elapsedMs,
+		memories: activeMemories, treatment, modelCalls, elapsedMs,
 		toolProtocol: summarizeToolProtocol(modelCalls),
 	};
 	sessions.close();
 	evolution.close();
 	trajectories.close();
-	if (memory !== captured.memory) memory.close();
+	if (subject.ownsMemory) memory.close();
 	return record;
 }
 
 function workflowRuntime(
 	group: WorkflowRecord["group"],
-	captured: ScenarioCapture,
-	evaluation: SyntheticUserScenario["evaluationTasks"][number],
+	scenarioId: string,
+	evaluation: WorkflowEvaluation,
 	callModel: (stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string) => Promise<string>,
 	calls: readonly ModelCall[],
 	pendingContext: string | undefined,
 ): AgentRuntime {
 	return async (_sessionId, message, systemContext, _tools, onUsage) => {
 		const context = [systemContext, pendingContext].filter((part) => part !== undefined).join("\n");
-		const result = await callModel("workflow", captured.scenario.scenarioId, `${group}:${evaluation.evaluationId}`, message, context);
+		const result = await callModel("workflow", scenarioId, `${group}:${evaluation.evaluationId}`, message, context);
 		const latest = calls.at(-1);
 		for (const usage of latest?.usage ?? []) onUsage?.(usage);
 		return result;
 	};
 }
 
-function seedBenchmarkMemories(memory: MemoryEngine, captured: ScenarioCapture, profileOnly: boolean): void {
+function seedBenchmarkMemories(memory: MemoryEngine, captured: ScenarioCapture, profileOnly: boolean): Map<string, string> {
 	const { scenario, persona } = captured;
 	const memories = scenario.goldMemories.filter(({ kind, validity }) =>
 		validity.type === "persistent" && (!profileOnly || kind === "profile"),
 	);
-	for (const gold of memories) addGoldFixture(memory, persona, scenario, gold);
+	const fixtureMemoryIds = new Map<string, string>();
+	for (const gold of memories) fixtureMemoryIds.set(addGoldFixture(memory, persona, scenario, gold).id, gold.memoryId);
+	return fixtureMemoryIds;
 }
 
 function goldPendingContext(scenario: SyntheticUserScenario): string | undefined {
@@ -446,10 +612,10 @@ function goldPendingContext(scenario: SyntheticUserScenario): string | undefined
 
 function addGoldFixture(
 	memory: MemoryEngine, persona: SyntheticUserPersona, scenario: SyntheticUserScenario, gold: SyntheticGoldMemory,
-): void {
+	): MemoryEntry {
 	const sourceType = gold.kind === "procedural" ? "trajectory" : gold.sourceKind;
 	const sourceQuote = gold.supportingRuns?.map(({ quote }) => quote).join("\n") ?? gold.sourceQuote;
-	memory.longTerm.add({
+	return memory.longTerm.add({
 		kind: gold.kind, projectId: persona.projectScope, taskKind: "conversation", title: gold.title,
 		content: gold.content, source: `合成历史 fixture：${scenario.scenarioId}`,
 		sourceType, sourceRef: `synthetic:${scenario.scenarioId}`, sourceQuote, sourceRevision: null,
@@ -510,13 +676,39 @@ function usageSummary(calls: readonly ModelCall[]): UsageSummary {
 }
 
 async function codeVersionOf(): Promise<Record<string, string>> {
-	const files = ["memory-capture.ts", "memory-candidate-store.ts", "context-engine.ts", "synthetic-user-claim-support.ts"];
+	const files = [
+		"context-engine.ts",
+		"context-packet.ts",
+		"long-term-memory.ts",
+		"memory-candidate-store.ts",
+		"memory-capture.ts",
+		"memory-engine.ts",
+		"retrieval-router.ts",
+		"synthetic-user-benchmark-config.ts",
+		"synthetic-user-benchmark-runtime.ts",
+		"synthetic-user-benchmark-telemetry.mjs",
+		"synthetic-user-claim-support.ts",
+		"synthetic-user-experiment-protocol.ts",
+		"synthetic-user-phase23-runner.ts",
+		"synthetic-user-profile-routing-addendum.ts",
+		"synthetic-user-suite-loader.ts",
+		"synthetic-user-tool-protocol.ts",
+		"workflow-manager.ts",
+	];
 	const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 	const hashes: Record<string, string> = {};
 	for (const file of files) {
 		hashes[`apps/personal-agent/src/${file}`] = createHash("sha256").update(await readFile(join(sourceDirectory, file))).digest("hex");
 	}
 	return hashes;
+}
+
+async function loadProfileRoutingAddendum(): Promise<{ addendum: ProfileRoutingAddendum; sha256: string }> {
+	const path = new URL("../benchmarks/synthetic-user/profile-routing-addendum.v1.json", import.meta.url);
+	const source = await readFile(path, "utf8");
+	const validation = validateProfileRoutingAddendum(JSON.parse(source) as unknown);
+	if (validation.kind === "invalid") throw new Error(`profile_routing_addendum_invalid:${validation.issues.join(",")}`);
+	return { addendum: validation.addendum, sha256: createHash("sha256").update(source, "utf8").digest("hex") };
 }
 
 async function nextResultPath(outputDirectory: string, split: SyntheticUserPhase23Split): Promise<string> {

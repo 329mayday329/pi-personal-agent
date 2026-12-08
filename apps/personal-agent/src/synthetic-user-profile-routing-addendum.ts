@@ -102,7 +102,12 @@ export function applyProfileRoutingTreatment(
 	route: RetrievalRoute,
 	scenario: ProfileRoutingAddendumScenario,
 ): RetrievalRoute {
-	if (!scenario.eligibleForProfileRouting || route.level !== "L0") return route;
+	return applyBenchmarkProfileOnlyL1(route, scenario.eligibleForProfileRouting);
+}
+
+/** Applies the benchmark-only L1 override without changing the production Router. */
+export function applyBenchmarkProfileOnlyL1(route: RetrievalRoute, eligible: boolean): RetrievalRoute {
+	if (!eligible || route.level !== "L0") return route;
 	return {
 		level: "L1", reason: "profile_reference", scope: "task", candidateLimit: 20, mmrLambda: 1, memoryKind: "profile",
 	};

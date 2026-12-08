@@ -22,3 +22,7 @@
 Phase 2.3 的唯一 Usage 总账是顶层 `modelCalls`。`workflowRuns[].modelCalls` 是嵌套关联记录，只核对是否能逐条匹配，不加入调用或 Token 总数。
 
 两批文件来自不同运行批次、不同 Schema。不得把旧 Pilot 的 52 个事件与 Phase 2.3 的 95 个事件合并为一个成绩。两批 Token Total 与 Input + Output 的差额均标记为 `usage_breakdown_unresolved`；源记录没有可还原的缓存读写分项。两批成本字段都不可用，不记为零。旧 Pilot 没有 Model Call 级稳定键，账本保留源数组位置且不执行去重。
+
+## Phase 2.3.1 实施状态
+
+以上历史数字和原始结果文件未修改。新增 Accounting Ledger 将两种 Schema 分开解析；新增 M/R 处理协议和 Fake Runtime 回归用于后续复测准备，不回填或重算历史实验成绩。人工 Rubric 审核及用户批准前，不执行新的模型 Validation。

@@ -100,3 +100,7 @@ Pi AI 的 OpenAI-compatible usage 归一化类型含 cacheRead / cacheWrite；�
 ## 已确认的账本口径
 
 旧 Pilot 与 Phase 2.3 使用独立 Schema Parser、字段映射和统计结果；两批数据不合并。Phase 2.3 的 41/95 以 `phase2.3-validation-results.v1.json` 顶层调用记录为准。该口径已写入 Ledger、Consistency Tests 和历史报告修订说明。
+
+## Phase 2.3.1 实施状态
+
+本阶段新增的 R0/R1 与 M0/M1/M2 实验协议只定义后续验证的处理条件；没有重跑历史数据、调用模型或改变上述历史账目。处理条件与 Fake Runtime 的本地验证结果见 [PHASE2.3.1_BENCHMARK_VALIDITY_REPORT.md](PHASE2.3.1_BENCHMARK_VALIDITY_REPORT.md) 和 [PHASE2.3.1_FAKE_RUNTIME_REPORT.md](PHASE2.3.1_FAKE_RUNTIME_REPORT.md)。Rubric 仍待人工审核，因此没有产生新的模型成绩。

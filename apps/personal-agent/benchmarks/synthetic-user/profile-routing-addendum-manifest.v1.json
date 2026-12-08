@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "file": "profile-routing-addendum.v1.json",
+  "sha256": "3eabb74e5a63177b437386abf28dec1b168627e21fa765783b5ede6b04aada11",
+  "reviewStatus": "pending_human_review",
+  "scenarioCount": 8,
+  "eligibleProfileScenarioCount": 8,
+  "productionRouterL0Count": 8,
+  "profileOnlyL1Count": 8,
+  "treatmentChangedPairCount": 8
+}

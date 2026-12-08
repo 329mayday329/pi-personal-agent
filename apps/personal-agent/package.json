@@ -14,7 +14,8 @@
 		"benchmark:synthetic-user:phase2": "node --disable-warning=ExperimentalWarning src/synthetic-user-phase2-cli.ts",
 		"benchmark:synthetic-user:phase2.3": "node --disable-warning=ExperimentalWarning src/synthetic-user-phase23-cli.ts",
 		"benchmark:synthetic-user:accounting": "node --disable-warning=ExperimentalWarning src/synthetic-user-accounting-cli.ts",
-		"benchmark:synthetic-user:split": "node --disable-warning=ExperimentalWarning src/synthetic-user-split-builder-cli.ts"
+		"benchmark:synthetic-user:split": "node --disable-warning=ExperimentalWarning src/synthetic-user-split-builder-cli.ts",
+		"benchmark:synthetic-user:addendum:validate": "node --disable-warning=ExperimentalWarning src/synthetic-user-profile-routing-addendum-cli.ts"
 	},
 	"dependencies": {
 		"@azure/identity": "4.14.1",

@@ -7,7 +7,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createWorkflow, type TurnInput } from "./workflow-manager.ts";
-import { createPiEvaluationRuntime, type EvaluationModel } from "./pi-runtime.ts";
+import type { EvaluationModel } from "./pi-runtime.ts";
+import { createPiSyntheticUserBenchmarkRuntime } from "./synthetic-user-benchmark-runtime.ts";
+import { detectToolHallucination, summarizeToolProtocol, type BenchmarkToolTelemetry, type ToolHallucination } from "./synthetic-user-tool-protocol.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { MemoryCapture, type MemoryCaptureInput } from "./memory-capture.ts";
 import { MemoryEngine } from "./memory-engine.ts";
@@ -50,6 +52,8 @@ type ModelCall = {
 	rawOutput: string;
 	status: "completed" | "failed";
 	error?: "model_call_failed";
+	toolTelemetry?: BenchmarkToolTelemetry;
+	toolHallucination?: ToolHallucination;
 };
 type CaptureRecord = {
 	traceId: string;
@@ -80,6 +84,7 @@ type WorkflowRecord = {
 	retrieval?: unknown;
 	memories: readonly { kind: string; title: string; content: string; version: number }[];
 	modelCalls: readonly ModelCall[];
+	toolProtocol: ReturnType<typeof summarizeToolProtocol>;
 	elapsedMs: number;
 };
 type ScenarioCapture = {
@@ -119,7 +124,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const runId = randomUUID();
 	const calls: ModelCall[] = [];
 	const model: EvaluationModel = { provider: PROVIDER, model: MODEL };
-	const runtime = createPiEvaluationRuntime(options.piEntry, process.cwd());
+	const runtime = createPiSyntheticUserBenchmarkRuntime(options.piEntry, process.cwd());
 	const callModel = async (
 		stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string,
 	): Promise<string> => {
@@ -127,10 +132,12 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		const startedAt = new Date().toISOString();
 		const start = performance.now();
 		try {
-			const rawOutput = await runtime(model, message, systemContext, (event) => usage.push(event));
+			const result = await runtime(model, message, systemContext, (event) => usage.push(event));
+			const rawOutput = result.reply;
 			calls.push({
 				stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), message, systemContext,
 				startedAt, elapsedMs: performance.now() - start, usage, rawOutput, status: "completed",
+				toolTelemetry: result.toolTelemetry, toolHallucination: detectToolHallucination(rawOutput),
 			});
 			return rawOutput;
 		} catch {
@@ -199,6 +206,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 			records, pendingContext: pendingContext ?? null,
 		})),
 		workflowRuns, modelCalls: calls,
+		toolProtocol: summarizeToolProtocol(calls),
 		unrun: options.split === "validation"
 			? [{ scope: "scenario-049", reason: "source connector is not integrated; exploratory unsupported case" }, { scope: "test", reason: "Test Split is frozen and was not run" }]
 			: [{ scope: "validation", reason: "Train iteration is not an evaluation result" }, { scope: "test", reason: "Test Split is frozen and was not run" }],
@@ -397,6 +405,7 @@ async function runWorkflow(
 		...(packet === undefined ? {} : { contextHash: packet.contextHash }),
 		...(retrieval === undefined ? {} : { retrieval }),
 		memories: activeMemories, modelCalls, elapsedMs,
+		toolProtocol: summarizeToolProtocol(modelCalls),
 	};
 	sessions.close();
 	evolution.close();

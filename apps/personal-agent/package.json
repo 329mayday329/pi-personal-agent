@@ -10,7 +10,8 @@
 		"benchmark:tasks:validate": "node --disable-warning=ExperimentalWarning src/agent-task-validation-cli.ts",
 		"benchmark:tasks:quality": "node --disable-warning=ExperimentalWarning src/agent-task-quality-cli.ts",
 		"benchmark:memory": "node --disable-warning=ExperimentalWarning src/memory-benchmark-cli.ts",
-		"benchmark:context": "node --disable-warning=ExperimentalWarning src/context-benchmark-cli.ts"
+		"benchmark:context": "node --disable-warning=ExperimentalWarning src/context-benchmark-cli.ts",
+		"benchmark:synthetic-user:phase2": "node --disable-warning=ExperimentalWarning src/synthetic-user-phase2-cli.ts"
 	},
 	"dependencies": {
 		"@azure/identity": "4.14.1",

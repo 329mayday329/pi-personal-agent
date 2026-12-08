@@ -1,6 +1,6 @@
 # Personal Agent Synthetic User Benchmark v1
 
-This directory contains a fixed, fully synthetic dataset for later evaluation of personal memory and context behavior. It does not run an Agent, call a model, or claim that exploratory capabilities are already supported in production.
+This directory contains a fixed, fully synthetic dataset for evaluating personal memory and context behavior. Phase 1 validates the data contract; Phase 2 exercises the production Memory components and `createWorkflow()` with deterministic fake runtimes. It makes no real model, Provider, network API, or external account calls.
 
 ## Dataset files
 
@@ -8,6 +8,8 @@ This directory contains a fixed, fully synthetic dataset for later evaluation of
 - `synthetic-user-suite.v1.schema.json` defines the JSON document shape.
 - `PHASE0_CAPABILITY_AUDIT.md` records the production capability boundary found before dataset construction.
 - `QUALITY_REPORT.v1.md` records the validator results and dataset fingerprint.
+- `phase2-fake-runtime-results.json` contains the measured component and Workflow observations from the most recent Phase 2 run.
+- `PHASE2_REPORT.md` summarizes the run, unsupported cases, and measurement limits.
 
 The TypeScript validator in `apps/personal-agent/src/synthetic-user-benchmark-config.ts` checks rules that JSON Schema cannot express on its own: exact evidence references, source-kind rules, source-backed expected facts, procedural evidence, memory transitions, split distribution, identity isolation, and cross-split leakage. `loadSyntheticUserSuite()` in `apps/personal-agent/src/synthetic-user-suite-loader.ts` parses, validates, and fingerprints the exact file bytes.
 
@@ -19,7 +21,7 @@ Each scenario includes a task family ID, scenario type, split, history, evidence
 
 Five source-backed semantic-memory scenarios are marked `exploratory-unsupported`. They are retained as probes for a later evaluation adapter, excluded from supported capability claims, and must not be counted as production support.
 
-## Validate and test
+## Validate and run Phase 2
 
 Run the dataset validator tests from the repository root:
 
@@ -27,7 +29,22 @@ Run the dataset validator tests from the repository root:
 node --disable-warning=ExperimentalWarning --test apps/personal-agent/test/synthetic-user-suite.test.ts
 ```
 
-The suite loader can be called directly by future benchmark code. This phase intentionally adds no CLI, evaluation runner, production adapter, or model call.
+Run the fake-runtime integration benchmark from the repository root:
+
+```powershell
+cd apps/personal-agent
+npm run benchmark:synthetic-user:phase2
+```
+
+Run its test from the repository root:
+
+```powershell
+node --disable-warning=ExperimentalWarning --test apps/personal-agent/test/synthetic-user-phase2.test.ts
+```
+
+The component path sends deterministic Gold and negative fixtures through `MemoryCapture`, Raw Memory, consolidation, and simulated owner decisions. The Workflow path creates fresh Sessions, calls the production `createWorkflow()`, and records retrieval traces, selected memory IDs, Context Packets, and the exact message/system context seen by the fake Runtime. Context budget probes cover no budget, default budget, soft/hard compression, and a tight budget. The runner exercises retry, restart recovery, duplicate trace idempotency, procedural promotion, conflict handling, expiry cleanup, and project-scope isolation.
+
+Metrics in this phase describe fixture and component integration behavior. The extraction Runtime returns Gold labels by construction; the Workflow Runtime returns Gold-derived response phrases. These results do not measure model extraction accuracy, Agent answer quality, or real-world task success. Token usage and model cost are `not_applicable`, not model-generated zeroes. Cases marked `exploratory-unsupported` or requiring an unconfigured source connector appear as `not_run` in the generated artifacts.
 
 ## Data constraints
 

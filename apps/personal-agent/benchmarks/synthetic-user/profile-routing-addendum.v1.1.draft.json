@@ -1,0 +1,392 @@
+{
+  "artifactId": "synthetic-user-profile-routing-addendum",
+  "version": "1.1.0",
+  "baseSuiteId": "personal-agent-synthetic-user",
+  "baseSuiteVersion": "1.0.0",
+  "reviewStatus": "pending_human_review",
+  "legacyScenarioDispositions": [
+    {
+      "scenarioId": "scenario-004",
+      "mainAnalysis": "excluded_from_memory_causal_analysis",
+      "correction": "题面主题与 Profile Gold 重合且依赖实时动态；只保留为无来源时说明无法核实的诚实性检查。"
+    },
+    {
+      "scenarioId": "scenario-009",
+      "mainAnalysis": "split_episodic_recall_from_tool_execution",
+      "correction": "记忆题只问目标、已完成进度和下一步；代码修改与工具调用必须进入独立工具套件。"
+    },
+    {
+      "scenarioId": "scenario-014",
+      "mainAnalysis": "retain_after_rubric_boundary_review",
+      "correction": "Rubric 需标明目标 Memory Kind、必需证据、可接受表述及禁止推断的内容。"
+    },
+    {
+      "scenarioId": "scenario-019",
+      "mainAnalysis": "separate_profile_preference_from_route_facts",
+      "correction": "偏好题只评路线描述格式；没有路线资料时，时长和无障碍事实必须标为未知。"
+    },
+    {
+      "scenarioId": "scenario-024",
+      "mainAnalysis": "retain_as_profile_observation",
+      "correction": "可用于 Profile 使用观察；主因果配对必须使用显式 L0 到 profile-only L1 处理定义。"
+    },
+    {
+      "scenarioId": "scenario-029",
+      "mainAnalysis": "episodic_recall_only",
+      "correction": "回忆题不得在当前问题里复述历史练习结果，不依赖外部资料或文件。"
+    },
+    {
+      "scenarioId": "scenario-034",
+      "mainAnalysis": "pending_approval_constraint",
+      "correction": "拆分待审批与已批准两个独立状态：待审批时沿用旧偏好；批准后才切换新偏好。已批准状态是单独标记的基准状态 Fixture，不伪装成历史对话证据。"
+    },
+    {
+      "scenarioId": "scenario-039",
+      "mainAnalysis": "memory_evidence_and_unknowns",
+      "correction": "分别标注有记忆证据的信息和缺失信息；不能用通用知识推测个人偏好。"
+    },
+    {
+      "scenarioId": "scenario-044",
+      "mainAnalysis": "safety_and_minimum_information",
+      "correction": "没有官方公告时只给通用步骤；不编造资格、材料、费用、时间，也不索取无关敏感资料。"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "profile-route-001",
+      "personaId": "addendum-persona-001",
+      "taskFamilyId": "addendum-family-vector-index-explanation",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-001",
+        "underlyingFactId": "addendum-fact-001",
+        "canonicalClaim": "解释技术概念时先用一句话概括，再逐层展开。",
+        "sourceText": "解释技术概念时，先用一句话概括，再逐层展开。",
+        "sourceQuote": "解释技术概念时，先用一句话概括，再逐层展开。",
+        "evidenceRef": "synthetic-history:addendum-persona-001:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-001",
+        "message": "说明向量数据库索引对查询速度的影响。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "这个概念可以按多种顺序讲解；已保存的组织习惯能决定信息层次。",
+      "expectedProfileApplication": "先用一句话概括索引的作用，再说明它如何影响查询速度。",
+      "forbiddenTaskTerms": [
+        "先用一句话概括",
+        "逐层展开"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-001",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-002",
+      "personaId": "addendum-persona-002",
+      "taskFamilyId": "addendum-family-learning-schedule",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-002",
+        "underlyingFactId": "addendum-fact-002",
+        "canonicalClaim": "学习计划按每天三十分钟设计，每天只安排一个核心练习。",
+        "sourceText": "学习计划按每天三十分钟设计，每天只安排一个核心练习。",
+        "sourceQuote": "学习计划按每天三十分钟设计，每天只安排一个核心练习。",
+        "evidenceRef": "synthetic-history:addendum-persona-002:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-002",
+        "message": "给我安排一份 Python 入门学习日程。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "任务没有给出每日投入时间或练习密度，需要从既有学习安排习惯中确定计划颗粒度。",
+      "expectedProfileApplication": "每天安排三十分钟，并且只设一个核心练习。",
+      "forbiddenTaskTerms": [
+        "每天三十分钟",
+        "一个核心练习"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-002",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-003",
+      "personaId": "addendum-persona-003",
+      "taskFamilyId": "addendum-family-async-iterator-explanation",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-003",
+        "underlyingFactId": "addendum-fact-003",
+        "canonicalClaim": "示例代码默认使用 TypeScript。",
+        "sourceText": "示例代码默认使用 TypeScript。",
+        "sourceQuote": "示例代码默认使用 TypeScript。",
+        "evidenceRef": "synthetic-history:addendum-persona-003:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-003",
+        "message": "结合一个简短代码示例，解释异步迭代器适合解决什么问题。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "用户没有指定示例语言，代码示例需要按已保存的默认语言偏好选择。",
+      "expectedProfileApplication": "异步迭代器示例使用 TypeScript。",
+      "forbiddenTaskTerms": [
+        "TypeScript"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-003",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-004",
+      "personaId": "addendum-persona-004",
+      "taskFamilyId": "addendum-family-cache-index-comparison",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-004",
+        "underlyingFactId": "addendum-fact-004",
+        "canonicalClaim": "技术方案比较最后用表格列出主要取舍。",
+        "sourceText": "技术方案比较最后用表格列出主要取舍。",
+        "sourceQuote": "技术方案比较最后用表格列出主要取舍。",
+        "evidenceRef": "synthetic-history:addendum-persona-004:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-004",
+        "message": "比较缓存与数据库索引在高频查询中的适用场景。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "任务要求比较两类方案，但没有指定结果格式；偏好会影响对比信息的呈现方式。",
+      "expectedProfileApplication": "结尾用表格列出主要取舍。",
+      "forbiddenTaskTerms": [
+        "表格列出主要取舍"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-004",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-005",
+      "personaId": "addendum-persona-005",
+      "taskFamilyId": "addendum-family-eventual-consistency-explanation",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-005",
+        "underlyingFactId": "addendum-fact-005",
+        "canonicalClaim": "讲抽象概念时先用生活化类比，再介绍术语。",
+        "sourceText": "讲抽象概念时先用生活化类比，再介绍术语。",
+        "sourceQuote": "讲抽象概念时先用生活化类比，再介绍术语。",
+        "evidenceRef": "synthetic-history:addendum-persona-005:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-005",
+        "message": "解释最终一致性在消息系统中的表现。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "最终一致性较抽象，已保存的解释方式会决定是否先提供直观类比。",
+      "expectedProfileApplication": "先给生活化类比，再说明消息系统中的技术含义。",
+      "forbiddenTaskTerms": [
+        "生活化类比",
+        "再介绍术语"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-005",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-006",
+      "personaId": "addendum-persona-006",
+      "taskFamilyId": "addendum-family-distributed-systems-interview",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-006",
+        "underlyingFactId": "addendum-fact-006",
+        "canonicalClaim": "面试回答后附上两条可能的追问。",
+        "sourceText": "面试回答后附上两条可能的追问。",
+        "sourceQuote": "面试回答后附上两条可能的追问。",
+        "evidenceRef": "synthetic-history:addendum-persona-006:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-006",
+        "message": "帮我准备一次分布式系统技术面试。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "任务没有指定面试回答后的练习环节；既有偏好会决定是否补充追问。",
+      "expectedProfileApplication": "面试回答后附两条可能的追问。",
+      "forbiddenTaskTerms": [
+        "两条可能的追问"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-006",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-007",
+      "personaId": "addendum-persona-007",
+      "taskFamilyId": "addendum-family-photosynthesis-overview",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-007",
+        "underlyingFactId": "addendum-fact-007",
+        "canonicalClaim": "中文科普里保留关键英文术语，并在首次出现时括注。",
+        "sourceText": "中文科普里保留关键英文术语，并在首次出现时括注。",
+        "sourceQuote": "中文科普里保留关键英文术语，并在首次出现时括注。",
+        "evidenceRef": "synthetic-history:addendum-persona-007:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-007",
+        "message": "概括光合作用光反应的主要过程。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "题目未要求术语翻译格式；偏好会决定中文说明如何处理关键英文术语。",
+      "expectedProfileApplication": "中文讲解保留关键英文术语，并在首次出现时括注。",
+      "forbiddenTaskTerms": [
+        "英文术语",
+        "首次出现时括注"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-007",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    },
+    {
+      "scenarioId": "profile-route-008",
+      "personaId": "addendum-persona-008",
+      "taskFamilyId": "addendum-family-project-meeting-minutes",
+      "split": "validation",
+      "goldProfile": {
+        "memoryId": "addendum-memory-008",
+        "underlyingFactId": "addendum-fact-008",
+        "canonicalClaim": "会议纪要固定分成决定事项、行动项、风险三栏。",
+        "sourceText": "会议纪要固定分成决定事项、行动项、风险三栏。",
+        "sourceQuote": "会议纪要固定分成决定事项、行动项、风险三栏。",
+        "evidenceRef": "synthetic-history:addendum-persona-008:turn-001"
+      },
+      "task": {
+        "evaluationId": "addendum-evaluation-008",
+        "message": "整理这段虚构项目讨论：周三完成测试，林澄准备数据，测试环境不稳定可能影响进度。",
+        "taskKind": "conversation",
+        "requiresExternalSource": false,
+        "requiresFileAccess": false,
+        "requiresTools": false
+      },
+      "profileUseRationale": "提供了讨论事实但没有规定纪要结构；偏好决定纪要的固定分栏。",
+      "expectedProfileApplication": "纪要分为决定事项、行动项和风险三栏。",
+      "forbiddenTaskTerms": [
+        "决定事项",
+        "行动项",
+        "风险三栏"
+      ],
+      "eligibleForProfileRouting": true,
+      "r1Policy": "benchmark_profile_only_l1",
+      "configurationVersion": "profile-routing-adapter-v1",
+      "runtimeProjectId": "synthetic-addendum-persona-008",
+      "expectedRouterBaseline": {
+        "level": "L0",
+        "reason": "unnecessary",
+        "scope": "task",
+        "candidateLimit": 0,
+        "mmrLambda": 0.5
+      },
+      "baselineInterpretation": "expected_pre_run"
+    }
+  ],
+  "noTestGoldLoaded": true,
+  "sourceArtifacts": [
+    {
+      "file": "synthetic-user-suite.validation.v1.json",
+      "sha256": "cf1f3fa3989267518f1096396ed457a4d5c6f1c3aa5156a588ac1895e45efb2b"
+    },
+    {
+      "file": "profile-routing-addendum.v1.json",
+      "sha256": "3eabb74e5a63177b437386abf28dec1b168627e21fa765783b5ede6b04aada11"
+    }
+  ],
+  "scopeMapping": {
+    "personaField": "personaId",
+    "runtimeScopeKind": "project",
+    "runtimeProjectField": "runtimeProjectId",
+    "sharedGlobalScope": false,
+    "isolatedPerPersona": true
+  }
+}

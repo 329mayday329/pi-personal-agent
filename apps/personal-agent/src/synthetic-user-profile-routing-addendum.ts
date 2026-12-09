@@ -1,5 +1,6 @@
 // Validates independent Validation scenarios for controlled Profile retrieval routing.
 
+import { createHash } from "node:crypto";
 import { routeMemoryRetrieval, type RetrievalRoute } from "./retrieval-router.ts";
 
 export type ProfileRoutingAddendumScenario = {
@@ -60,6 +61,36 @@ export type ProfileRoutingPairAssessment = {
 export type ProfileRoutingAddendumValidation =
 	| { kind: "valid"; addendum: ProfileRoutingAddendum; pairs: readonly ProfileRoutingPairAssessment[] }
 	| { kind: "invalid"; issues: readonly string[] };
+
+/** Identifies the shared benchmark-only Profile L1 treatment and its exact route override. */
+export const PROFILE_ROUTING_ADAPTER = {
+	version: "profile-routing-adapter-v1",
+	configurationManifest: [
+		"treatment=benchmark-profile-only-l1",
+		"eligibleOnly=true",
+		"baselineLevel=L0",
+		"level=L1",
+		"reason=profile_reference",
+		"scope=task",
+		"candidateLimit=20",
+		"mmrLambda=1",
+		"memoryKind=profile",
+	].join("\n"),
+	implementationFile: "apps/personal-agent/src/synthetic-user-profile-routing-addendum.ts",
+	routeOverride: {
+		level: "L1",
+		reason: "profile_reference",
+		scope: "task",
+		candidateLimit: 20,
+		mmrLambda: 1,
+		memoryKind: "profile",
+	},
+} as const;
+
+/** Stores the SHA-256 fingerprint of the shared Profile routing manifest. */
+export const PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH = createHash("sha256")
+	.update(PROFILE_ROUTING_ADAPTER.configurationManifest, "utf8")
+	.digest("hex");
 
 export type ProfileRoutingAddendumDraftV11Scenario = {
 	scenarioId: string;
@@ -201,9 +232,7 @@ export function applyProfileRoutingTreatment(
 /** Applies the benchmark-only L1 override without changing the production Router. */
 export function applyBenchmarkProfileOnlyL1(route: RetrievalRoute, eligible: boolean): RetrievalRoute {
 	if (!eligible || route.level !== "L0") return route;
-	return {
-		level: "L1", reason: "profile_reference", scope: "task", candidateLimit: 20, mmrLambda: 1, memoryKind: "profile",
-	};
+	return { ...PROFILE_ROUTING_ADAPTER.routeOverride };
 }
 
 /** Parses the synthetic Addendum scenario records and enforces the Validation-only contract. */

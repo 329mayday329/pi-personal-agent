@@ -17,11 +17,12 @@ import { MemoryEngine } from "./memory-engine.ts";
 import { routeMemoryRetrieval, type RetrievalRoute } from "./retrieval-router.ts";
 import type { RetrievalTrace } from "./run-trace.ts";
 import {
-	applyBenchmarkProfileOnlyL1, validateProfileRoutingAddendum,
+	applyBenchmarkProfileOnlyL1, PROFILE_ROUTING_ADAPTER, PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH, validateProfileRoutingAddendum,
 	type ProfileRoutingAddendum, type ProfileRoutingAddendumScenario,
 } from "./synthetic-user-profile-routing-addendum.ts";
 import {
-	createSyntheticUserTreatmentRecord, SYNTHETIC_USER_EXPERIMENT_GROUPS, type SyntheticUserTreatmentRecord,
+	createSyntheticUserTreatmentRecord, SYNTHETIC_USER_EXPERIMENT_GROUPS, type SyntheticUserRouterConfiguration,
+	type SyntheticUserTreatmentRecord,
 } from "./synthetic-user-experiment-protocol.ts";
 import type { AgentRuntime } from "./session-manager.ts";
 import { SessionManager } from "./session-manager.ts";
@@ -121,6 +122,7 @@ type WorkflowSubject = {
 	knownExtractedMemories: readonly { memoryId: string; content: string }[];
 	fixtureMemoryIds: ReadonlyMap<string, string>;
 	profileRoutingEligible: boolean;
+	routerConfiguration: SyntheticUserRouterConfiguration | null;
 };
 type UsageSummary = {
 	providerUsageEventCount: number;
@@ -448,6 +450,10 @@ async function runWorkflow(
 		knownExtractedMemories: captured.memory.longTerm.recent().map(({ id, content }) => ({ memoryId: id, content })),
 		fixtureMemoryIds,
 		profileRoutingEligible: profileMemoryIsRelevant(captured.scenario, evaluation),
+		routerConfiguration: group === "R0" || group === "R1" ? {
+			version: PROFILE_ROUTING_ADAPTER.version,
+			configurationHash: PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH,
+		} : null,
 	}, callModel, calls, runId, modelMetadata);
 }
 
@@ -477,6 +483,10 @@ async function runAddendumRoutingWorkflow(
 		knownExtractedMemories: [],
 		fixtureMemoryIds: new Map([[fixture.id, profile.memoryId]]),
 		profileRoutingEligible: scenario.eligibleForProfileRouting,
+		routerConfiguration: {
+			version: PROFILE_ROUTING_ADAPTER.version,
+			configurationHash: PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH,
+		},
 	}, callModel, calls, runId, modelMetadata);
 }
 
@@ -517,6 +527,7 @@ async function runTreatmentWorkflow(
 	const trace = trajectories.get(result.traceId);
 	const contextStep = trace?.run?.steps.find((step) => step.kind === "context");
 	const retrieval = contextStep?.kind === "context" ? contextStep.retrieval : undefined;
+	const retrievedMemoryIds = contextStep?.kind === "context" ? contextStep.memories.map(({ id }) => id) : [];
 	const packet = contextStep?.kind === "context" ? contextStep.packet : undefined;
 	const reply = result.kind === "completed" ? result.reply : "";
 	const refs = trace?.memoryReferences ?? [];
@@ -534,6 +545,7 @@ async function runTreatmentWorkflow(
 		group,
 		scenarioId: subject.scenarioId,
 		personaId: subject.personaId,
+		scopeId: subject.projectId ?? null,
 		evaluationId: evaluation.evaluationId,
 		request: evaluation.message,
 		basePromptVersion: PROMPT_VERSION,
@@ -546,7 +558,9 @@ async function runTreatmentWorkflow(
 		toolPermissions: actualCall?.toolTelemetry ?? null,
 		baselineRoute: routes.baseline,
 		effectiveRoute: routes.effective,
+		routerConfiguration: subject.routerConfiguration,
 		routerObserved: routeObservation !== undefined,
+		retrievedMemoryIds,
 		injectedMemories: activeMemories,
 		...(subject.pendingContext === undefined ? {} : {
 			supplementalMemoryContext: {

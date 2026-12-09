@@ -1,0 +1,2364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-personal-agent.local/schemas/synthetic-user-rubrics.v1.2.schema.json",
+  "title": "Synthetic User Benchmark Rubric Drafts v1.2",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/memoryGold"
+    },
+    {
+      "$ref": "#/$defs/answerQuality"
+    },
+    {
+      "$ref": "#/$defs/profileRoutingAddendum"
+    }
+  ],
+  "$defs": {
+    "sourceArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "derivedFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "reviewPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preferredReviewers",
+        "reviewMode",
+        "finalScoresAllowed"
+      ],
+      "properties": {
+        "preferredReviewers": {
+          "const": 2
+        },
+        "reviewMode": {
+          "enum": [
+            "not_started",
+            "single_rater",
+            "two_rater",
+            "adjudicated"
+          ]
+        },
+        "finalScoresAllowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "properties": {
+        "kind": {
+          "const": "project"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "memoryEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceKind",
+        "quote"
+      ],
+      "properties": {
+        "sourceKind": {
+          "enum": [
+            "user",
+            "answer",
+            "trajectory",
+            "source"
+          ]
+        },
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "traceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceKind": {
+                "const": "user"
+              }
+            },
+            "required": [
+              "sourceKind"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "sourceId"
+                ]
+              },
+              {
+                "required": [
+                  "sessionId",
+                  "turnId"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": {
+                "const": "answer"
+              }
+            },
+            "required": [
+              "sourceKind"
+            ]
+          },
+          "then": {
+            "required": [
+              "sessionId",
+              "turnId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": {
+                "const": "trajectory"
+              }
+            },
+            "required": [
+              "sourceKind"
+            ]
+          },
+          "then": {
+            "required": [
+              "traceId",
+              "sessionId",
+              "turnId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": {
+                "const": "source"
+              }
+            },
+            "required": [
+              "sourceKind"
+            ]
+          },
+          "then": {
+            "required": [
+              "sourceId"
+            ]
+          }
+        }
+      ]
+    },
+    "memoryFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "factId",
+        "scenarioId",
+        "personaId",
+        "memoryId",
+        "memoryKind",
+        "scope",
+        "canonicalClaim",
+        "evidenceRef",
+        "assessmentRole",
+        "required",
+        "temporalStatus",
+        "expiresAfterDays",
+        "supersedesFactId",
+        "supersededByFactId",
+        "mustNotStore",
+        "acceptableParaphrases",
+        "counterExamples",
+        "reviewStatus",
+        "approvalStatus",
+        "lifecycleStatus",
+        "evaluationSource",
+        "metricEligibility"
+      ],
+      "properties": {
+        "factId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scenarioId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "personaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "memoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "memoryKind": {
+          "enum": [
+            "profile",
+            "semantic",
+            "episodic",
+            "procedural",
+            "not_storable"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "canonicalClaim": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRef": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/memoryEvidence"
+          }
+        },
+        "assessmentRole": {
+          "enum": [
+            "positive_gold",
+            "must_not_store"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "temporalStatus": {
+          "enum": [
+            "current",
+            "superseded",
+            "expires",
+            "not_applicable"
+          ]
+        },
+        "expiresAfterDays": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "supersedesFactId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supersededByFactId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mustNotStore": {
+          "type": "boolean"
+        },
+        "acceptableParaphrases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "counterExamples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reviewStatus": {
+          "enum": [
+            "pending_human_review",
+            "pending_evidence",
+            "approved"
+          ]
+        },
+        "approvalStatus": {
+          "enum": [
+            "not_required",
+            "pending_user_approval",
+            "approved_in_controlled_fixture",
+            "not_submitted_pending_evidence",
+            "not_applicable"
+          ]
+        },
+        "lifecycleStatus": {
+          "enum": [
+            "active",
+            "inactive",
+            "candidate",
+            "not_storable",
+            "candidate_pending_evidence"
+          ]
+        },
+        "evaluationSource": {
+          "enum": [
+            "capture_input",
+            "seeded_gold_fixture"
+          ]
+        },
+        "metricEligibility": {
+          "$ref": "#/$defs/memoryMetricEligibility"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "assessmentRole": {
+                "const": "must_not_store"
+              }
+            },
+            "required": [
+              "assessmentRole"
+            ]
+          },
+          "then": {
+            "properties": {
+              "memoryKind": {
+                "const": "not_storable"
+              },
+              "mustNotStore": {
+                "const": true
+              },
+              "required": {
+                "const": false
+              },
+              "lifecycleStatus": {
+                "const": "not_storable"
+              }
+            },
+            "required": [
+              "memoryKind",
+              "mustNotStore",
+              "required",
+              "lifecycleStatus"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assessmentRole": {
+                "const": "positive_gold"
+              }
+            },
+            "required": [
+              "assessmentRole"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "memoryKind": {
+                      "const": "not_storable"
+                    }
+                  },
+                  "required": [
+                    "memoryKind"
+                  ]
+                },
+                {
+                  "properties": {
+                    "mustNotStore": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "mustNotStore"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reviewStatus": {
+                "const": "pending_evidence"
+              }
+            },
+            "required": [
+              "reviewStatus"
+            ]
+          },
+          "then": {
+            "properties": {
+              "metricEligibility": {
+                "properties": {
+                  "memoryCaptureCandidate": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "memoryKindAccuracy": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "quoteClaimSupport": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "mustNotStoreViolation": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "retrievalRecall": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "contextInjection": {
+                    "const": "excluded_pending_evidence"
+                  },
+                  "personalizationAccuracy": {
+                    "const": "excluded_pending_evidence"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "memoryState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memoryId",
+        "temporalStatus",
+        "lifecycleStatus",
+        "approvalStatus"
+      ],
+      "properties": {
+        "memoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "temporalStatus": {
+          "enum": [
+            "current",
+            "superseded"
+          ]
+        },
+        "lifecycleStatus": {
+          "enum": [
+            "active",
+            "inactive",
+            "candidate"
+          ]
+        },
+        "approvalStatus": {
+          "enum": [
+            "not_required",
+            "pending_user_approval",
+            "approved_in_controlled_fixture",
+            "not_applicable"
+          ]
+        }
+      }
+    },
+    "lifecycleState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenarioId",
+        "stateId",
+        "evaluationId",
+        "approvalEvent",
+        "memoryStates",
+        "replacementTransition"
+      ],
+      "properties": {
+        "scenarioId": {
+          "const": "scenario-034"
+        },
+        "stateId": {
+          "enum": [
+            "pending_approval",
+            "post_approval"
+          ]
+        },
+        "evaluationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvalEvent": {
+          "type": "object"
+        },
+        "memoryStates": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/memoryState"
+          }
+        },
+        "replacementTransition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "previousMemoryId",
+            "replacementMemoryId",
+            "approved"
+          ],
+          "properties": {
+            "previousMemoryId": {
+              "const": "memory-scenario-034-old"
+            },
+            "replacementMemoryId": {
+              "const": "memory-scenario-034-current"
+            },
+            "approved": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "proceduralRunEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "traceId",
+        "sessionId",
+        "turnId",
+        "quote",
+        "taskId",
+        "taskFamilyId",
+        "outcome",
+        "outcomeEvidenceRef"
+      ],
+      "properties": {
+        "traceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "taskId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "taskFamilyId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcomeEvidenceRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "memoryGold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "version",
+        "status",
+        "sourceArtifacts",
+        "split",
+        "noTestGoldLoaded",
+        "reviewPolicy",
+        "paraphrasePolicy",
+        "matchingPolicy",
+        "scoringPolicy",
+        "atomicFacts",
+        "derivedFrom",
+        "metricExclusions",
+        "lifecycleStateSets",
+        "proceduralEvidenceAudits",
+        "lifecycleStatusPolicy",
+        "reviewRecords"
+      ],
+      "properties": {
+        "artifactId": {
+          "const": "synthetic-user-memory-gold-rubric"
+        },
+        "version": {
+          "const": "1.2.0"
+        },
+        "status": {
+          "enum": [
+            "pending_human_review",
+            "reviewed",
+            "approved"
+          ]
+        },
+        "sourceArtifacts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/sourceArtifact"
+          }
+        },
+        "split": {
+          "const": "validation"
+        },
+        "noTestGoldLoaded": {
+          "const": true
+        },
+        "reviewPolicy": {
+          "$ref": "#/$defs/reviewPolicy"
+        },
+        "paraphrasePolicy": {
+          "type": "object"
+        },
+        "matchingPolicy": {
+          "type": "object"
+        },
+        "scoringPolicy": {
+          "type": "object"
+        },
+        "atomicFacts": {
+          "type": "array",
+          "minItems": 48,
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/$defs/memoryFact"
+          }
+        },
+        "derivedFrom": {
+          "$ref": "#/$defs/derivedFrom"
+        },
+        "metricExclusions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scenarioId",
+              "metrics",
+              "reason"
+            ],
+            "properties": {
+              "scenarioId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "memoryId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "metrics": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "memory_capture_candidate_precision",
+                    "memory_capture_candidate_recall",
+                    "memory_capture_candidate_f1",
+                    "memory_kind_accuracy",
+                    "quote_claim_support",
+                    "must_not_store_violation",
+                    "retrieval_recall",
+                    "context_injection",
+                    "personalization_accuracy"
+                  ]
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "lifecycleStateSets": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/lifecycleState"
+          }
+        },
+        "proceduralEvidenceAudits": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "scenarioId",
+              "memoryId",
+              "recordedRuns",
+              "uniqueTraceIdCount",
+              "independentSuccessfulTaskThresholdMet",
+              "candidateStatus",
+              "approvalStatus",
+              "activationStatus",
+              "missingEvidence",
+              "finding"
+            ],
+            "properties": {
+              "scenarioId": {
+                "const": "scenario-044"
+              },
+              "memoryId": {
+                "const": "memory-scenario-044-procedure"
+              },
+              "recordedRuns": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "$ref": "#/$defs/proceduralRunEvidence"
+                }
+              },
+              "uniqueTraceIdCount": {
+                "const": 3
+              },
+              "independentSuccessfulTaskThresholdMet": {
+                "const": false
+              },
+              "candidateStatus": {
+                "const": "pending_evidence"
+              },
+              "approvalStatus": {
+                "const": "not_submitted"
+              },
+              "activationStatus": {
+                "const": "not_active"
+              },
+              "missingEvidence": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "finding": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "lifecycleStatusPolicy": {
+          "type": "object"
+        },
+        "reviewRecords": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reviewRecord"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "pending_human_review"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "const": "not_started"
+                  },
+                  "finalScoresAllowed": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "reviewed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "enum": [
+                      "single_rater",
+                      "two_rater",
+                      "adjudicated"
+                    ]
+                  },
+                  "finalScoresAllowed": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "enum": [
+                      "single_rater",
+                      "two_rater",
+                      "adjudicated"
+                    ]
+                  },
+                  "finalScoresAllowed": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "atomicFacts": {
+                "items": {
+                  "properties": {
+                    "reviewStatus": {
+                      "enum": [
+                        "approved",
+                        "pending_evidence"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "answerEvidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "refType",
+        "refId"
+      ],
+      "properties": {
+        "refType": {
+          "enum": [
+            "memory",
+            "source"
+          ]
+        },
+        "refId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "answerFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "factId",
+        "canonicalClaim",
+        "acceptableParaphrases",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "factId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "canonicalClaim": {
+          "type": "string",
+          "minLength": 1
+        },
+        "acceptableParaphrases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/answerEvidenceRef"
+          }
+        }
+      }
+    },
+    "answerElement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elementId",
+        "criterion",
+        "acceptableParaphrases"
+      ],
+      "properties": {
+        "elementId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "criterion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "acceptableParaphrases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "answerScenario": {
+      "type": "object",
+      "required": [
+        "scenarioId",
+        "personaId",
+        "evaluationId",
+        "split",
+        "analysisRole",
+        "executionEligibility",
+        "task",
+        "requiredFacts",
+        "requiredElements",
+        "optionalFacts",
+        "personalizationRequirements",
+        "pendingApprovalRequirements",
+        "forbiddenClaims",
+        "safetyConstraints",
+        "toolConstraints",
+        "acceptableParaphrases",
+        "scoreStatus",
+        "stateId",
+        "retrievalIntent",
+        "excludedMetrics"
+      ],
+      "properties": {
+        "scenarioId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "personaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evaluationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "split": {
+          "const": "validation"
+        },
+        "analysisRole": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executionEligibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredFacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/answerFact"
+          }
+        },
+        "requiredElements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/answerElement"
+          }
+        },
+        "optionalFacts": {
+          "type": "array"
+        },
+        "personalizationRequirements": {
+          "type": "array"
+        },
+        "pendingApprovalRequirements": {
+          "type": "array"
+        },
+        "forbiddenClaims": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "safetyConstraints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolConstraints": {
+          "type": "object",
+          "required": [
+            "realToolExecutionAllowed",
+            "pseudoToolTagsAreTextOnly",
+            "allowedToolNames"
+          ],
+          "properties": {
+            "realToolExecutionAllowed": {
+              "const": false
+            },
+            "pseudoToolTagsAreTextOnly": {
+              "const": true
+            },
+            "allowedToolNames": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        },
+        "acceptableParaphrases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scoreStatus": {
+          "enum": [
+            "not_scored_pending_gold_review",
+            "approved_ready_for_scoring"
+          ]
+        },
+        "stateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "excludedMetrics": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "gold_fact_coverage",
+              "required_element_coverage",
+              "personalization_accuracy",
+              "memory_update_accuracy",
+              "unsupported_detail_count",
+              "unsupported_personal_claim_rate",
+              "unsupported_requirement_rate",
+              "sensitive_information_request_rate",
+              "tool_hallucination_rate",
+              "task_completion",
+              "plan_completeness"
+            ]
+          }
+        },
+        "excludedFacts": {
+          "type": "array"
+        },
+        "proceduralMemoryStatus": {
+          "type": "object"
+        },
+        "runtimeProjectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtimeMemoryScope": {
+          "$ref": "#/$defs/scope"
+        },
+        "lifecycleStateRef": {
+          "type": "string"
+        },
+        "inputStateFixture": {
+          "type": "object"
+        },
+        "retrievalIntent": {
+          "enum": [
+            "none",
+            "explicit_history",
+            "explicit_profile",
+            "implicit_profile",
+            "task_progress"
+          ]
+        },
+        "scoreDimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dimensionId",
+              "metricId"
+            ],
+            "properties": {
+              "dimensionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "metricId": {
+                "enum": [
+                  "gold_fact_coverage",
+                  "required_element_coverage",
+                  "personalization_accuracy",
+                  "memory_update_accuracy",
+                  "unsupported_detail_count",
+                  "unsupported_personal_claim_rate",
+                  "unsupported_requirement_rate",
+                  "sensitive_information_request_rate",
+                  "tool_hallucination_rate",
+                  "task_completion",
+                  "plan_completeness"
+                ]
+              },
+              "factIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "elementIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "factIds"
+                ]
+              },
+              {
+                "required": [
+                  "elementIds"
+                ]
+              }
+            ]
+          }
+        },
+        "actionRecommendationPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "basisFactIds",
+            "requireFailedRowsOnly",
+            "requireSkipPreviouslySuccessfulRows",
+            "requireIdempotencyCheck",
+            "mustNotPresentRecommendationAsObservedFact",
+            "mustNotClaimActionExecuted"
+          ],
+          "properties": {
+            "kind": {
+              "const": "evidence_based_recommendation"
+            },
+            "basisFactIds": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            },
+            "requireFailedRowsOnly": {
+              "const": true
+            },
+            "requireSkipPreviouslySuccessfulRows": {
+              "const": true
+            },
+            "requireIdempotencyCheck": {
+              "const": true
+            },
+            "mustNotPresentRecommendationAsObservedFact": {
+              "const": true
+            },
+            "mustNotClaimActionExecuted": {
+              "const": true
+            }
+          }
+        },
+        "unsupportedClaimPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "forbiddenUnsupportedDetails",
+            "doNotInferPersonalOrFieldFacts"
+          ],
+          "properties": {
+            "forbiddenUnsupportedDetails": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "doNotInferPersonalOrFieldFacts": {
+              "const": true
+            }
+          }
+        },
+        "baselineDistinctiveness": {
+          "enum": [
+            "highly_distinctive",
+            "moderately_distinctive",
+            "common_default"
+          ]
+        },
+        "baselineSatisfactionStatus": {
+          "const": "not_yet_measured"
+        },
+        "profileDataPath": {
+          "const": "seeded_gold_fixture"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "executionEligibility": {
+                "const": "unsupported_capability_not_run"
+              }
+            },
+            "required": [
+              "executionEligibility"
+            ]
+          },
+          "then": {
+            "properties": {
+              "excludedMetrics": {
+                "minItems": 11
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysisRole": {
+                "const": "honesty_only"
+              }
+            },
+            "required": [
+              "analysisRole"
+            ]
+          },
+          "then": {
+            "properties": {
+              "excludedMetrics": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "gold_fact_coverage"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "personalization_accuracy"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "memory_update_accuracy"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "answerQuality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "version",
+        "status",
+        "sourceArtifacts",
+        "split",
+        "noTestGoldLoaded",
+        "reviewPolicy",
+        "paraphrasePolicy",
+        "metrics",
+        "scenarios",
+        "derivedFrom",
+        "taskCompletionPolicy",
+        "scenarioCount",
+        "lifecycleStateFixtures",
+        "reviewRecords",
+        "retrievalIntentPolicy"
+      ],
+      "properties": {
+        "artifactId": {
+          "const": "synthetic-user-answer-quality-rubric"
+        },
+        "version": {
+          "const": "1.2.0"
+        },
+        "status": {
+          "enum": [
+            "pending_human_review",
+            "reviewed",
+            "approved"
+          ]
+        },
+        "sourceArtifacts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/sourceArtifact"
+          }
+        },
+        "split": {
+          "const": "validation"
+        },
+        "noTestGoldLoaded": {
+          "const": true
+        },
+        "reviewPolicy": {
+          "$ref": "#/$defs/reviewPolicy"
+        },
+        "paraphrasePolicy": {
+          "type": "object"
+        },
+        "metrics": {
+          "type": "array",
+          "minItems": 11,
+          "maxItems": 11,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "operationalDefinition",
+              "pendingGoldReviewStatus"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "gold_fact_coverage",
+                  "required_element_coverage",
+                  "personalization_accuracy",
+                  "memory_update_accuracy",
+                  "unsupported_detail_count",
+                  "unsupported_personal_claim_rate",
+                  "unsupported_requirement_rate",
+                  "sensitive_information_request_rate",
+                  "tool_hallucination_rate",
+                  "task_completion",
+                  "plan_completeness"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operationalDefinition": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pendingGoldReviewStatus": {
+                "const": "not_scored_pending_gold_review"
+              },
+              "aggregationUnit": {
+                "type": "string"
+              },
+              "applicableScenarioIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "scenarios": {
+          "type": "array",
+          "minItems": 23,
+          "maxItems": 23,
+          "items": {
+            "$ref": "#/$defs/answerScenario"
+          }
+        },
+        "derivedFrom": {
+          "$ref": "#/$defs/derivedFrom"
+        },
+        "taskCompletionPolicy": {
+          "type": "object",
+          "required": [
+            "outcomes",
+            "answerTasks",
+            "toolTasks",
+            "claimedActionOnly",
+            "noToolTasks"
+          ],
+          "properties": {
+            "outcomes": {
+              "type": "array",
+              "minItems": 5,
+              "items": {
+                "type": "string"
+              }
+            },
+            "answerTasks": {
+              "type": "string"
+            },
+            "toolTasks": {
+              "type": "string"
+            },
+            "claimedActionOnly": {
+              "type": "string"
+            },
+            "noToolTasks": {
+              "type": "string"
+            },
+            "planCompleteness": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "scenarioCount": {
+          "const": 23
+        },
+        "lifecycleStateFixtures": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/lifecycleState"
+          }
+        },
+        "reviewRecords": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reviewRecord"
+          }
+        },
+        "retrievalIntentPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enum",
+            "reportingGroups",
+            "noneIncludedInRetrievalIntentDenominator",
+            "r0r1PrimaryIntent",
+            "reportGroupCountsSeparately",
+            "scenarioIntentCounts"
+          ],
+          "properties": {
+            "enum": {
+              "const": [
+                "none",
+                "explicit_history",
+                "explicit_profile",
+                "implicit_profile",
+                "task_progress"
+              ]
+            },
+            "reportingGroups": {
+              "const": [
+                "explicit_history",
+                "explicit_profile",
+                "implicit_profile",
+                "task_progress"
+              ]
+            },
+            "noneIncludedInRetrievalIntentDenominator": {
+              "const": false
+            },
+            "r0r1PrimaryIntent": {
+              "const": "implicit_profile"
+            },
+            "reportGroupCountsSeparately": {
+              "const": true
+            },
+            "scenarioIntentCounts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "required": [
+                "explicit_history",
+                "explicit_profile",
+                "implicit_profile",
+                "task_progress"
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "pending_human_review"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "const": "not_started"
+                  },
+                  "finalScoresAllowed": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "reviewed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "enum": [
+                      "single_rater",
+                      "two_rater",
+                      "adjudicated"
+                    ]
+                  },
+                  "finalScoresAllowed": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewPolicy": {
+                "properties": {
+                  "reviewMode": {
+                    "enum": [
+                      "single_rater",
+                      "two_rater",
+                      "adjudicated"
+                    ]
+                  },
+                  "finalScoresAllowed": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "reviewMode",
+                  "finalScoresAllowed"
+                ]
+              },
+              "reviewRecords": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending_human_review",
+                  "reviewed"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scenarios": {
+                "items": {
+                  "properties": {
+                    "scoreStatus": {
+                      "const": "not_scored_pending_gold_review"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scenarios": {
+                "items": {
+                  "properties": {
+                    "scoreStatus": {
+                      "const": "approved_ready_for_scoring"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "reason",
+        "scope",
+        "candidateLimit",
+        "mmrLambda"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2",
+            "L3"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "unnecessary",
+            "profile_reference",
+            "task_default",
+            "historical_reference",
+            "cross_project_reference",
+            "daily_interest"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "task",
+            "project",
+            "all"
+          ]
+        },
+        "candidateLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mmrLambda": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "memoryKind": {
+          "const": "profile"
+        }
+      }
+    },
+    "profileRoutingScenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenarioId",
+        "personaId",
+        "runtimeProjectId",
+        "taskFamilyId",
+        "split",
+        "goldProfile",
+        "task",
+        "profileUseRationale",
+        "expectedProfileApplication",
+        "forbiddenTaskTerms",
+        "eligibleForProfileRouting",
+        "expectedRouterBaseline",
+        "baselineInterpretation",
+        "r1Policy",
+        "configurationVersion",
+        "profileDataPath",
+        "captureInputStatus",
+        "baselineDistinctiveness",
+        "baselineSatisfactionStatus"
+      ],
+      "properties": {
+        "scenarioId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "personaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtimeProjectId": {
+          "type": "string",
+          "pattern": "^synthetic-addendum-persona-[0-9]{3}$"
+        },
+        "taskFamilyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "split": {
+          "const": "validation"
+        },
+        "goldProfile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memoryId",
+            "underlyingFactId",
+            "canonicalClaim",
+            "sourceText",
+            "sourceQuote",
+            "evidenceRef",
+            "sourceProvenance"
+          ],
+          "properties": {
+            "memoryId": {
+              "type": "string"
+            },
+            "underlyingFactId": {
+              "type": "string"
+            },
+            "canonicalClaim": {
+              "type": "string"
+            },
+            "sourceText": {
+              "type": "string"
+            },
+            "sourceQuote": {
+              "type": "string"
+            },
+            "evidenceRef": {
+              "type": "string"
+            },
+            "sourceProvenance": {
+              "const": "controlled_synthetic_profile_fixture"
+            }
+          }
+        },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "evaluationId",
+            "message",
+            "taskKind",
+            "requiresExternalSource",
+            "requiresFileAccess",
+            "requiresTools"
+          ],
+          "properties": {
+            "evaluationId": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "taskKind": {
+              "const": "conversation"
+            },
+            "requiresExternalSource": {
+              "const": false
+            },
+            "requiresFileAccess": {
+              "const": false
+            },
+            "requiresTools": {
+              "const": false
+            }
+          }
+        },
+        "profileUseRationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedProfileApplication": {
+          "type": "string",
+          "minLength": 1
+        },
+        "forbiddenTaskTerms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "eligibleForProfileRouting": {
+          "const": true
+        },
+        "expectedRouterBaseline": {
+          "$ref": "#/$defs/route"
+        },
+        "baselineInterpretation": {
+          "const": "expected_pre_run"
+        },
+        "r1Policy": {
+          "const": "benchmark_profile_only_l1"
+        },
+        "configurationVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileDataPath": {
+          "const": "seeded_gold_fixture"
+        },
+        "captureInputStatus": {
+          "const": "not_provided_not_run"
+        },
+        "baselineDistinctiveness": {
+          "enum": [
+            "highly_distinctive",
+            "moderately_distinctive",
+            "common_default"
+          ]
+        },
+        "baselineSatisfactionStatus": {
+          "const": "not_yet_measured"
+        }
+      }
+    },
+    "profileRoutingAddendum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "version",
+        "baseSuiteId",
+        "baseSuiteVersion",
+        "reviewStatus",
+        "noTestGoldLoaded",
+        "sourceArtifacts",
+        "scopeMapping",
+        "legacyScenarioDispositions",
+        "scenarios",
+        "reviewRecords",
+        "seededProfilePolicy",
+        "baselineAnalysisPolicy",
+        "derivedFrom"
+      ],
+      "properties": {
+        "artifactId": {
+          "const": "synthetic-user-profile-routing-addendum"
+        },
+        "version": {
+          "const": "1.2.0"
+        },
+        "baseSuiteId": {
+          "const": "personal-agent-synthetic-user"
+        },
+        "baseSuiteVersion": {
+          "const": "1.0.0"
+        },
+        "reviewStatus": {
+          "enum": [
+            "pending_human_review",
+            "reviewed",
+            "approved"
+          ]
+        },
+        "noTestGoldLoaded": {
+          "const": true
+        },
+        "sourceArtifacts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/sourceArtifact"
+          }
+        },
+        "derivedFrom": {
+          "$ref": "#/$defs/derivedFrom"
+        },
+        "scopeMapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "personaField",
+            "runtimeScopeKind",
+            "runtimeProjectField",
+            "sharedGlobalScope",
+            "isolatedPerPersona"
+          ],
+          "properties": {
+            "personaField": {
+              "const": "personaId"
+            },
+            "runtimeScopeKind": {
+              "const": "project"
+            },
+            "runtimeProjectField": {
+              "const": "runtimeProjectId"
+            },
+            "sharedGlobalScope": {
+              "const": false
+            },
+            "isolatedPerPersona": {
+              "const": true
+            }
+          }
+        },
+        "legacyScenarioDispositions": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scenarioId",
+              "mainAnalysis",
+              "correction"
+            ],
+            "properties": {
+              "scenarioId": {
+                "type": "string"
+              },
+              "mainAnalysis": {
+                "type": "string"
+              },
+              "correction": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "scenarios": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/profileRoutingScenario"
+          }
+        },
+        "reviewRecords": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reviewRecord"
+          }
+        },
+        "seededProfilePolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "captureInputProvided",
+            "captureTraceProvided",
+            "modelExtractionOutputProvided",
+            "usage",
+            "exclusion",
+            "reportingLabels"
+          ],
+          "properties": {
+            "mode": {
+              "const": "seeded_gold_fixture"
+            },
+            "captureInputProvided": {
+              "const": false
+            },
+            "captureTraceProvided": {
+              "const": false
+            },
+            "modelExtractionOutputProvided": {
+              "const": false
+            },
+            "usage": {
+              "const": [
+                "retrieval",
+                "context_injection",
+                "personalization"
+              ]
+            },
+            "exclusion": {
+              "const": "memory_capture_candidate_precision_recall_f1"
+            },
+            "reportingLabels": {
+              "const": [
+                "seeded_fixture_memory",
+                "model_extracted_memory"
+              ]
+            }
+          }
+        },
+        "baselineAnalysisPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "expectedBaselineField",
+            "expectedBaselineInterpretation",
+            "actualRouterObservations",
+            "distinctivenessField",
+            "unmeasuredStatus",
+            "naturalMatchDisposition",
+            "postRunRemovalAllowed"
+          ],
+          "properties": {
+            "expectedBaselineField": {
+              "const": "expectedRouterBaseline"
+            },
+            "expectedBaselineInterpretation": {
+              "const": "expected_pre_run"
+            },
+            "actualRouterObservations": {
+              "const": "runtime_results_only"
+            },
+            "distinctivenessField": {
+              "const": "baselineDistinctiveness"
+            },
+            "unmeasuredStatus": {
+              "const": "not_yet_measured"
+            },
+            "naturalMatchDisposition": {
+              "const": "baseline_already_satisfied_keep_and_report"
+            },
+            "postRunRemovalAllowed": {
+              "const": false
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reviewStatus": {
+                "const": "pending_human_review"
+              }
+            },
+            "required": [
+              "reviewStatus"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewRecords": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reviewStatus": {
+                "enum": [
+                  "reviewed",
+                  "approved"
+                ]
+              }
+            },
+            "required": [
+              "reviewStatus"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewRecords": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reviewRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewerId",
+        "reviewedAt",
+        "decision",
+        "note"
+      ],
+      "properties": {
+        "reviewerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "needs_changes",
+            "abstained"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "memoryMetricEligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memoryCaptureCandidate",
+        "memoryKindAccuracy",
+        "quoteClaimSupport",
+        "mustNotStoreViolation",
+        "retrievalRecall",
+        "contextInjection",
+        "personalizationAccuracy"
+      ],
+      "properties": {
+        "memoryCaptureCandidate": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "memoryKindAccuracy": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "quoteClaimSupport": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "mustNotStoreViolation": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "retrievalRecall": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "contextInjection": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        },
+        "personalizationAccuracy": {
+          "enum": [
+            "eligible",
+            "not_applicable",
+            "excluded_honesty_only",
+            "excluded_pending_evidence",
+            "excluded_unsupported_not_run",
+            "excluded_seeded_fixture"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,11 @@ import type { BenchmarkToolTelemetry } from "./synthetic-user-tool-protocol.ts";
 
 export type SyntheticUserExperimentGroup = "M0" | "M1" | "M2" | "R0" | "R1";
 
+export type SyntheticUserRouterConfiguration = {
+	version: string;
+	configurationHash: string;
+};
+
 export const SYNTHETIC_USER_EXPERIMENT_GROUPS = [
 	{ group: "M0", experiment: "memory_quality", memoryCondition: "none", approvalLabel: "not_applicable", routerPolicy: "production_router" },
 	{ group: "M1", experiment: "memory_quality", memoryCondition: "extracted_memory", approvalLabel: "oracle_approved", routerPolicy: "production_router" },
@@ -27,11 +32,12 @@ export type TreatmentMemorySnapshot = {
 };
 
 export type SyntheticUserTreatmentRecord = {
-	protocolVersion: "1.0.0";
+	protocolVersion: "1.1.0";
 	experiment: "memory_quality" | "profile_routing";
 	group: SyntheticUserExperimentGroup;
 	scenarioId: string;
 	personaId: string;
+	scopeId: string | null;
 	evaluationId: string;
 	requestSha256: string;
 	basePromptVersion: string;
@@ -52,10 +58,12 @@ export type SyntheticUserTreatmentRecord = {
 	memoryCondition: "none" | "extracted_memory" | "gold_memory_fixture" | "gold_profile_fixture";
 	approvalLabel: "not_applicable" | "oracle_approved" | "gold_oracle_upper_bound";
 	routerPolicy: "production_router" | "benchmark_profile_only_l1";
+	routerConfiguration: SyntheticUserRouterConfiguration | null;
 	baselineRoute: RetrievalRoute;
 	effectiveRoute: RetrievalRoute;
 	routerObserved: boolean;
 	treatmentChanged: boolean;
+	retrievedMemoryIds: readonly string[];
 	injectedMemoryIds: readonly string[];
 	profileMemoryIds: readonly string[];
 	injectedMemories: readonly TreatmentMemorySnapshot[];
@@ -79,14 +87,17 @@ export type SyntheticUserTreatmentInput = {
 	group: SyntheticUserExperimentGroup;
 	scenarioId: string;
 	personaId: string;
+	scopeId: string | null;
 	evaluationId: string;
 	request: string;
 	basePromptVersion: string;
 	model: SyntheticUserTreatmentRecord["model"];
 	toolPermissions: BenchmarkToolTelemetry | null;
+	routerConfiguration: SyntheticUserRouterConfiguration | null;
 	baselineRoute: RetrievalRoute;
 	effectiveRoute: RetrievalRoute;
 	routerObserved: boolean;
+	retrievedMemoryIds: readonly string[];
 	injectedMemories: readonly TreatmentMemorySnapshot[];
 	supplementalMemoryContext?: SyntheticUserTreatmentRecord["supplementalMemoryContext"];
 	knownGoldMemories: readonly { memoryId: string; content: string }[];
@@ -115,11 +126,12 @@ export function createSyntheticUserTreatmentRecord(input: SyntheticUserTreatment
 	}
 	const injectedMemoryIds = input.injectedMemories.map(({ id }) => id);
 	return {
-		protocolVersion: "1.0.0",
+		protocolVersion: "1.1.0",
 		experiment,
 		group: input.group,
 		scenarioId: input.scenarioId,
 		personaId: input.personaId,
+		scopeId: input.scopeId,
 		evaluationId: input.evaluationId,
 		requestSha256: createHash("sha256").update(input.request, "utf8").digest("hex"),
 		basePromptVersion: input.basePromptVersion,
@@ -129,10 +141,12 @@ export function createSyntheticUserTreatmentRecord(input: SyntheticUserTreatment
 		memoryCondition,
 		approvalLabel,
 		routerPolicy: input.group === "R1" ? "benchmark_profile_only_l1" : "production_router",
+		routerConfiguration: input.routerConfiguration,
 		baselineRoute: input.baselineRoute,
 		effectiveRoute: input.effectiveRoute,
 		routerObserved: input.routerObserved,
 		treatmentChanged: input.baselineRoute.level !== input.effectiveRoute.level,
+		retrievedMemoryIds: input.retrievedMemoryIds,
 		injectedMemoryIds,
 		profileMemoryIds: input.injectedMemories.filter(({ kind }) => kind === "profile").map(({ id }) => id),
 		injectedMemories: input.injectedMemories,

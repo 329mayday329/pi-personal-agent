@@ -7,7 +7,8 @@ import { contextPacketMetadata, createContextPacket } from "../src/context-packe
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { routeMemoryRetrieval } from "../src/retrieval-router.ts";
 import {
-	applyBenchmarkProfileOnlyL1, validateProfileRoutingAddendum,
+	applyBenchmarkProfileOnlyL1, PROFILE_ROUTING_ADAPTER, PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH,
+	validateProfileRoutingAddendum,
 } from "../src/synthetic-user-profile-routing-addendum.ts";
 import {
 	createSyntheticUserTreatmentRecord,
@@ -62,6 +63,7 @@ function treatmentInput(
 		group,
 		scenarioId: "scenario-fake-1",
 		personaId: "persona-1",
+		scopeId: "persona-1",
 		evaluationId: "evaluation-fake-1",
 		request: "说明向量索引的作用。",
 		basePromptVersion: "memory-quality-v2.3.2",
@@ -73,7 +75,12 @@ function treatmentInput(
 		toolPermissions: toolsOff,
 		baselineRoute: l0,
 		effectiveRoute: group === "R1" ? l1 : l0,
+		routerConfiguration: options.routerConfiguration ?? (group === "R0" || group === "R1" ? {
+			version: PROFILE_ROUTING_ADAPTER.version,
+			configurationHash: PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH,
+		} : null),
 		routerObserved: true,
+		retrievedMemoryIds: options.retrievedMemoryIds ?? injectedMemories.map(({ id }) => id),
 		injectedMemories,
 		knownGoldMemories: [gold],
 		knownExtractedMemories: [extracted],
@@ -251,6 +258,26 @@ test("route treatment records preserve Profile memory IDs", () => {
 	}));
 	assert.deepEqual(record.profileMemoryIds, [gold.memoryId]);
 	assert.deepEqual(record.injectedMemoryIds, [gold.memoryId]);
+});
+
+test("treatment records preserve runtime Scope and Retrieved Memory IDs", () => {
+	const record = createSyntheticUserTreatmentRecord(treatmentInput("R1", {
+		injectedMemories: [goldSnapshot], retrievedMemoryIds: [gold.memoryId],
+	}));
+	assert.equal(record.protocolVersion, "1.1.0");
+	assert.equal(record.scopeId, "persona-1");
+	assert.deepEqual(record.retrievedMemoryIds, [gold.memoryId]);
+	assert.deepEqual(record.injectedMemoryIds, [gold.memoryId]);
+});
+
+test("R0 and R1 treatment records preserve the shared Adapter version and configuration hash", () => {
+	for (const group of ["R0", "R1"] as const) {
+		const record = createSyntheticUserTreatmentRecord(treatmentInput(group));
+		assert.deepEqual(record.routerConfiguration, {
+			version: PROFILE_ROUTING_ADAPTER.version,
+			configurationHash: PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH,
+		});
+	}
 });
 
 test("paired R0 and R1 records share request and model controls", () => {

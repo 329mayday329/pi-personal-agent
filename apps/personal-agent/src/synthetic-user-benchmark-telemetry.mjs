@@ -27,6 +27,16 @@ export function installBenchmarkTelemetry(pi, send) {
 	});
 	pi.on("message_end", ({ message }) => {
 		if (message.role !== "assistant") return;
+		if (message.stopReason === "error") {
+			send({
+				kind: "benchmark_model_error",
+				provider: message.provider,
+				model: message.model,
+				// Pi's agent contract requires errorMessage when stopReason is "error".
+				message: message.errorMessage,
+			});
+			return;
+		}
 		for (const block of message.content) {
 			if (block.type !== "toolCall") continue;
 			structuredToolCallCount++;

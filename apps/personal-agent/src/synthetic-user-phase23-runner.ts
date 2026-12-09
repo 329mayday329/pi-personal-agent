@@ -9,7 +9,13 @@ import { fileURLToPath } from "node:url";
 import { createWorkflow, type TurnInput } from "./workflow-manager.ts";
 import type { TaskKind } from "./context-engine.ts";
 import type { EvaluationModel } from "./pi-runtime.ts";
-import { createPiSyntheticUserBenchmarkRuntime } from "./synthetic-user-benchmark-runtime.ts";
+import {
+	createPiSyntheticUserBenchmarkRuntime, SyntheticUserBenchmarkProcessError,
+	type SyntheticUserBenchmarkRuntimeMetadata,
+} from "./synthetic-user-benchmark-runtime.ts";
+import {
+	appendBenchmarkProcessDiagnostic, type BenchmarkProcessDiagnostics,
+} from "./synthetic-user-process-diagnostics.ts";
 import { detectToolHallucination, summarizeToolProtocol, type BenchmarkToolTelemetry, type ToolHallucination } from "./synthetic-user-tool-protocol.ts";
 import { EvolutionEngine } from "./evolution-engine.ts";
 import { MemoryCapture, type MemoryCaptureInput } from "./memory-capture.ts";
@@ -51,12 +57,13 @@ export type SyntheticUserPhase23Options = {
 	piEntry: string;
 };
 
-type ModelCall = {
+export type SyntheticUserPhase23ModelCall = {
 	stage: "memory_capture" | "claim_support_review" | "workflow";
 	scenarioId: string;
 	traceId?: string;
 	message: string;
 	systemContext: string;
+	systemContextSha256: string;
 	startedAt: string;
 	elapsedMs: number;
 	usage: readonly ModelUsage[];
@@ -65,7 +72,21 @@ type ModelCall = {
 	error?: "model_call_failed";
 	toolTelemetry?: BenchmarkToolTelemetry;
 	toolHallucination?: ToolHallucination;
+	processDiagnostics?: BenchmarkProcessDiagnostics;
 };
+export type SyntheticUserPhase23ModelMetadata = {
+	provider: string;
+	model: string;
+	api: string;
+	endpointHost: string;
+	piRuntimeVersion: string;
+	contextWindow: number;
+	reasoning: boolean;
+	temperature: string;
+	seed: string;
+	maxOutputTokens: string;
+};
+type ModelCall = SyntheticUserPhase23ModelCall;
 type CaptureRecord = {
 	traceId: string;
 	sessionId: string;
@@ -140,6 +161,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	usage: UsageSummary;
 	resultPath: string;
 	reviewPath: string;
+	processDiagnosticsPath: string;
 }> {
 	const modelMetadata = await confirmModelConfiguration(options.piEntry);
 	const loaded = await loadSyntheticUserSplit(options.suitePath, options.split);
@@ -153,32 +175,55 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		split === options.split && capabilityStatus === "supported",
 	);
 	const runId = randomUUID();
+	const processDiagnosticsFilename = `phase2.3-${options.split}-process-diagnostics.${runId}.jsonl`;
+	const processDiagnosticsPath = join(outputDirectory, processDiagnosticsFilename);
 	const calls: ModelCall[] = [];
-	const model: EvaluationModel = { provider: PROVIDER, model: MODEL };
-	const runtime = createPiSyntheticUserBenchmarkRuntime(options.piEntry, process.cwd());
+	const model: EvaluationModel = { provider: modelMetadata.provider, model: modelMetadata.model };
+	const runtimeMetadata: SyntheticUserBenchmarkRuntimeMetadata = {
+		api: modelMetadata.api,
+		endpointHost: modelMetadata.endpointHost,
+		piRuntimeVersion: modelMetadata.piRuntimeVersion,
+	};
+	const runtime = createPiSyntheticUserBenchmarkRuntime(options.piEntry, process.cwd(), runtimeMetadata);
 	const callModel = async (
 		stage: ModelCall["stage"], scenarioId: string, traceId: string | undefined, message: string, systemContext: string,
 	): Promise<string> => {
 		const usage: ModelUsage[] = [];
 		const startedAt = new Date().toISOString();
 		const start = performance.now();
+		let result: Awaited<ReturnType<typeof runtime>>;
 		try {
-			const result = await runtime(model, message, systemContext, (event) => usage.push(event));
-			const rawOutput = result.reply;
-			calls.push({
-				stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), message, systemContext,
-				startedAt, elapsedMs: performance.now() - start, usage, rawOutput, status: "completed",
-				toolTelemetry: result.toolTelemetry, toolHallucination: detectToolHallucination(rawOutput),
-			});
-			return rawOutput;
-		} catch {
+			result = await runtime(model, message, systemContext, (event) => usage.push(event));
+		} catch (error) {
+			const processDiagnostics = error instanceof SyntheticUserBenchmarkProcessError
+				? error.diagnostics
+				: undefined;
+			if (processDiagnostics !== undefined) {
+				await appendBenchmarkProcessDiagnostic(processDiagnosticsPath, {
+					runId, stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), status: "failed", diagnostics: processDiagnostics,
+				});
+			}
 			calls.push({
 				stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), message, systemContext,
 				startedAt, elapsedMs: performance.now() - start, usage, rawOutput: "", status: "failed",
 				error: "model_call_failed",
+				...(processDiagnostics === undefined ? {} : { processDiagnostics }),
 			});
-			throw new Error("synthetic_benchmark_model_call_failed");
+			throw new Error(`synthetic_benchmark_model_call_failed; diagnostics=${processDiagnosticsFilename}`);
 		}
+		await appendBenchmarkProcessDiagnostic(processDiagnosticsPath, {
+			runId, stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), status: "completed",
+			diagnostics: result.processDiagnostics,
+		});
+		const rawOutput = result.reply;
+		calls.push({
+			stage, scenarioId, ...(traceId === undefined ? {} : { traceId }), message, systemContext,
+			systemContextSha256: createHash("sha256").update(systemContext, "utf8").digest("hex"),
+			startedAt, elapsedMs: performance.now() - start, usage, rawOutput, status: "completed",
+			toolTelemetry: result.toolTelemetry, toolHallucination: detectToolHallucination(rawOutput),
+			processDiagnostics: result.processDiagnostics,
+		});
+		return rawOutput;
 	};
 	const captures: ScenarioCapture[] = [];
 	const extractionReviews: Record<string, unknown>[] = [];
@@ -234,6 +279,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 		piRuntimeVersion: modelMetadata.piRuntimeVersion, contextWindow: modelMetadata.contextWindow,
 		reasoning: modelMetadata.reasoning, temperature: modelMetadata.temperature, seed: modelMetadata.seed,
 		maxOutputTokens: modelMetadata.maxOutputTokens, serverVersion: "unavailable", cost: "unavailable",
+		processDiagnosticsPath,
 		suiteId: loaded.suite.suiteId, suiteVersion: loaded.suite.version, suiteSha256: loaded.suiteSha256,
 		split: options.split, scenarioIds: scenarios.map(({ scenarioId }) => scenarioId),
 		addendumScenarioCount: profileAddendum?.addendum.scenarios.length ?? 0,
@@ -285,7 +331,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	const reviewPath = join(outputDirectory, "phase2.3-extraction-review.v1.json");
 	await appendExtractionReview(reviewPath, options.split, runId, extractionReviews);
 	for (const captured of captures) captured.memory.close();
-	return { runId, scenarioCount: scenarios.length, workflowRunCount: workflowRuns.length, usage, resultPath, reviewPath };
+	return { runId, scenarioCount: scenarios.length, workflowRunCount: workflowRuns.length, usage, resultPath, reviewPath, processDiagnosticsPath };
 }
 
 async function captureScenario(
@@ -637,6 +683,7 @@ function addGoldFixture(
 }
 
 async function confirmModelConfiguration(piEntry: string): Promise<{
+	provider: string; model: string; api: string; endpointHost: string;
 	piRuntimeVersion: string; contextWindow: number; reasoning: boolean;
 	temperature: string; seed: string; maxOutputTokens: string;
 }> {
@@ -659,6 +706,7 @@ async function confirmModelConfiguration(piEntry: string): Promise<{
 	}).trim();
 	if (piRuntimeVersion !== EXPECTED_PI_VERSION) throw new Error("pi_runtime_version_changed");
 	return {
+		provider: PROVIDER, model: MODEL, api: "openai-completions", endpointHost: "xinqiaoai.xyz:15808",
 		piRuntimeVersion, contextWindow: configuredModel.contextWindow, reasoning: configuredModel.reasoning,
 		temperature: configuredModel.temperature === undefined ? "not_configured" : String(configuredModel.temperature),
 		seed: configuredModel.seed === undefined ? "not_configured" : String(configuredModel.seed),

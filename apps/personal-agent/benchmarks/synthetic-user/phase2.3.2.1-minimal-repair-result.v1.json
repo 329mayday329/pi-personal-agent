@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "phase2.3.2.1-minimal-repair-result.v1",
+  "generatedOn": "2026-12-09",
+  "provider": "xinqiaoai",
+  "model": "qwen4",
+  "api": "openai-completions",
+  "endpointHost": "xinqiaoai.xyz:15808",
+  "piRuntimeVersion": "1.6.0",
+  "prompt": "请只回复：连接诊断成功。",
+  "attempts": [
+    {
+      "processRunId": "816d4dc2-035a-4968-aa1e-9c8d17176b32",
+      "executionEnvironment": "codex_sandbox",
+      "status": "blocked_before_server_response",
+      "error": "Connection error.: connect EACCES 123.138.60.69:15808",
+      "usageEventCount": 0,
+      "requestStarted": "unknown",
+      "requestCompleted": "unknown",
+      "modelReplyReceived": false
+    },
+    {
+      "processRunId": "12844e00-ab04-4de4-a3b8-ba549180fcd8",
+      "executionEnvironment": "authorized_network_execution",
+      "status": "completed",
+      "reply": "连接诊断成功。\n",
+      "exitCode": 0,
+      "modelError": null,
+      "stderrRedacted": "",
+      "usageEventCount": 1,
+      "requestStarted": true,
+      "requestCompleted": true,
+      "modelReplyReceived": true
+    }
+  ],
+  "validation": {
+    "targetedTests": { "passed": 18, "failed": 0 },
+    "telemetrySyntax": "passed",
+    "diffCheck": "passed",
+    "typescriptCheck": {
+      "status": "failed_with_preexisting_diagnostics",
+      "diagnosticCount": 20,
+      "affectedByThisRepair": false
+    },
+    "fullRepositoryCheck": "passed_after_sandbox_file_access_retry"
+  }
+}

@@ -1,28 +1,69 @@
-// Runs a Synthetic User Benchmark turn with a telemetry-only extension and no tools.
+// Runs a Synthetic User Benchmark turn and preserves bounded, redacted Pi process diagnostics.
 
-import { fork } from "node:child_process";
+import { fork, type ChildProcess, type ForkOptions } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { performance } from "node:perf_hooks";
 import type { ModelUsage } from "./runtime-tools.ts";
 import type { EvaluationModel } from "./pi-runtime.ts";
 import type { BenchmarkToolTelemetry } from "./synthetic-user-tool-protocol.ts";
+import {
+	ProcessOutputTail, redactProcessArguments, redactProcessText, type BenchmarkProcessDiagnostics,
+} from "./synthetic-user-process-diagnostics.ts";
 
 const TELEMETRY_EXTENSION = fileURLToPath(new URL("./synthetic-user-benchmark-telemetry.mjs", import.meta.url));
-const MAX_OUTPUT_BYTES = 1024 * 1024;
+const MAX_REPLY_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 120_000;
 
+export type SyntheticUserBenchmarkRuntimeMetadata = {
+	api: string;
+	endpointHost: string;
+	piRuntimeVersion: string;
+};
 export type SyntheticUserBenchmarkRuntimeResult = {
 	reply: string;
 	toolTelemetry: BenchmarkToolTelemetry;
+	processDiagnostics: BenchmarkProcessDiagnostics;
 };
 
-/** Runs one model turn with all model-visible tools disabled and records actual Pi telemetry. */
-export function createPiSyntheticUserBenchmarkRuntime(piEntry: string, cwd: string) {
+type BenchmarkChild = Pick<ChildProcess, "stdin" | "stdout" | "stderr" | "kill"> & {
+	once(event: "spawn", listener: () => void): BenchmarkChild;
+	once(event: "exit" | "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): BenchmarkChild;
+	on(event: "message", listener: (value: unknown) => void): BenchmarkChild;
+	on(event: "error", listener: (error: Error) => void): BenchmarkChild;
+};
+export type BenchmarkProcessSpawner = (modulePath: string, args: string[], options: ForkOptions) => BenchmarkChild;
+
+/** Carries a sanitized failure code and the completed child process record. */
+export class SyntheticUserBenchmarkProcessError extends Error {
+	readonly diagnostics: BenchmarkProcessDiagnostics;
+
+	constructor(message: string, diagnostics: BenchmarkProcessDiagnostics) {
+		super(message);
+		this.name = "SyntheticUserBenchmarkProcessError";
+		this.diagnostics = diagnostics;
+	}
+}
+
+/** Runs one model turn with all model-visible tools disabled and captures its actual process telemetry. */
+export function createPiSyntheticUserBenchmarkRuntime(
+	piEntry: string,
+	cwd: string,
+	metadata: SyntheticUserBenchmarkRuntimeMetadata,
+	spawnProcess: BenchmarkProcessSpawner = forkProcess,
+) {
 	return async (
 		model: EvaluationModel,
 		message: string,
 		systemContext: string,
 		onUsage: (usage: ModelUsage) => void,
-	): Promise<SyntheticUserBenchmarkRuntimeResult> => runBenchmarkTurn(piEntry, cwd, model, message, systemContext, onUsage);
+	): Promise<SyntheticUserBenchmarkRuntimeResult> => runBenchmarkTurn(
+		piEntry, cwd, model, message, systemContext, onUsage, metadata, spawnProcess,
+	);
+}
+
+function forkProcess(modulePath: string, args: string[], options: ForkOptions): BenchmarkChild {
+	return fork(modulePath, args, options);
 }
 
 function runBenchmarkTurn(
@@ -32,6 +73,8 @@ function runBenchmarkTurn(
 	message: string,
 	systemContext: string,
 	onUsage: (usage: ModelUsage) => void,
+	metadata: SyntheticUserBenchmarkRuntimeMetadata,
+	spawnProcess: BenchmarkProcessSpawner,
 ): Promise<SyntheticUserBenchmarkRuntimeResult> {
 	const env = { ...process.env };
 	delete env.PERSONAL_AGENT_TOKEN;
@@ -41,64 +84,219 @@ function runBenchmarkTurn(
 		"--no-mcp", "--no-skills", "--no-prompt-templates", "--no-context-files",
 		"--provider", model.provider, "--model", model.model, "--append-system-prompt", systemContext,
 	];
-	return new Promise((resolve, reject) => {
-		const child = fork(piEntry, args, {
+	const processRunId = randomUUID();
+	const startedAt = new Date().toISOString();
+	const start = performance.now();
+	const stdoutTail = new ProcessOutputTail();
+	const stderrTail = new ProcessOutputTail();
+	const replyChunks: Buffer[] = [];
+	let stdoutBytes = 0;
+	let stderrBytes = 0;
+	let replyBytes = 0;
+	let outputLimitExceeded = false;
+	let timedOut = false;
+	let spawned = false;
+	let exitEventReceived = false;
+	let closeEventReceived = false;
+	let stdoutEnded = false;
+	let stderrEnded = false;
+	let exitCode: number | null = null;
+	let signal: NodeJS.Signals | null = null;
+	let spawnError: string | null = null;
+	let processError: string | null = null;
+	let protocolError: string | null = null;
+	let modelError: string | null = null;
+	let usageEventCount = 0;
+	let toolTelemetry: BenchmarkToolTelemetry | undefined;
+	let modelMismatch = false;
+	let settled = false;
+	let timeout: ReturnType<typeof setTimeout> | undefined;
+	let child: BenchmarkChild;
+
+	const diagnosticsOf = (): BenchmarkProcessDiagnostics => {
+		const reply = Buffer.concat(replyChunks).toString("utf8");
+		return {
+			processRunId,
+			command: process.execPath,
+			args: redactProcessArguments([piEntry, ...args]),
+			cwd,
+			startedAt,
+			endedAt: new Date().toISOString(),
+			durationMs: performance.now() - start,
+			spawnError,
+			processError,
+			protocolError,
+			modelError,
+			exitCode,
+			signal,
+			timedOut,
+			spawned,
+			exitEventReceived,
+			closeEventReceived,
+			stdoutBytes,
+			stderrBytes,
+			stdoutRedacted: stdoutTail.redactedText,
+			stderrRedacted: stderrTail.redactedText,
+			stdoutTruncated: stdoutTail.truncated || outputLimitExceeded,
+			stderrTruncated: stderrTail.truncated,
+			provider: model.provider,
+			model: model.model,
+			api: metadata.api,
+			endpointHost: metadata.endpointHost,
+			piRuntimeVersion: metadata.piRuntimeVersion,
+			requestStarted: usageEventCount > 0 ? true : "unknown",
+			requestCompleted: usageEventCount > 0 ? true : "unknown",
+			modelReplyReceived: usageEventCount > 0 && reply.trim() !== "",
+			usageEventCount,
+		};
+	};
+	const failure = (reason: string): SyntheticUserBenchmarkProcessError =>
+		new SyntheticUserBenchmarkProcessError(reason, diagnosticsOf());
+
+	try {
+		child = spawnProcess(piEntry, args, {
 			cwd,
 			env,
 			execArgv: [],
-			stdio: ["pipe", "pipe", "ignore", "ipc"],
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			stdio: ["pipe", "pipe", "pipe", "ipc"],
 		});
-		const chunks: Buffer[] = [];
-		let outputBytes = 0;
-		let toolTelemetry: BenchmarkToolTelemetry | undefined;
-		let usageCount = 0;
-		let modelMismatch = false;
-		let protocolError: Error | undefined;
-		child.stdout?.on("data", (chunk: Buffer) => {
-			outputBytes += chunk.length;
-			if (outputBytes > MAX_OUTPUT_BYTES) {
-				protocolError = new Error("synthetic_benchmark_output_limit_exceeded");
-				child.kill();
-				return;
+	} catch (error) {
+		// Process creation can throw a non-Error value at this operating-system boundary.
+		spawnError = redactProcessText(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+		return Promise.reject(failure("synthetic_benchmark_pi_spawn_failed"));
+	}
+
+	// ChildProcess stdio handles are nullable at the Node process boundary.
+	if (child.stdout === null || child.stderr === null || child.stdin === null) {
+		processError = "required_process_stream_unavailable";
+		child.kill();
+		return Promise.reject(failure("synthetic_benchmark_process_stream_missing"));
+	}
+	const stdout = child.stdout;
+	const stderr = child.stderr;
+	const stdin = child.stdin;
+
+	return new Promise((resolve, reject) => {
+		const finish = (): void => {
+			if (settled || !closeEventReceived || !stdoutEnded || !stderrEnded) return;
+			settled = true;
+			if (timeout !== undefined) clearTimeout(timeout);
+			const diagnostics = diagnosticsOf();
+			const reply = Buffer.concat(replyChunks).toString("utf8");
+			if (protocolError !== null) reject(new SyntheticUserBenchmarkProcessError(protocolError, diagnostics));
+			else if (timedOut) reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_pi_timeout", diagnostics));
+			else if (spawnError !== null) {
+				reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_pi_process_error", diagnostics));
+			} else if (modelError !== null) {
+				reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_pi_model_error", diagnostics));
+			} else if (signal !== null) {
+				reject(new SyntheticUserBenchmarkProcessError(`synthetic_benchmark_pi_signal:${signal}`, diagnostics));
+			} else if (exitCode !== 0) {
+				reject(new SyntheticUserBenchmarkProcessError(`synthetic_benchmark_pi_exit:${exitCode}`, diagnostics));
+			} else if (processError !== null) {
+				reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_pi_process_error", diagnostics));
+			} else if (modelMismatch || usageEventCount === 0) {
+				reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_model_usage_unverified", diagnostics));
+			} else if (toolTelemetry === undefined) {
+				reject(new SyntheticUserBenchmarkProcessError("synthetic_benchmark_tool_telemetry_missing", diagnostics));
+			} else {
+				resolve({ reply, toolTelemetry, processDiagnostics: diagnostics });
 			}
-			chunks.push(chunk);
+		};
+
+		stdout.on("data", (chunk: Buffer) => {
+			stdoutTail.append(chunk);
+			stdoutBytes += chunk.length;
+			const remaining = MAX_REPLY_BYTES - replyBytes;
+			if (remaining > 0) {
+				const retained = chunk.subarray(0, remaining);
+				replyChunks.push(retained);
+				replyBytes += retained.length;
+			}
+			if (stdoutBytes > MAX_REPLY_BYTES && !outputLimitExceeded) {
+				outputLimitExceeded = true;
+				protocolError = "synthetic_benchmark_output_limit_exceeded";
+				child.kill();
+			}
+		});
+		stderr.on("data", (chunk: Buffer) => {
+			stderrTail.append(chunk);
+			stderrBytes += chunk.length;
+		});
+		stdout.once("end", () => {
+			stdoutEnded = true;
+			finish();
+		});
+		stdout.once("close", () => {
+			stdoutEnded = true;
+			finish();
+		});
+		stderr.once("end", () => {
+			stderrEnded = true;
+			finish();
+		});
+		stderr.once("close", () => {
+			stderrEnded = true;
+			finish();
+		});
+		child.once("spawn", () => { spawned = true; });
+		child.once("exit", (code, exitSignal) => {
+			exitEventReceived = true;
+			exitCode = code;
+			signal = exitSignal;
 		});
 		child.on("message", (value: unknown) => {
 			try {
 				const event = benchmarkRuntimeEvent(value);
 				switch (event.kind) {
 					case "usage":
-						usageCount++;
+						usageEventCount++;
 						modelMismatch ||= event.provider !== model.provider || event.model !== model.model;
 						onUsage(event.usage);
 						break;
 					case "tool_telemetry":
 						toolTelemetry = event.telemetry;
 						break;
+					case "model_error":
+						modelError = redactProcessText(event.message);
+						break;
 				}
 			} catch (error) {
-				protocolError = error instanceof Error ? error : new Error(String(error));
+				protocolError = redactProcessText(error instanceof Error ? error.message : String(error));
 				child.kill();
 			}
 		});
-		child.on("error", reject);
-		child.once("close", (code) => {
-			if (protocolError !== undefined) reject(protocolError);
-			else if (code !== 0) reject(new Error(`synthetic_benchmark_pi_exit:${code}`));
-			else if (toolTelemetry === undefined) reject(new Error("synthetic_benchmark_tool_telemetry_missing"));
-			else if (modelMismatch || usageCount === 0) reject(new Error("synthetic_benchmark_model_usage_unverified"));
-			else resolve({ reply: Buffer.concat(chunks).toString("utf8"), toolTelemetry });
+		child.on("error", (error: Error) => {
+			const message = redactProcessText(`${error.name}: ${error.message}`);
+			if (!spawned) spawnError = message;
+			else processError = message;
 		});
-		child.stdin?.on("error", reject).end(message);
+		child.once("close", (code, closeSignal) => {
+			closeEventReceived = true;
+			exitCode = code;
+			signal = closeSignal;
+			if (timeout !== undefined) clearTimeout(timeout);
+			finish();
+		});
+		stdin.on("error", (error: Error) => {
+			processError = redactProcessText(`${error.name}: ${error.message}`);
+		});
+		timeout = setTimeout(() => {
+			timedOut = true;
+			child.kill();
+		}, TIMEOUT_MS);
+		timeout.unref();
+		stdin.end(message);
 	});
 }
 
 type RuntimeEvent =
 	| { kind: "usage"; provider: string; model: string; usage: ModelUsage }
-	| { kind: "tool_telemetry"; telemetry: BenchmarkToolTelemetry };
+	| { kind: "tool_telemetry"; telemetry: BenchmarkToolTelemetry }
+	| { kind: "model_error"; message: string };
 
 function benchmarkRuntimeEvent(value: unknown): RuntimeEvent {
+	// IPC payloads cross a process boundary and must be validated before use.
 	if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value)) {
 		throw new Error("synthetic_benchmark_ipc_message_invalid");
 	}
@@ -109,12 +307,14 @@ function benchmarkRuntimeEvent(value: unknown): RuntimeEvent {
 				provider: stringField(value, "provider"),
 				model: stringField(value, "model"),
 				usage: {
-					tokens: positiveIntegerField(value, "tokens"),
+					tokens: nonNegativeIntegerField(value, "tokens"),
 					inputTokens: nonNegativeIntegerField(value, "inputTokens"),
 					outputTokens: nonNegativeIntegerField(value, "outputTokens"),
 					...normalizedUsageCost(value),
 				},
 			};
+		case "benchmark_model_error":
+			return { kind: "model_error", message: stringField(value, "message") };
 		case "benchmark_tool_telemetry":
 			return { kind: "tool_telemetry", telemetry: telemetryFields(value) };
 		default:
@@ -160,12 +360,6 @@ function nonNegativeIntegerField(value: Record<string, unknown>, key: string): n
 	if (typeof field !== "number" || !Number.isSafeInteger(field) || field < 0) {
 		throw new Error(`synthetic_benchmark_ipc_integer_invalid:${key}`);
 	}
-	return field;
-}
-
-function positiveIntegerField(value: Record<string, unknown>, key: string): number {
-	const field = nonNegativeIntegerField(value, key);
-	if (field === 0) throw new Error(`synthetic_benchmark_ipc_integer_invalid:${key}`);
 	return field;
 }
 

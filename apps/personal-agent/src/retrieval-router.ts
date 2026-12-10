@@ -13,8 +13,8 @@ export type RetrievalRoute = {
 	memoryKind?: "profile";
 };
 
-const PROFILE_REFERENCE = /偏好|习惯|按我|我的设置|profile|preference|兴趣|关注主题|my preferences?/i;
-const HISTORY_REFERENCE = /上次|之前|昨天|前几天|继续|接着|记得|记忆|历史|追溯|过去|last time|previous|yesterday|continue|resume|history|remember/i;
+const PROFILE_REFERENCE = /偏好|习惯|按我|我的设置|profile|preference|兴趣|关注主题|安排.{0,8}下一步|整理.{0,8}下一份.{0,8}进展|my preferences?/i;
+const HISTORY_REFERENCE = /上次|之前|昨天|前几天|继续|接着|记得|记忆|历史|追溯|过去|再.{0,4}处理一次|可复用|复用步骤|last time|previous|yesterday|continue|resume|history|remember/i;
 const CROSS_PROJECT_REFERENCE = /跨.{0,3}(项目|仓库)|多(?:个)?(?:项目|仓库)|其他(?:项目|仓库)|cross[- ]project|multiple (?:projects|repositories|repos)|across (?:projects|repositories|repos)/i;
 const FAST_CANDIDATE_LIMIT = 20;
 const DEEP_CANDIDATE_LIMIT = 60;

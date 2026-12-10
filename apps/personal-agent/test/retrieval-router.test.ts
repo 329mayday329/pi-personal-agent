@@ -16,6 +16,18 @@ test("routes simple requests to L0 and explicit preference references to L1", ()
 	assert.equal(routeMemoryRetrieval("daily-intelligence", "").reason, "daily_interest");
 });
 
+test("retrieves Profile for implicit planning preferences and history for repeated workflows", () => {
+	assert.deepEqual(routeMemoryRetrieval("conversation", "请帮我安排下一步北区云仓库存迁移工作", "synthetic-persona-001"), {
+		level: "L1", reason: "profile_reference", scope: "task", candidateLimit: 20, mmrLambda: 1, memoryKind: "profile",
+	});
+	assert.deepEqual(routeMemoryRetrieval("conversation", "请整理下一份城市热岛对比研究进展", "synthetic-persona-011"), {
+		level: "L1", reason: "profile_reference", scope: "task", candidateLimit: 20, mmrLambda: 1, memoryKind: "profile",
+	});
+	assert.deepEqual(routeMemoryRetrieval("conversation", "再处理一次园区节能改造排期，给我一个可复用步骤清单", "synthetic-persona-003"), {
+		level: "L3", reason: "historical_reference", scope: "project", candidateLimit: 60, mmrLambda: 0.5,
+	});
+});
+
 test("uses L2 by default for research and coding and L3 for historical or cross-project requests", () => {
 	assert.deepEqual(routeMemoryRetrieval("repo-research", "分析缓存入口", "shortlink-main"), {
 		level: "L2", reason: "task_default", scope: "task", candidateLimit: 60, mmrLambda: 0.5,

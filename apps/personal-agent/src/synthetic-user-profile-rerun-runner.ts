@@ -17,7 +17,7 @@ import { createPiSyntheticUserBenchmarkRuntime, SyntheticUserBenchmarkProcessErr
 import { PROFILE_ROUTING_ADAPTER_CONFIGURATION_HASH, PROFILE_ROUTING_ADAPTER } from "./synthetic-user-profile-routing-addendum.ts";
 import type { ProfileRoutingAddendumDraftV121Scenario } from "./synthetic-user-profile-routing-addendum-v121.ts";
 import { hashSyntheticUserContextPacket, type ContextPacketHashes } from "./synthetic-user-experiment-protocol.ts";
-import { redactProcessText, type BenchmarkProcessDiagnostics } from "./synthetic-user-process-diagnostics.ts";
+import { processArgumentIsRedacted, redactProcessText, type BenchmarkProcessDiagnostics } from "./synthetic-user-process-diagnostics.ts";
 import { detectToolHallucination, summarizeToolProtocol, type BenchmarkToolTelemetry } from "./synthetic-user-tool-protocol.ts";
 import type { MemoryEntry } from "./long-term-memory.ts";
 import type { ModelUsage } from "./runtime-tools.ts";
@@ -170,7 +170,7 @@ const EXPECTED_SOURCE_HASHES = {
 	"synthetic-user-benchmark-telemetry.mjs": "28001651396dc91f7d951bbfd0fc479fc4e1d434a0a0d2f6485617dc8fdb3dbe",
 	"synthetic-user-experiment-protocol.ts": "d7c0646880a836b96e1aee197b98173ee7f743da2d280ecab8409d7bff0f41da",
 	"synthetic-user-phase23-runner.ts": "4b506b0b9203a6b002842bc08bbdb11286facb1f819e6eb96499a266819257d0",
-	"synthetic-user-process-diagnostics.ts": "62e08b4a1bdc0b65dd091abbdc8d92ea17b322ad36431a1d062d7dd6d5ad7e42",
+	"synthetic-user-process-diagnostics.ts": "1720b23f8574c292c5c4460a2f2f2f19f10d4d855517c55ac028afbc1e758ff3",
 	"synthetic-user-profile-routing-addendum.ts": "9e7eec07561957f21c0489837f2bd236e652f6eb76af72e0b6ff5b2f11c6a9b2",
 	"synthetic-user-profile-routing-addendum-v121.ts": "6cf8c34984dbd7e88ab20fc820ea278f54391e1d96e73d159dbc4d6c394d63ed",
 	"workflow-manager.ts": "5c66d0ca6acab1ff2e357c8017ce4585f7bdbd87e4967930447066d437c644be",
@@ -774,9 +774,9 @@ function diagnosticsAreRedacted(diagnostics: BenchmarkProcessDiagnostics): boole
 	const fields = [
 		diagnostics.command, diagnostics.cwd, diagnostics.stdoutRedacted, diagnostics.stderrRedacted,
 		diagnostics.provider, diagnostics.model, diagnostics.api, diagnostics.endpointHost, diagnostics.piRuntimeVersion,
-		...diagnostics.args,
 	];
 	for (const field of fields) if (redactProcessText(field) !== field) return false;
+	for (const argument of diagnostics.args) if (!processArgumentIsRedacted(argument)) return false;
 	const errors = [diagnostics.spawnError, diagnostics.processError, diagnostics.protocolError, diagnostics.modelError];
 	for (const error of errors) if (error !== null && redactProcessText(error) !== error) return false;
 	return true;

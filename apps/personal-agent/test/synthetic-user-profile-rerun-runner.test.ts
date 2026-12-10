@@ -23,7 +23,10 @@ const MODEL_CONFIGURATION: ProfileRerunModelConfiguration = {
 };
 
 test("runs only the R0/R1 Fake Runtime pair over one preseeded store", async () => {
-	const preflight = await loadProfileRerunPreflight(PROFILE_RERUN_EXPECTED_PI_ENTRY, async () => MODEL_CONFIGURATION);
+	const preflight = {
+		...await loadProfileRerunPreflight(PROFILE_RERUN_EXPECTED_PI_ENTRY, async () => MODEL_CONFIGURATION),
+		outputPathsAvailable: true,
+	};
 	const result = await runProfileRerunDryRun(preflight);
 	const [r0, r1] = result.pair.workflows;
 
@@ -92,7 +95,10 @@ test("runs only the R0/R1 Fake Runtime pair over one preseeded store", async () 
 });
 
 test("defaults to dry run and never reaches execute without both approvals", async () => {
-	const preflight = await loadProfileRerunPreflight(PROFILE_RERUN_EXPECTED_PI_ENTRY, async () => MODEL_CONFIGURATION);
+	const preflight = {
+		...await loadProfileRerunPreflight(PROFILE_RERUN_EXPECTED_PI_ENTRY, async () => MODEL_CONFIGURATION),
+		outputPathsAvailable: true,
+	};
 	const dryRun = await runProfileRerunDryRun(preflight);
 	let loads = 0;
 	let executions = 0;

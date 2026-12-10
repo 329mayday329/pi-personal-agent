@@ -1,0 +1,174 @@
+{
+  "phase": "2.3.2.4",
+  "generatedAt": "2026-12-10T05:33:45.634Z",
+  "mode": "offline_only",
+  "realModelCallsThisPhase": 0,
+  "originalRun": {
+    "runId": "7f38e89a-9ce9-4451-9b4f-c0b0663f3850",
+    "status": "completed_gate_failed",
+    "provider": "xinqiaoai",
+    "model": "qwen4",
+    "api": "openai-completions",
+    "endpointHost": "xinqiaoai.xyz:15808",
+    "piRuntimeVersion": "1.6.0",
+    "scenarioId": "profile-route-009",
+    "projectScope": "synthetic-addendum-persona-009",
+    "workflowCount": 1,
+    "historicalRealModelCalls": 1,
+    "r1": "not_run",
+    "testSplitAccessed": false,
+    "rubricReviewStatus": "pending_human_review",
+    "finalScoresAllowed": false
+  },
+  "redactionReview": {
+    "classification": "confirmed_sha256",
+    "source": "runtime_system_context",
+    "oldMarkerHash": "d70d594fd1045456b3412c02aacd406b3872e36dc04ffa100492fc4eb145ca49",
+    "markerMatchesSystemContext": true,
+    "markerMatchesBasePrompt": true,
+    "genericRedactorChangedOnlyFlagValue": true,
+    "changedArgIndex": 16,
+    "otherDiagnosticFieldsChanged": 0,
+    "credentialLeakEvidence": false,
+    "separateRunSpecificDiagnosticsLog": "not_found; diagnostics embedded in saved model call"
+  },
+  "evidence": {
+    "reply": {
+      "present": true,
+      "complete": true,
+      "bytes": 3895,
+      "recomputedUtf8Bytes": 3895,
+      "equalsStdout": true
+    },
+    "runtimeContext": {
+      "present": true,
+      "sha256": "d70d594fd1045456b3412c02aacd406b3872e36dc04ffa100492fc4eb145ca49",
+      "matchesCall": true,
+      "matchesSystemPolicyBlock": true,
+      "matchesRecordedRuntimeHash": true,
+      "matchesBasePromptHash": true
+    },
+    "requestSha256": {
+      "recorded": "2384c04df0f611dfac365af4a55d7a6413134478ad738c63545612db4d201b60",
+      "recomputed": "2384c04df0f611dfac365af4a55d7a6413134478ad738c63545612db4d201b60",
+      "matches": true
+    },
+    "contextHashes": {
+      "basePromptHash": {
+        "recorded": "d70d594fd1045456b3412c02aacd406b3872e36dc04ffa100492fc4eb145ca49",
+        "recomputed": "d70d594fd1045456b3412c02aacd406b3872e36dc04ffa100492fc4eb145ca49",
+        "matches": true
+      },
+      "nonMemoryContextHash": {
+        "recorded": "5e696ec55580b9595e7ebeca5cdcc71b1bde7f9f215d9eee14a91c1717c73766",
+        "recomputed": "5e696ec55580b9595e7ebeca5cdcc71b1bde7f9f215d9eee14a91c1717c73766",
+        "matches": true
+      },
+      "memoryContextHash": {
+        "recorded": "50627bc98d87d20f6e7955cc4fff82105a00cdadfe54418c6b8f5bf143d41e7b",
+        "recomputed": "50627bc98d87d20f6e7955cc4fff82105a00cdadfe54418c6b8f5bf143d41e7b",
+        "matches": true
+      },
+      "contextPacketHash": {
+        "recorded": "088d74ddc48f5b0fda7e8f6055831e63dacc5420c3b843e2a13f39d6bd232fb7",
+        "recomputed": "088d74ddc48f5b0fda7e8f6055831e63dacc5420c3b843e2a13f39d6bd232fb7",
+        "matches": true
+      }
+    },
+    "contextPacket": {
+      "present": true,
+      "memoryIndexVersion": 1,
+      "blockKinds": [
+        "system_policy",
+        "user_request"
+      ],
+      "memorySnapshots": 0
+    },
+    "routingAndScope": {
+      "baseline": "L0",
+      "effective": "L0",
+      "retrievedMemoryIds": [],
+      "injectedMemoryIds": [],
+      "scopeId": "synthetic-addendum-persona-009",
+      "fixtureSemanticId": "addendum-memory-009",
+      "fixtureRuntimeId": "8e267bfa-22fd-4058-8e42-19aff1178d8a",
+      "ownerProjectId": "synthetic-addendum-persona-009",
+      "globalMemoryIds": [],
+      "foreignProjectMemoryIds": []
+    },
+    "trace": {
+      "sessionId": "4ac1e907-50d5-490a-a577-5930eccd2bec",
+      "workflowTraceId": "3072422e-5945-426f-8416-e5fa993efa2a",
+      "modelCallTraceId": "R0:addendum-evaluation-009",
+      "processRunId": "daed03ec-a331-4755-8c0f-e56c05dc3891",
+      "usageEventCount": 1,
+      "diagnosticUsageEventCount": 1,
+      "exitCode": 0,
+      "elapsedMs": 27906.6627
+    },
+    "usage": {
+      "inputTokens": 5,
+      "outputTokens": 1313,
+      "totalTokens": 1994,
+      "unresolvedDifference": 676,
+      "costUsd": null,
+      "classification": "usage_breakdown_unresolved; saved event lacks cacheRead/cacheWrite and raw provider usage"
+    },
+    "tools": {
+      "modelVisibleCount": 0,
+      "executionCount": 0,
+      "pseudoActionClaims": 0,
+      "pureNoToolModeProven": true
+    },
+    "stderr": {
+      "bytes": 0,
+      "text": ""
+    }
+  },
+  "storeRecovery": {
+    "recoverableExactly": false,
+    "snapshotBeforeR0": "ef9f203ad9fa097da22cc03ec7e00fe79390d436cc3f1c4849e4389905d84b14",
+    "snapshotAfterR0": "ef9f203ad9fa097da22cc03ec7e00fe79390d436cc3f1c4849e4389905d84b14",
+    "indexVersion": 1,
+    "snapshotBeforeR1": null,
+    "snapshotAfterR1": null,
+    "writesBetweenR0AndR1": null,
+    "missing": [
+      "complete MemoryEntry",
+      "updatedAt included by Snapshot hash",
+      "persisted fixture content hash",
+      "R1 boundary snapshots"
+    ],
+    "reason": "Fixture creator uses randomUUID() and Date.now(); saved artifacts omit updatedAt and full Store row, so exact Snapshot hash cannot be reconstructed.",
+    "r0WithinRunSnapshotStable": true,
+    "r0R1StabilityProven": false
+  },
+  "conclusion": {
+    "r0ArtifactStatus": "r0_artifacts_valid_with_noncritical_gap",
+    "pairBaselineUsable": false,
+    "nextStep": "After explicit approval, rerun one fresh isolated R0/R1 pair; do not run R1 alone",
+    "maxFutureModelCalls": 2
+  },
+  "checks": {
+    "fakeRuntimeTests": "69_passed_0_failed",
+    "appTypeScript": "failed_with_21_errors_in_other_files; changed_files_not_listed",
+    "rootNpmRunCheck": "reached_browser_smoke; blocked because sandbox could not access parent directory / resolve scripts/browser-smoke-entry.ts",
+    "biome": "passed_2869_files_no_fixes",
+    "gitDiffCheck": "passed"
+  },
+  "git": {
+    "branch": "main",
+    "headAtReview": "86d0958b9be5a318148838f1b7678ba7ffa1bbc4",
+    "originalRunManifestHead": "01c4324195e84cc1456f600cac65ccc5a6ef0d67",
+    "statusEntriesBeforeJsonFiles": 80,
+    "note": "Worktree includes unrelated modifications; stage only this phase's five code/test files and four report artifacts.",
+    "pushAllowed": false
+  },
+  "changedFileSha256": {
+    "apps/personal-agent/src/synthetic-user-process-diagnostics.ts": "1720b23f8574c292c5c4460a2f2f2f19f10d4d855517c55ac028afbc1e758ff3",
+    "apps/personal-agent/src/synthetic-user-profile-rerun-runner.ts": "2154b0647a5e012d7cb927c0c350dea49fe0ad9a5fadc61d85cc6304770be8f6",
+    "apps/personal-agent/test/synthetic-user-process-diagnostics.test.ts": "86297b96af0452830fd0cd931a352bf65b998cf01948ce40a09f318716bc32c9",
+    "apps/personal-agent/test/synthetic-user-benchmark-runtime.test.ts": "4c568ece01f3882bbf212717ef63dabfb2714fbcf7778a8962603d514ec380f7",
+    "apps/personal-agent/test/synthetic-user-profile-rerun-runner.test.ts": "28b9b86c270536f072d8a18c161517cf30659d3c4de866083c5969f981da89ae"
+  }
+}

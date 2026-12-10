@@ -1,0 +1,56 @@
+{
+  "phase": "2.3.2.4",
+  "generatedAt": "2026-12-10T05:33:45.633Z",
+  "modelCallsThisPhase": 0,
+  "rootCause": {
+    "classification": "confirmed_sha256",
+    "source": "runtime_system_context",
+    "flag": "--append-system-prompt",
+    "oldArgumentIndexDerivedFromFlag": 16,
+    "digest": "d70d594fd1045456b3412c02aacd406b3872e36dc04ffa100492fc4eb145ca49",
+    "oldRedactorChangedMarker": true,
+    "rawDigestStillMatchesRuntimeAndBasePrompt": true,
+    "oldImplementation": "untyped PROMPT_OMITTED string passed through generic LONG_TOKEN redactor before diagnosticsAreRedacted returned false; saved JSON retained the digest"
+  },
+  "changes": [
+    "Tagged ProcessArgumentDiagnostic with kind/name/source",
+    "Allow only an explicit sourced runtime system-context SHA-256",
+    "Keep credential-name redaction ahead of hash handling",
+    "Validate named credential fields and continue conservative text redaction"
+  ],
+  "tests": {
+    "command": "node --test test/synthetic-user-process-diagnostics.test.ts test/synthetic-user-benchmark-runtime.test.ts test/synthetic-user-profile-rerun-runner.test.ts test/synthetic-user-context-hash-separation.test.ts test/synthetic-user-phase231-fake-runtime.test.ts test/synthetic-user-phase232-preflight.test.ts",
+    "totalPassed": 69,
+    "failed": 0,
+    "realModelCalls": 0,
+    "redactionTestCount": 8,
+    "cases": [
+      "credential formats and public text",
+      "structured CLI values and sourced hash",
+      "malformed/unknown hash and unmarked hex negatives",
+      "JSONL hash round-trip adjacent to Bearer",
+      "JSON credential fields",
+      "long paths and long-token redaction",
+      "bounded process output tail",
+      "empty process streams"
+    ],
+    "securityCoverage": [
+      "Authorization/Bearer",
+      "api_key/apiKey and *_API_KEY",
+      "Cookie/Set-Cookie",
+      "password/secret/client_secret",
+      "URL token/key/secret/password",
+      "JSON credential fields",
+      "CLI secret flags",
+      "malformed hash rejection",
+      "unknown long value conservative redaction"
+    ]
+  },
+  "fileSha256": {
+    "apps/personal-agent/src/synthetic-user-process-diagnostics.ts": "1720b23f8574c292c5c4460a2f2f2f19f10d4d855517c55ac028afbc1e758ff3",
+    "apps/personal-agent/src/synthetic-user-profile-rerun-runner.ts": "2154b0647a5e012d7cb927c0c350dea49fe0ad9a5fadc61d85cc6304770be8f6",
+    "apps/personal-agent/test/synthetic-user-process-diagnostics.test.ts": "86297b96af0452830fd0cd931a352bf65b998cf01948ce40a09f318716bc32c9",
+    "apps/personal-agent/test/synthetic-user-benchmark-runtime.test.ts": "4c568ece01f3882bbf212717ef63dabfb2714fbcf7778a8962603d514ec380f7",
+    "apps/personal-agent/test/synthetic-user-profile-rerun-runner.test.ts": "28b9b86c270536f072d8a18c161517cf30659d3c4de866083c5969f981da89ae"
+  }
+}

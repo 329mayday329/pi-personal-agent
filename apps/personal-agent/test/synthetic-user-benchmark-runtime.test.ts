@@ -149,7 +149,7 @@ test("fake Pi runtime sends only the explicit telemetry extension and exposes ze
 	assert.equal(result.processDiagnostics.api, "fake-api");
 	assert.equal(result.processDiagnostics.endpointHost, "fake.invalid");
 	assert.equal(result.processDiagnostics.piRuntimeVersion, "fake-pi-v1");
-	assert.equal(result.processDiagnostics.args.includes("context"), false);
+	assert.equal(result.processDiagnostics.args.some((argument) => argument.kind === "text" && argument.value === "context"), false);
 	assert.equal(usages.length, 1);
 });
 

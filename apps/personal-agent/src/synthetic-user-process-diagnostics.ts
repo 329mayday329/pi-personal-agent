@@ -6,7 +6,7 @@ import { appendFile } from "node:fs/promises";
 export type BenchmarkProcessDiagnostics = {
 	processRunId: string;
 	command: string;
-	args: readonly string[];
+	args: readonly ProcessArgumentDiagnostic[];
 	cwd: string;
 	startedAt: string;
 	endedAt: string;
@@ -37,6 +37,9 @@ export type BenchmarkProcessDiagnostics = {
 	modelReplyReceived: boolean;
 	usageEventCount: number;
 };
+export type ProcessArgumentDiagnostic =
+	| { kind: "text"; name: string; source: string; value: string; redacted: boolean }
+	| { kind: "sha256"; name: "systemContextSha256"; source: "runtime_system_context"; value: string };
 export type BenchmarkProcessDiagnosticRecord = {
 	runId: string;
 	stage: "memory_capture" | "claim_support_review" | "workflow";
@@ -52,8 +55,11 @@ const JSON_SECRET_FIELD = /("(?:api[_-]?key|apiKey|authorization|access[_-]?toke
 const COOKIE_HEADER = /\b(set-cookie|cookie)\s*:\s*[^\r\n]*/gi;
 const AUTHORIZATION_HEADER = /\b(authorization\s*:\s*bearer\s+)[^\s,;]+/gi;
 const BEARER_TOKEN = /\bbearer\s+[A-Za-z0-9._~+\/-]+=*/gi;
-const URL_SECRET_PARAMETER = /([?&](?:token|key|secret|api[_-]?key|authorization|access[_-]?token|refresh[_-]?token)=)[^&#\s]+/gi;
+const URL_SECRET_PARAMETER = /([?&](?:token|key|secret|password|api[_-]?key|authorization|access[_-]?token|refresh[_-]?token)=)[^&#\s]+/gi;
 const LONG_TOKEN = /(?<![A-Za-z0-9])[A-Za-z0-9._~+-]{40,}(?![A-Za-z0-9])/g;
+const SHA256 = /^[a-f0-9]{64}$/i;
+const CREDENTIAL_FIELD_NAME = /^(?:authorization|bearer|cookie|set-cookie|password|secret|client[_-]?secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token)$/i;
+const API_KEY_FIELD_NAME = /(?:^|[_-])api[_-]?key$/i;
 const SECRET_FLAG = /^--?(?:api[_-]?key|token|secret|password|authorization|cookie)$/i;
 const SECRET_FLAG_VALUE = /^--?(api[_-]?key|token|secret|password|authorization|cookie)=(.*)$/i;
 
@@ -114,33 +120,74 @@ export function redactProcessText(value: string): string {
 		.replace(LONG_TOKEN, "[REDACTED_LONG_TOKEN]");
 }
 
-/** Redacts secret-valued arguments and omits prompt contents while retaining a digest. */
-export function redactProcessArguments(args: readonly string[]): string[] {
-	const redacted: string[] = [];
+/** Redacts CLI values and represents the omitted runtime prompt as a sourced SHA-256 field. */
+export function redactProcessArguments(args: readonly string[]): ProcessArgumentDiagnostic[] {
+	const redacted: ProcessArgumentDiagnostic[] = [];
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index]!;
 		if (arg === "--append-system-prompt") {
 			const prompt = args[index + 1]!;
-			redacted.push(arg, `[PROMPT_OMITTED sha256=${createHash("sha256").update(prompt, "utf8").digest("hex")}]`);
+			redacted.push(textArgument("argument", arg));
+			redacted.push(createProcessSha256Diagnostic(
+				"systemContextSha256", "runtime_system_context", createHash("sha256").update(prompt, "utf8").digest("hex"),
+			));
 			index++;
 			continue;
 		}
 		const inlineSecret = SECRET_FLAG_VALUE.exec(arg);
 		if (inlineSecret !== null) {
-			redacted.push(`${arg.slice(0, arg.indexOf("=") + 1)}[REDACTED]`);
+			const name = arg.slice(0, arg.indexOf("="));
+			redacted.push({ kind: "text", name, source: "pi_cli", value: `${name}=[REDACTED]`, redacted: true });
 			continue;
 		}
 		if (SECRET_FLAG.test(arg)) {
-			redacted.push(arg);
+			redacted.push(textArgument("argument", arg));
 			if (index + 1 < args.length) {
-				redacted.push("[REDACTED]");
+				redacted.push({ kind: "text", name: arg, source: "pi_cli", value: "[REDACTED]", redacted: true });
 				index++;
 			}
 			continue;
 		}
-		redacted.push(redactProcessText(arg));
+		redacted.push(textArgument("argument", arg));
 	}
 	return redacted;
+}
+
+/** Creates a diagnostic hash field only for the runtime system context with a valid SHA-256 value. */
+export function createProcessSha256Diagnostic(name: string, source: string, value: string): ProcessArgumentDiagnostic {
+	if (name !== "systemContextSha256" || source !== "runtime_system_context" || !SHA256.test(value)) {
+		throw new Error("benchmark_process_sha256_diagnostic_invalid");
+	}
+	return { kind: "sha256", name, source, value };
+}
+
+/** Redacts a named text field while retaining whether its value was changed. */
+export function createProcessTextDiagnostic(name: string, source: string, value: string): ProcessArgumentDiagnostic {
+	const sensitiveName = isCredentialFieldName(name);
+	const sanitized = sensitiveName ? "[REDACTED]" : redactProcessText(value);
+	return { kind: "text", name, source, value: sanitized, redacted: sanitized !== value };
+}
+
+/** Checks text arguments with the normal redactor and preserves only the explicitly sourced hash variant. */
+export function processArgumentIsRedacted(argument: ProcessArgumentDiagnostic): boolean {
+	switch (argument.kind) {
+		case "text":
+			if (isCredentialFieldName(argument.name)) {
+				return argument.redacted && (argument.value === "[REDACTED]" || argument.value === `${argument.name}=[REDACTED]`);
+			}
+			return redactProcessText(argument.value) === argument.value;
+		case "sha256":
+			return argument.name === "systemContextSha256" && argument.source === "runtime_system_context" && SHA256.test(argument.value);
+	}
+}
+
+function isCredentialFieldName(name: string): boolean {
+	const normalizedName = name.replace(/^--?/, "");
+	return CREDENTIAL_FIELD_NAME.test(normalizedName) || API_KEY_FIELD_NAME.test(normalizedName);
+}
+
+function textArgument(name: string, value: string): ProcessArgumentDiagnostic {
+	return createProcessTextDiagnostic(name, "pi_cli", value);
 }
 
 /** Appends one already-sanitized child process record as a JSONL entry. */

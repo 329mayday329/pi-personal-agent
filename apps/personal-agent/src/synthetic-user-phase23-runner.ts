@@ -86,8 +86,8 @@ export type SyntheticUserPhase23ModelMetadata = {
 	seed: string;
 	maxOutputTokens: string;
 };
-type ModelCall = SyntheticUserPhase23ModelCall;
-type CaptureRecord = {
+export type ModelCall = SyntheticUserPhase23ModelCall;
+export type CaptureRecord = {
 	traceId: string;
 	sessionId: string;
 	scenarioId: string;
@@ -103,7 +103,7 @@ type CaptureRecord = {
 	}[];
 	approvalStatus: "oracle_approved" | "pending_owner_review" | "none";
 };
-type WorkflowRecord = {
+export type WorkflowRecord = {
 	group: "M0" | "M1" | "M2" | "R0" | "R1";
 	scenarioId: string;
 	evaluationId: string;
@@ -122,14 +122,14 @@ type WorkflowRecord = {
 	toolProtocol: ReturnType<typeof summarizeToolProtocol>;
 	elapsedMs: number;
 };
-type ScenarioCapture = {
+export type ScenarioCapture = {
 	scenario: SyntheticUserScenario;
 	persona: SyntheticUserPersona;
 	memory: MemoryEngine;
 	records: CaptureRecord[];
 	pendingContext?: string;
 };
-type WorkflowEvaluation = { evaluationId: string; message: string; taskKind: TaskKind };
+export type WorkflowEvaluation = { evaluationId: string; message: string; taskKind: TaskKind };
 type WorkflowSubject = {
 	scenarioId: string;
 	personaId: string;
@@ -145,7 +145,7 @@ type WorkflowSubject = {
 	profileRoutingEligible: boolean;
 	routerConfiguration: SyntheticUserRouterConfiguration | null;
 };
-type UsageSummary = {
+export type UsageSummary = {
 	providerUsageEventCount: number;
 	inputTokens: number;
 	outputTokens: number;
@@ -334,7 +334,7 @@ export async function runSyntheticUserPhase23(options: SyntheticUserPhase23Optio
 	return { runId, scenarioCount: scenarios.length, workflowRunCount: workflowRuns.length, usage, resultPath, reviewPath, processDiagnosticsPath };
 }
 
-async function captureScenario(
+export async function captureScenario(
 	runId: string,
 	scenario: SyntheticUserScenario,
 	persona: SyntheticUserPersona,
@@ -465,7 +465,7 @@ function sourceTextsOf(message: string): string[] {
 	});
 }
 
-async function runWorkflow(
+export async function runWorkflow(
 	group: WorkflowRecord["group"],
 	captured: ScenarioCapture,
 	evaluation: SyntheticUserScenario["evaluationTasks"][number],
@@ -682,7 +682,7 @@ function addGoldFixture(
 	}, Date.now(), "合成用户 Benchmark fixture");
 }
 
-async function confirmModelConfiguration(piEntry: string): Promise<{
+export async function confirmModelConfiguration(piEntry: string): Promise<{
 	provider: string; model: string; api: string; endpointHost: string;
 	piRuntimeVersion: string; contextWindow: number; reasoning: boolean;
 	temperature: string; seed: string; maxOutputTokens: string;
@@ -726,7 +726,7 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
 		: undefined;
 }
 
-function usageSummary(calls: readonly ModelCall[]): UsageSummary {
+export function usageSummary(calls: readonly ModelCall[]): UsageSummary {
 	const usage = calls.flatMap(({ usage: events }) => events);
 	return {
 		providerUsageEventCount: usage.length,

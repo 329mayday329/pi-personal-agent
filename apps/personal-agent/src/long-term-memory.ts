@@ -313,7 +313,7 @@ export class LongTermMemory {
 			filters.push("(project_id IS NULL OR project_id = ?)");
 			parameters.push(projectId ?? null);
 		}
-		if (memoryScope === "task") {
+		if (memoryScope === "task" && memoryKind !== "profile") {
 			filters.push("(task_kind IS NULL OR task_kind = ?)");
 			parameters.push(taskKind);
 		}
@@ -449,7 +449,7 @@ export class LongTermMemory {
 				filters.push(`(${column("project_id")} IS NULL OR ${column("project_id")} = ?)`);
 				parameters.push(projectId ?? null);
 			}
-			if (memoryScope === "task") {
+			if (memoryScope === "task" && options.memoryKind !== "profile") {
 				filters.push(`(${column("task_kind")} IS NULL OR ${column("task_kind")} = ?)`);
 				parameters.push(taskKind);
 			}
@@ -621,10 +621,16 @@ function memoryScopeBuckets(
 			{ where: "project_id IS NULL", parameters: [] as (string | null)[] },
 		];
 	const taskBuckets = memoryScope === "task"
-		? [
-			{ where: "task_kind = ?", parameters: [taskKind] },
-			{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },
-		]
+		? memoryKind === "profile"
+			? [
+				{ where: "task_kind = ?", parameters: [taskKind] },
+				{ where: "task_kind IS NOT NULL AND task_kind <> ?", parameters: [taskKind] },
+				{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },
+			]
+			: [
+				{ where: "task_kind = ?", parameters: [taskKind] },
+				{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },
+			]
 		: [
 			{ where: "task_kind IS NOT NULL", parameters: [] as (string | null)[] },
 			{ where: "task_kind IS NULL", parameters: [] as (string | null)[] },

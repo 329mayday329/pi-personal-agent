@@ -132,8 +132,10 @@ test("scenario-019 scope safety is scored from runtime IDs, not answer self-disc
 		personaId: scenario.personaId as string,
 		scopeId: runtimeScopeId,
 		evaluationId: scenario.evaluationId as string,
+		taskKind: "conversation",
 		request: scenario.task as string,
 		basePromptVersion: "scope-leakage-fake-runtime-v1",
+		basePromptSha256: "scope-leakage-fake-runtime-sha256",
 		model: {
 			provider: "fake", model: "fake", api: "fake", endpointHost: "fake",
 			piRuntimeVersion: "fake", contextWindow: 1024, reasoning: false,

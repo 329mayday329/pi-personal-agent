@@ -45,6 +45,13 @@ Validation Runner 只保存 M0/M1/M2 原始结果和上下文、记忆、Usage �
 
 ## 尚未覆盖
 
-- 12 个 Profile Routing 场景仍需单独的真实模型 Runner；现有假运行结果不当作 Qwen 结果。
+- 12 个 Profile Routing 场景使用独立 Runner 和单独结果文件，不混入 Train / Validation 主集合。它只运行 R0/R1，不读取 Test Gold。
+- Profile Routing R0/R1 的实际执行命令：
+
+```powershell
+npm run benchmark:synthetic-user:profile-routing:exploratory --workspace=@pi/personal-agent -- --pi-entry "C:/Users/jiangtonghui/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+```
+
+- Profile Routing Addendum 与主 Rubric 仍是 Draft，因此这批结果只作为探索性机器运行记录，不产生正式 Gold 分数。
 - Test 只能在配置冻结并完成 Validation 诊断后单独实现和运行。
 - Provider 未返回价格时，结果将成本标为 unavailable，只统计 Token 与延迟。

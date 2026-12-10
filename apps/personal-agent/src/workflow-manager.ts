@@ -14,7 +14,7 @@ import {
 } from "./context-engine.ts";
 import {
 	contextPacketMetadata, createContextPacket, renderContextPacket, renderContextRequest, sourceReferenceHash,
-	type ContextBlockInput, type ContextPhase,
+	type ContextBlockInput, type ContextPacket, type ContextPhase,
 } from "./context-packet.ts";
 import { applyContextProfilePolicy, contextBudgetPolicyForProfile, contextCompressionPolicyForProfile } from "./context-profile-policy.ts";
 import type { EvolutionEngine } from "./evolution-engine.ts";
@@ -46,6 +46,7 @@ type TurnResult = SessionTurn | SourceFailure | { kind: "project_mismatch" } | {
 	{ kind: "approval_required"; action: CalendarAction };
 export type ExecuteTurn = (sessionId: string, turn: TurnInput, eventId?: string, lease?: string) =>
 	Promise<TurnResult & { traceId: string; workspace?: WorkspaceReference }>;
+export type ContextPacketObserver = (packet: ContextPacket) => void;
 
 export function createWorkflow(
 	sessions: SessionManager,
@@ -62,6 +63,9 @@ export function createWorkflow(
 	checkpoints?: AdaptiveCheckpoints,
 	codingRuns?: CodingRunStore,
 	codingTasks?: CodingTaskStore,
+	retrievalRouter: typeof routeMemoryRetrieval = routeMemoryRetrieval,
+	contextBlockAdapter?: (block: ContextBlockInput) => ContextBlockInput,
+	contextPacketObserver?: ContextPacketObserver,
 ): ExecuteTurn {
 	return async (sessionId, turn, eventId, lease) => {
 		const resume = eventId === undefined ? undefined : checkpoints?.get(eventId);
@@ -99,7 +103,7 @@ export function createWorkflow(
 		const profileVersion = profileSnapshot.profileVersions.map(({ profileId, version }) => `${profileId.length}:${profileId}:${version}`).join("|");
 		const traceCheckpoint = previous?.trace ?? (codingRun === undefined ? undefined : codingTasks?.traceCheckpoint(codingRun.runId));
 		const memoryIndexVersion = memory.longTerm.indexVersion();
-		const retrieval = routeMemoryRetrieval(turn.taskKind, turn.message, scope.projectId, profileSnapshot.config.context?.retrievalDepth);
+		const retrieval = retrievalRouter(turn.taskKind, turn.message, scope.projectId, profileSnapshot.config.context?.retrievalDepth);
 		const contextStep = traceCheckpoint?.steps[0];
 		const checkpointMemories = coding && contextStep?.kind === "context" ? contextStep.memories : undefined;
 		const checkpointMemoryVersion = traceCheckpoint?.context?.memoryIndexVersion;
@@ -300,6 +304,8 @@ export function createWorkflow(
 					...(snapshot?.revision === undefined ? {} : { workspaceRevision: snapshot.revision }),
 					phase: policy.planningMode === "adaptive" ? "planning" : "execution",
 					taskRevision: previous?.progress.revision,
+					contextBlockAdapter,
+					contextPacketObserver,
 				});
 			if (coding) {
 				if (workspace === undefined) result = { kind: "coding_workspace_unavailable" };
@@ -331,8 +337,10 @@ export function createWorkflow(
 						const packet = createContextPacket({
 							runId: codingRun.runId, sessionId, phase: "planning", profileVersion,
 							memoryIndexVersion, workspaceRevision,
-							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0, blocks: contextBlocks,
+							taskRevision: codingTasks.latest(codingRun.runId)?.revision ?? 0,
+							blocks: contextBlocksWithAdapter(contextBlocks, contextBlockAdapter),
 						});
+						contextPacketObserver?.(packet);
 						steps.setContextPacket(contextPacketMetadata(packet));
 						const codingResult = await codingWorkspaces.use(workspace, () => runCodingWorkflow({
 							runId: codingRun.runId, eventId, lease, goal: turn.message, contextPacket: packet,
@@ -401,6 +409,8 @@ async function executeTurn(
 		workspaceRevision?: string;
 		phase: ContextPhase;
 		taskRevision?: number;
+		contextBlockAdapter?: (block: ContextBlockInput) => ContextBlockInput;
+		contextPacketObserver?: ContextPacketObserver;
 	},
 ): Promise<TurnResult> {
 	let attached: JavaSource[] = [];
@@ -446,8 +456,9 @@ async function executeTurn(
 		sessionId, phase: planning.phase, profileVersion: planning.profileVersion,
 		memoryIndexVersion: planning.memoryIndexVersion,
 		...(planning.workspaceRevision === undefined ? {} : { workspaceRevision: planning.workspaceRevision }),
-		taskRevision: planning.taskRevision, blocks,
+		taskRevision: planning.taskRevision, blocks: contextBlocksWithAdapter(blocks, planning.contextBlockAdapter),
 	}), config);
+	planning.contextPacketObserver?.(packet);
 	planning.trace.setContextPacket(contextPacketMetadata(packet));
 	const context = renderContextPacket(packet);
 	const message = renderContextRequest(packet) ?? turn.message;
@@ -479,4 +490,11 @@ function memoryContextBlocks(memories: readonly MemoryEntry[], tools: readonly s
 		...(skillContext === undefined ? [] : [{ kind: "skills" as const, content: skillContext,
 			sourceRef: skills.map(({ id }) => id).join(","), sourceVersion: skills.map(({ version }) => String(version)).join(",") }]),
 	];
+}
+
+function contextBlocksWithAdapter(
+	blocks: ContextBlockInput[],
+	adapter: ((block: ContextBlockInput) => ContextBlockInput) | undefined,
+): ContextBlockInput[] {
+	return adapter === undefined ? blocks : blocks.map(adapter);
 }

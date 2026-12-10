@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { contextPacketMetadata, createContextPacket } from "../src/context-packet.ts";
+import { createContextPacket } from "../src/context-packet.ts";
 import { MemoryEngine } from "../src/memory-engine.ts";
 import { routeMemoryRetrieval } from "../src/retrieval-router.ts";
 import {
@@ -40,7 +40,7 @@ const extractedSnapshot = {
 };
 
 function packet(memoryContent?: string) {
-	return contextPacketMetadata(createContextPacket({
+	return createContextPacket({
 		sessionId: "fake-session",
 		phase: "execution",
 		profileVersion: "profile-v1",
@@ -50,7 +50,7 @@ function packet(memoryContent?: string) {
 			{ kind: "user_request", content: "说明向量索引的作用。" },
 			...(memoryContent === undefined ? [] : [{ kind: "memories" as const, content: memoryContent }]),
 		],
-	}));
+	});
 }
 
 function treatmentInput(
@@ -65,8 +65,10 @@ function treatmentInput(
 		personaId: "persona-1",
 		scopeId: "persona-1",
 		evaluationId: "evaluation-fake-1",
+		taskKind: "conversation",
 		request: "说明向量索引的作用。",
 		basePromptVersion: "memory-quality-v2.3.2",
+		basePromptSha256: "fake-base-prompt-sha256",
 		model: {
 			provider: "xinqiaoai", model: "qwen4", api: "openai-completions", endpointHost: "xinqiaoai.xyz:15808",
 			piRuntimeVersion: "1.6.0", contextWindow: 128000, reasoning: true,
@@ -250,6 +252,9 @@ test("treatment records preserve context packet, hash, and profile version", () 
 	assert.equal(record.context.contextHash, contextPacket.contextHash);
 	assert.equal(record.context.profileVersion, contextPacket.profileVersion);
 	assert.equal(record.context.nonMemoryContextHash?.length, 64);
+	assert.equal(record.context.memoryContextHash?.length, 64);
+	assert.equal(record.context.contextPacketHash?.length, 64);
+	assert.equal(record.context.memoryIndexVersion, contextPacket.memoryIndexVersion);
 });
 
 test("route treatment records preserve Profile memory IDs", () => {
@@ -264,7 +269,7 @@ test("treatment records preserve runtime Scope and Retrieved Memory IDs", () => 
 	const record = createSyntheticUserTreatmentRecord(treatmentInput("R1", {
 		injectedMemories: [goldSnapshot], retrievedMemoryIds: [gold.memoryId],
 	}));
-	assert.equal(record.protocolVersion, "1.1.0");
+	assert.equal(record.protocolVersion, "1.2.0");
 	assert.equal(record.scopeId, "persona-1");
 	assert.deepEqual(record.retrievedMemoryIds, [gold.memoryId]);
 	assert.deepEqual(record.injectedMemoryIds, [gold.memoryId]);

@@ -186,6 +186,132 @@ test("limits fast profile retrieval to profile memories", () => {
 	}
 });
 
+test("retrieves Profile memories across task kinds without crossing project scopes", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const conversationProfile = memory.add({
+			...memoryDraft("persona-a", "conversation", "每日 AI 关注偏好", "关注开源 AI Agent 项目。"), kind: "profile",
+		}, 1, "测试");
+		const legacyProfile = memory.add({
+			...memoryDraft("persona-a", "conversation", "跨任务历史偏好", "优先查看 Agent 架构。"), kind: "profile", taskKind: null,
+		}, 2, "测试");
+		const otherPersonaProfile = memory.add({
+			...memoryDraft("persona-b", "conversation", "每日 AI 关注偏好", "关注另一 Persona 的关注主题。"), kind: "profile",
+		}, 3, "测试");
+		const dailyProfile = memory.add({
+			...memoryDraft("persona-a", "daily-intelligence", "会话关注偏好", "偏好先看项目整体架构。"), kind: "profile",
+		}, 4, "测试");
+
+		const dailyResults = memory.retrieve("daily-intelligence", "persona-a", "关注 AI Agent 项目", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, mmrLambda: 1,
+		});
+		assert.equal(dailyResults.some(({ entry }) => entry.id === conversationProfile.id), true);
+		assert.equal(dailyResults.some(({ entry }) => entry.id === legacyProfile.id), true);
+		assert.equal(dailyResults.some(({ entry }) => entry.id === otherPersonaProfile.id), false);
+		assert.equal(memory.hasMemories("daily-intelligence", "persona-a", "task", "profile"), true);
+
+		const conversationResults = memory.retrieve("conversation", "persona-a", "整体架构", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, mmrLambda: 1,
+		});
+		assert.equal(conversationResults.some(({ entry }) => entry.id === dailyProfile.id), true);
+	} finally {
+		database.close();
+	}
+});
+
+test("keeps same-task project isolation and non-Profile task-kind filters", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const sameTaskOtherProject = memory.add({
+			...memoryDraft("project-b", "conversation", "项目隔离 marker", "项目隔离 marker 内容。"), kind: "profile",
+		}, 1, "测试");
+		const kinds = ["semantic", "episodic", "procedural"] as const;
+		const entries = new Map<typeof kinds[number], { current: string; otherTask: string; legacy: string }>();
+		for (const kind of kinds) {
+			const current = memory.add({
+				...memoryDraft("project-a", "daily-intelligence", `${kind} sharedscope marker`, `${kind} sharedscope marker 当前任务。`), kind,
+			}, 2, "测试");
+			const otherTask = memory.add({
+				...memoryDraft("project-a", "conversation", `${kind} sharedscope marker`, `${kind} sharedscope marker 其他任务。`), kind,
+			}, 3, "测试");
+			const legacy = memory.add({
+				...memoryDraft("project-a", "conversation", `${kind} sharedscope marker`, `${kind} sharedscope marker 历史兼容。`), kind, taskKind: null,
+			}, 4, "测试");
+			entries.set(kind, { current: current.id, otherTask: otherTask.id, legacy: legacy.id });
+		}
+
+		const profileResults = memory.retrieve("conversation", "project-a", "项目隔离 marker", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20,
+		});
+		assert.equal(profileResults.some(({ entry }) => entry.id === sameTaskOtherProject.id), false);
+		for (const kind of kinds) {
+			const selected = memory.retrieve("daily-intelligence", "project-a", `${kind} sharedscope marker`, {
+				memoryScope: "task", memoryKind: kind, candidateLimit: 20, mmrLambda: 1,
+			});
+			const ids = selected.map(({ entry }) => entry.id);
+			const expected = entries.get(kind);
+			assert.ok(expected);
+			assert.equal(ids.includes(expected.current), true);
+			assert.equal(ids.includes(expected.legacy), true);
+			assert.equal(ids.includes(expected.otherTask), false);
+			assert.equal(new Set(ids).size, ids.length);
+		}
+	} finally {
+		database.close();
+	}
+});
+
+test("ranks cross-task Profiles and applies the existing token budget", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		const relevantCrossTask = memory.add({
+			...memoryDraft("alpha", "conversation", "架构分析偏好", "项目分析先查看整体架构，再追踪真实调用链。"), kind: "profile",
+		}, 1, "测试");
+		const compactCrossTask = memory.add({
+			...memoryDraft("alpha", "repo-research", "Architecture", "Start broad."), kind: "profile",
+		}, 2, "测试");
+		const oversizedCrossTask = memory.add({
+			...memoryDraft("alpha", "conversation", "Architecture detail", "Architecture ".repeat(160)), kind: "profile",
+		}, 3, "测试");
+
+		const ranked = memory.retrieve("daily-intelligence", "alpha", "整体架构真实调用链", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, mmrLambda: 1,
+		});
+		assert.equal(ranked[0]?.entry.id, relevantCrossTask.id);
+		assert.ok(ranked[0]?.reasons.includes("full_text_match"));
+
+		const budgeted = memory.retrieve("daily-intelligence", "alpha", "Architecture", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20, maxTokens: 100, mmrLambda: 1,
+		});
+		assert.equal(budgeted.some(({ entry }) => entry.id === compactCrossTask.id), true);
+		assert.equal(budgeted.some(({ entry }) => entry.id === oversizedCrossTask.id), false);
+	} finally {
+		database.close();
+	}
+});
+
+test("does not double-count Profiles across task-kind retrieval buckets", () => {
+	const database = new DatabaseSync(":memory:");
+	try {
+		const memory = new LongTermMemory(database);
+		memory.add({ ...memoryDraft("alpha", "daily-intelligence", "sharedterm current", "sharedterm current preference."), kind: "profile" }, 1, "测试");
+		memory.add({ ...memoryDraft("alpha", "conversation", "sharedterm other", "sharedterm other preference."), kind: "profile" }, 2, "测试");
+		memory.add({ ...memoryDraft("alpha", "conversation", "sharedterm legacy", "sharedterm legacy preference."), kind: "profile", taskKind: null }, 3, "测试");
+		let candidateCount = 0;
+		const selected = memory.retrieve("daily-intelligence", "alpha", "sharedterm", {
+			memoryScope: "task", memoryKind: "profile", candidateLimit: 20,
+			onMetrics: (metrics) => { candidateCount = metrics.candidateCount; },
+		});
+		assert.equal(candidateCount, 3);
+		assert.equal(new Set(selected.map(({ entry }) => entry.id)).size, selected.length);
+	} finally {
+		database.close();
+	}
+});
+
 test("scoped candidate retrieval prioritizes project and task buckets in order", () => {
 	const database = new DatabaseSync(":memory:");
 	try {

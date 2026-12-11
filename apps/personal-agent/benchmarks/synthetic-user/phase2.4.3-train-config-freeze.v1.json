@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "phase": "phase2.4.3-train-config-freeze",
+  "status": "frozen_for_validation",
+  "frozenAt": "2026-12-11",
+  "validationStatus": "not_yet_validated",
+  "exploratoryOnly": true,
+  "rubricStatus": "pending_human_review",
+  "finalScoresAllowed": false,
+  "trainDatasetSha256": "366fa48c73ef282118fefcefd07223b68fbfb5c0a34b6bece0ba6428d1ad0662",
+  "modelConfigurationHash": "aa86d249af852cca3df090732fdcea6dcbbf569ae7b2fa073f67f21a86894e87",
+  "sourceRunIds": [
+    "ca54366b-3628-44be-8e0c-910eaf5c90ae",
+    "5c6e2d63-e8b5-4e0b-b5b2-4d29ef8917f4"
+  ],
+  "capturePrompt": {
+    "version": "phase2.4.3-train-capture-v2",
+    "sha256": "85d3a7dac14c30da120109b8c0a165c8ca26ea4cb63767fbbd8aa7f3823bc78c",
+    "source": "apps/personal-agent/src/memory-capture.ts#MEMORY_CAPTURE_SYSTEM_CONTEXT",
+    "runnerSource": {
+      "path": "apps/personal-agent/src/synthetic-user-phase24-selective-plan.ts",
+      "sha256": "64a452d3a88ede7d2dbef58c8d3e6ee6776627cf8d57a69ad7eefd871d0596d6"
+    },
+    "changes": [
+      "允许直接从用户原话提取仍在推进的长期目标，归为 Profile。",
+      "长期目标与已完成的 Episodic 进度分开；不把助手确认记录目标重复存为事件。",
+      "每次成功执行的明确方法先形成 raw Procedural 候选；累计至少三个不同 trace ID 后才进入待用户审核队列。",
+      "相同方法使用稳定标题和步骤描述，不将单次结果混入方法记忆。"
+    ]
+  },
+  "unchangedPolicyHashes": {
+    "retrievalRouter": {
+      "source": "apps/personal-agent/src/retrieval-router.ts",
+      "sha256": "3cd78497e17d775770f91a59ebdbe6e15710c8c46517dca0b88d122b4a500e2d"
+    },
+    "contextBudget": {
+      "source": "apps/personal-agent/src/context-budget.ts",
+      "sha256": "642233d0250078fcc19404eb4f4481f4d107f8fb2d99c7a26644f6e38b06940b"
+    },
+    "memoryConsolidator": {
+      "source": "apps/personal-agent/src/memory-consolidator.ts",
+      "sha256": "7192769d6c2199e5fa9d328d212a64cbe490ba2e0e00c2479fa693313c937e35"
+    },
+    "memoryCandidateStore": {
+      "source": "apps/personal-agent/src/memory-candidate-store.ts",
+      "sha256": "81dc030e2443a7a433f1cbd6357062c4291429fc3705811a0a05f59699d2e1e9"
+    }
+  },
+  "accounting": {
+    "calls": {
+      "memoryCapture": 4,
+      "claimReviewCandidates": 6,
+      "claimReviewRequests": 11,
+      "claimReviewFollowUpRequests": 5,
+      "workflow": 29,
+      "total": 44,
+      "judge": 0
+    },
+    "usage": {
+      "inputTokens": 33585,
+      "outputTokens": 22945,
+      "totalTokens": 56530,
+      "cost": "unavailable_from_provider"
+    }
+  },
+  "report": "PHASE2.4.3_TRAIN_ANALYSIS.md"
+}

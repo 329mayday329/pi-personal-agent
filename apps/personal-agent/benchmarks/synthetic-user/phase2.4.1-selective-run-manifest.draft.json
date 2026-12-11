@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "phase": "phase2.4.1-selective-run-manifest-draft",
+  "status": "blocked",
+  "modelRequests": 0,
+  "judgeCalls": 0,
+  "maxAttemptsPerModelJob": 1,
+  "automaticRetryEnabled": false,
+  "trainDatasetSha256": "366fa48c73ef282118fefcefd07223b68fbfb5c0a34b6bece0ba6428d1ad0662",
+  "sourceRunId": "38ce0818-0e91-49db-9c53-5df8b4d10bbe",
+  "modelConfigurationHash": "aa86d249af852cca3df090732fdcea6dcbbf569ae7b2fa073f67f21a86894e87",
+  "selection": {
+    "scenarioIds": [
+      "scenario-001",
+      "scenario-002",
+      "scenario-003",
+      "scenario-006",
+      "scenario-007",
+      "scenario-008",
+      "scenario-011",
+      "scenario-012",
+      "scenario-013",
+      "scenario-016",
+      "scenario-017",
+      "scenario-018",
+      "scenario-021",
+      "scenario-022",
+      "scenario-023",
+      "scenario-026",
+      "scenario-027",
+      "scenario-028",
+      "scenario-031",
+      "scenario-032",
+      "scenario-033",
+      "scenario-036",
+      "scenario-037",
+      "scenario-038",
+      "scenario-041",
+      "scenario-042",
+      "scenario-043",
+      "scenario-046",
+      "scenario-047",
+      "scenario-048"
+    ],
+    "stages": [
+      "capture",
+      "claim-review",
+      "workflow-m0",
+      "workflow-m1",
+      "workflow-m2"
+    ]
+  },
+  "counts": {
+    "trainScenarios": 30,
+    "supportedScenarios": 27,
+    "unsupportedScenarioIds": [
+      "scenario-008",
+      "scenario-017",
+      "scenario-026"
+    ],
+    "sourceRunModelCallCount": 283,
+    "supportedSourceModelCallCount": 261,
+    "historicalCaptureCallCount": 86,
+    "reusableCaptureRecords": 80,
+    "rerunCaptureRecords": 4,
+    "unlinkedHistoricalCaptureCalls": 2,
+    "reusableClaimReviewInvocations": 85,
+    "nonReusableHistoricalClaimReviewInvocations": 9,
+    "historicalClaimReviewInvocationCount": 94,
+    "reusableWorkflows": 52,
+    "rerunWorkflows": {
+      "M0": 9,
+      "M1": 11,
+      "M2": 9
+    },
+    "reusableModelCalls": 217,
+    "selectedCalls": {
+      "capture": 4,
+      "claimReviewMaximum": 12,
+      "M0": 9,
+      "M1": 11,
+      "M2": 9,
+      "totalMaximum": 45
+    }
+  },
+  "callBudget": {
+    "memory_capture": 2,
+    "claim_support_review": 12,
+    "workflow_m0": 9,
+    "workflow_m1": 11,
+    "workflow_m2": 9,
+    "judge": 0,
+    "total": 43
+  },
+  "budgetFits": false,
+  "issues": [
+    "capture_call_budget_exceeded_by_reuse_audit",
+    "total_call_budget_exceeded_by_reuse_audit"
+  ],
+  "filesRead": [
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\synthetic-user-suite.train.v1.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\phase2.3-exploratory-train-results.v3.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\phase2.3-exploratory-train-manifest.38ce0818-0e91-49db-9c53-5df8b4d10bbe.jsonl",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\phase2.3-exploratory-train-events.38ce0818-0e91-49db-9c53-5df8b4d10bbe.jsonl",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\phase2.3-exploratory-train-process-diagnostics.38ce0818-0e91-49db-9c53-5df8b4d10bbe.jsonl",
+    "C:\\Users\\jiangtonghui\\.pi\\agent\\models.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-phase23-runner.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-exploratory-batch-runner.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-benchmark-runtime.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-experiment-protocol.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\memory-capture.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\memory-engine.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\memory-candidate-store.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\long-term-memory.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\workflow-manager.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\context-engine.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\context-packet.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\retrieval-router.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-claim-support.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-suite-loader.ts",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\src\\synthetic-user-profile-routing-addendum.ts"
+  ],
+  "filesNotRead": [
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\synthetic-user-suite.v1.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\synthetic-user-suite.validation.v1.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\synthetic-user-suite.test.v1.json",
+    "C:\\Users\\jiangtonghui\\pi-personal-agent\\apps\\personal-agent\\benchmarks\\synthetic-user\\profile-routing-addendum.v1.2.1.draft.json",
+    "Validation/Test Gold records"
+  ],
+  "tokenReference": {
+    "knownNewCallsTokens": 40893,
+    "maximumAtTwelveAdditionalReviewsTokens": 53943,
+    "basis": "Phase 2.4 historical planning reference; not a forecast"
+  },
+  "costAvailability": "unavailable_from_provider"
+}
